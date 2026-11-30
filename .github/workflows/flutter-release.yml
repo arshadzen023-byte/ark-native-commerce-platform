@@ -221,22 +221,7 @@ jobs:
               if "coreLibraryDesugaringEnabled" not in content[op:cl]:
                   content=content[:cl]+"\\n        "+setting+content[cl:]
           else:
-              java_block=re.search(r"(?m)^\\s*compileOptions\\s*\\{",content)
-              if not java_block:
-                  # Flutter 3.50 may use a generated compileOptions block later
-                  # in this script; append a new android configuration block.
-                  android_match=re.search(r"(?m)^android\\s*\\{",content)
-                  if android_match:
-                      op=content.find("{",android_match.start()); depth=0; cl=-1
-                      for i in range(op,len(content)):
-                          if content[i]=="{": depth+=1
-                          elif content[i]=="}":
-                              depth-=1
-                              if depth==0: cl=i; break
-                      if cl<0: raise SystemExit("Unable to close android block.")
-                      content=content[:cl]+"\\n    compileOptions {\\n        "+setting+"\\n    }\\n"+content[cl:]
-                  else:
-                      raise SystemExit("Android Gradle block missing.")
+              content += "\\nandroid {\\n    compileOptions {\\n        "+setting+"\\n    }\\n}\\n"
           dependency='coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' if kotlin else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'"
           if "desugar_jdk_libs" not in content:
               content += "\\ndependencies {\\n    "+dependency+"\\n}\\n"
