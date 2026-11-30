@@ -13,7 +13,7 @@ class ArkCustomerApi {
   final String token;
   final String baseUrl;
   Future<dynamic> request(String path, {String method = 'GET', Map<String, dynamic>? body, Map<String, String>? query}) async {
-    final uri = Uri.parse(baseUrl).resolve('wp-json/ark-native/v1/$path').replace(queryParameters: query);
+    final uri = ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/$path').replace(queryParameters: query);
     final headers = <String, String>{'Accept': 'application/json', 'Authorization': 'Bearer $token'};
     if (body != null) headers['Content-Type'] = 'application/json';
 
