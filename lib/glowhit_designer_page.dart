@@ -465,7 +465,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         (properties['children'] as List).isNotEmpty;
     if (sliderKey.isNotEmpty && !hasInlineChildren) {
       try {
-        final uri = Uri.parse(ArkAppConfig.storeUrl).resolve('wp-json/ark-designer/v1/sliders/$sliderKey');
+        final uri = ArkAppConfig.resolve('wp-json/ark-designer/v1/sliders/$sliderKey');
         final response = await http.get(uri).timeout(const Duration(seconds: 12));
         if (response.statusCode == 200) {
           final payload = jsonDecode(response.body);
@@ -1107,7 +1107,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       if (bytes.isEmpty || bytes.length > 15 * 1024 * 1024) {
         throw Exception('Image must be smaller than 15 MB.');
       }
-      final base = Uri.parse(ArkAppConfig.storeUrl);
+      final base = Uri.parse('${ArkAppConfig.storeUrl}/');
       Future<http.Response> send(Uri uri) async {
         final request = http.MultipartRequest('POST', uri)
           ..headers['Accept'] = 'application/json'
@@ -2601,7 +2601,7 @@ class _DesignerAppSettingsPageState extends State<_DesignerAppSettingsPage> {
               title: const Text('Enable launch splash screen',
                 style: TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(_imageUrl.isEmpty
-                  ? 'Choose an uploaded image first. No built-in GlowHit logo will be shown.'
+                  ? 'Choose an uploaded image first. No built-in app logo will be shown.'
                   : 'Show only this uploaded image before the Home page opens.'),
               value: _enabled && _imageUrl.isNotEmpty,
               onChanged: _imageUrl.isEmpty ? null : (value) => setState(() => _enabled = value),
