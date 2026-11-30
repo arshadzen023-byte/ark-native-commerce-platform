@@ -6,12 +6,15 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import 'ark_app_config.dart';
 
-const _pushBase = 'https://pluginstore.shop/wp-json/ark-push/v1';
+const _pushBase = '${ArkAppConfig.storeUrl}/wp-json/ark-push/v1';
 
 @pragma('vm:entry-point')
 Future<void> glowHitFirebaseBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp();
+  if (ArkAppConfig.firebaseEnabled && Firebase.apps.isEmpty) {
+    await Firebase.initializeApp();
+  }
 }
 
 class GlowHitPushService {
@@ -20,7 +23,7 @@ class GlowHitPushService {
   final VoidCallback onForeground;
   final FlutterLocalNotificationsPlugin _local = FlutterLocalNotificationsPlugin();
   static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
-    'ark_promotions', 'GlowHit Notifications',
+    'ark_promotions', '${ArkAppConfig.appName} Notifications',
     description: 'Order updates and store notifications',
     importance: Importance.high,
   );
@@ -53,15 +56,24 @@ class GlowHitPushService {
   }
 
   Future<void> initialize({String? customerJwt}) async {
+    _customerJwt = customerJwt;
     try {
-      if (Firebase.apps.isEmpty) await Firebase.initializeApp();
-      FirebaseMessaging.onBackgroundMessage(glowHitFirebaseBackgroundHandler);
-      await FirebaseMessaging.instance.requestPermission(alert: true, badge: true, sound: true);
       await _local.initialize(
         const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
         onDidReceiveNotificationResponse: (response) => onTap(response.payload),
       );
       await _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(_channel);
+
+      // Branded tenant builds without a Firebase registration keep the native
+      // inbox shell available, but do not call Firebase APIs without options.
+      if (!ArkAppConfig.firebaseEnabled) {
+        _ready = true;
+        return;
+      }
+
+      if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+      FirebaseMessaging.onBackgroundMessage(glowHitFirebaseBackgroundHandler);
+      await FirebaseMessaging.instance.requestPermission(alert: true, badge: true, sound: true);
       FirebaseMessaging.onMessage.listen((message) async {
         final title = (message.notification?.title ?? message.data['title']?.toString() ?? '').trim();
         final body = (message.notification?.body ?? message.data['body']?.toString() ?? '').trim();
@@ -76,13 +88,14 @@ class GlowHitPushService {
       if (initial != null) onTap(_destinationFromData(initial.data));
       _token = await FirebaseMessaging.instance.getToken();
       if (_token != null) await register(customerJwt: customerJwt);
-      _customerJwt = customerJwt;
       FirebaseMessaging.instance.onTokenRefresh.listen((value) async {
         _token = value;
         await register(customerJwt: _customerJwt);
       });
       _ready = true;
-    } catch (_) { _ready = false; }
+    } catch (_) {
+      _ready = false;
+    }
   }
 
   Future<String> _installationId() async {
@@ -119,13 +132,14 @@ class GlowHitPushService {
 
     // Some WordPress/hosting configurations do not rewrite pretty REST URLs.
     // Retry the same authenticated request through WordPress' rest_route query.
-    final fallbackUri = Uri.parse('https://pluginstore.shop/').replace(
+    final fallbackUri = Uri.parse('${ArkAppConfig.storeUrl}/').replace(
       queryParameters: {'rest_route': '/ark-push/v1/' + path},
     );
     return send(fallbackUri);
   }
 
   Future<void> register({String? customerJwt}) async {
+    if (!ArkAppConfig.firebaseEnabled) return;
     if (customerJwt != null) _customerJwt = customerJwt;
     final token = _token ?? await FirebaseMessaging.instance.getToken();
     if (token == null || token.isEmpty) return;
@@ -144,6 +158,7 @@ class GlowHitPushService {
   }
 
   Future<List<Map<String, dynamic>>> loadInbox() async {
+    if (!ArkAppConfig.firebaseEnabled) return [];
     final token = _token ?? await FirebaseMessaging.instance.getToken();
     if (token == null || token.isEmpty) return [];
     _token = token;
@@ -172,6 +187,7 @@ class GlowHitPushService {
   }
 
   Future<void> recordClick(int id) async {
+    if (!ArkAppConfig.firebaseEnabled) return;
     final token = _token ?? await FirebaseMessaging.instance.getToken();
     if (token == null || token.isEmpty || id < 1) return;
     final response = await _requestWithRestFallback(
@@ -186,6 +202,7 @@ class GlowHitPushService {
   }
 
   Future<void> deleteMessage(int id) async {
+    if (!ArkAppConfig.firebaseEnabled) return;
     final token = _token ?? await FirebaseMessaging.instance.getToken();
     if (token == null) throw Exception('Device is not registered.');
     final response = await _requestWithRestFallback(
@@ -198,6 +215,7 @@ class GlowHitPushService {
   }
 
   Future<void> unlinkAccount() async {
+    if (!ArkAppConfig.firebaseEnabled) return;
     // Re-register this installation as a guest on logout so the previous
     // customer's private order alerts are no longer routed to this device.
     _customerJwt = null;
