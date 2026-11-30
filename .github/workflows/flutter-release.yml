@@ -47,7 +47,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: glowhit-android-${{ github.workflow }}-${{ github.ref }}
+  group: glowhit-android-${{ github.workflow }}-${{ github.event.inputs.build_id || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -100,6 +100,14 @@ jobs:
           parsed = urlparse(store)
           if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
               raise SystemExit("Store URL must be a valid HTTPS origin.")
+          store_host = (parsed.hostname or "").lower().removeprefix("www.")
+          for key in ("ARK_APP_ICON_URL", "ARK_FIREBASE_CONFIG_URL"):
+              asset = os.environ.get(key, "").strip()
+              if asset:
+                  asset_url = urlparse(asset)
+                  asset_host = (asset_url.hostname or "").lower().removeprefix("www.")
+                  if asset_url.scheme != "https" or asset_host != store_host or asset_url.username or asset_url.password:
+                      raise SystemExit(key + " must be an HTTPS URL hosted on the tenant's verified WordPress domain.")
           if not tenant or len(tenant) > 100:
               raise SystemExit("Tenant ID is missing or invalid.")
           build_id = os.environ["ARK_BUILD_ID"].strip()
