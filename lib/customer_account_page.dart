@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/material.dart' as material;
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import 'ark_app_config.dart';
 
 const _accountPurple = Color(0xFF51408F);
 
 class ArkCustomerApi {
-  ArkCustomerApi(this.token, {this.baseUrl = 'https://pluginstore.shop'});
+  ArkCustomerApi(this.token, {this.baseUrl = ArkAppConfig.storeUrl});
   final String token;
   final String baseUrl;
   Future<dynamic> request(String path, {String method = 'GET', Map<String, dynamic>? body, Map<String, String>? query}) async {
