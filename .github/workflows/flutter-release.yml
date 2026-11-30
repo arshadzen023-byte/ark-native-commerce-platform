@@ -204,33 +204,32 @@ jobs:
           from pathlib import Path
           import re
           candidates=[Path("android/app/build.gradle.kts"),Path("android/app/build.gradle")]
-          gradle=next(p for p in candidates if p.is_file())
+          gradle=next((p for p in candidates if p.is_file()),None)
+          if gradle is None: raise SystemExit("Android app Gradle file missing.")
           kotlin=gradle.suffix==".kts"
           content=gradle.read_text(encoding="utf-8")
-          m=re.search(r"(?m)^\s*compileOptions\s*\{",content)
+          # Generated Flutter Gradle plugins block may not include dependencies.
+          m=re.search(r"(?m)^\\s*compileOptions\\s*\\{",content)
           if not m: raise SystemExit("compileOptions block missing.")
-          opening=content.find("{",m.start()); depth=0; closing=-1
-          for i in range(opening,len(content)):
+          op=content.find("{",m.start()); depth=0; cl=-1
+          for i in range(op,len(content)):
               if content[i]=="{": depth+=1
               elif content[i]=="}":
                   depth-=1
-                  if depth==0: closing=i; break
-          block=content[opening:closing]
+                  if depth==0: cl=i; break
+          if cl<0: raise SystemExit("Unable to close compileOptions block.")
+          block=content[op:cl]
           setting="isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true"
           if "coreLibraryDesugaringEnabled" not in block:
-              content=content[:closing]+"    "+setting+"\n"+content[closing:]
+              content=content[:cl]+"\\n        "+setting+content[cl:]
           dependency='coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' if kotlin else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'"
           if "desugar_jdk_libs" not in content:
-              dm=re.search(r"(?m)^\s*dependencies\s*\{",content)
-              if not dm: raise SystemExit("dependencies block missing.")
-              op=content.find("{",dm.start()); d=0; cl=-1
-              for i in range(op,len(content)):
-                  if content[i]=="{": d+=1
-                  elif content[i]=="}":
-                      d-=1
-                      if d==0: cl=i; break
-              content=content[:cl]+"    "+dependency+"\n"+content[cl:]
+              content += "\\ndependencies {\\n    "+dependency+"\\n}\\n"
           gradle.write_text(content,encoding="utf-8")
+          verified=gradle.read_text(encoding="utf-8")
+          if "desugar_jdk_libs:2.1.5" not in verified:
+              raise SystemExit("Core library desugaring dependency not verified.")
+          print("Verified core library desugaring in",gradle)
           PY
 
       - name: Ensure Android permissions for Store API and Voice Search
