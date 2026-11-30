@@ -1,87 +1,332 @@
-name: GlowHit Android CI and Release
+name: ARK GlowHit Multi-Tenant Android Build
+run-name: ARK Build - ${{ github.event.inputs.app_name || 'GlowHit' }} - ${{ github.event.inputs.tenant_id || github.run_id }}
+
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      app_name:
+        description: Android app display name
+        required: false
+        type: string
+        default: GlowHit
+      package_name:
+        description: Android applicationId (reverse-domain format)
+        required: false
+        type: string
+        default: com.ark.glowhit
+      store_url:
+        description: Customer WordPress/WooCommerce HTTPS URL
+        required: false
+        type: string
+        default: https://pluginstore.shop
+      app_icon_url:
+        description: Public WordPress Media Library app icon URL
+        required: false
+        type: string
+        default: ''
+      tenant_id:
+        description: Immutable tenant/workspace identifier
+        required: false
+        type: string
+        default: pluginstore-main
+      firebase_config_url:
+        description: Optional public google-services.json URL for this package
+        required: false
+        type: string
+        default: ''
+
 permissions:
   contents: read
+
 concurrency:
   group: glowhit-android-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   validate-and-build:
-    name: Analyze, test and build APK
+    name: Analyze, test and build tenant APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      ARK_APP_NAME: ${{ github.event.inputs.app_name || 'GlowHit' }}
+      ARK_PACKAGE_NAME: ${{ github.event.inputs.package_name || 'com.ark.glowhit' }}
+      ARK_STORE_URL: ${{ github.event.inputs.store_url || 'https://pluginstore.shop' }}
+      ARK_APP_ICON_URL: ${{ github.event.inputs.app_icon_url || '' }}
+      ARK_TENANT_ID: ${{ github.event.inputs.tenant_id || 'pluginstore-main' }}
+      ARK_FIREBASE_CONFIG_URL: ${{ github.event.inputs.firebase_config_url || '' }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Generate Android project
+
+      - name: Validate tenant identity and generate Android project
         shell: bash
         run: |
           set -euo pipefail
-          # flutter create generates a sample test when this repository has no test directory.
-          # Preserve any real project tests; remove only the generated starter test.
-          had_widget_test=false
-          if [ -f test/widget_test.dart ]; then
-            had_widget_test=true
+          python3 - <<'PY'
+          import os, re
+          from urllib.parse import urlparse
+          name = os.environ["ARK_APP_NAME"].strip()
+          package = os.environ["ARK_PACKAGE_NAME"].strip().lower()
+          store = os.environ["ARK_STORE_URL"].strip().rstrip("/")
+          tenant = os.environ["ARK_TENANT_ID"].strip()
+          if not name or len(name) > 48:
+              raise SystemExit("App name must be 1–48 characters.")
+          if not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}", package):
+              raise SystemExit("Package ID must be reverse-domain format, e.g. com.brand.shop.")
+          parsed = urlparse(store)
+          if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+              raise SystemExit("Store URL must be a valid HTTPS origin.")
+          if not tenant or len(tenant) > 100:
+              raise SystemExit("Tenant ID is missing or invalid.")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write("ARK_STORE_URL=" + store + "\n")
+              f.write("ARK_PACKAGE_NAME=" + package + "\n")
+          print("Validated app:", name)
+          print("Validated package:", package)
+          print("Validated store:", store)
+          print("Tenant ID:", tenant)
+          PY
+          PACKAGE_ORG="${ARK_PACKAGE_NAME%.*}"
+          PACKAGE_PROJECT="${ARK_PACKAGE_NAME##*.}"
+          flutter create --project-name "$PACKAGE_PROJECT" --org "$PACKAGE_ORG" --platforms android .
+
+      - name: Set Android app label and exact package identity
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          package = os.environ["ARK_PACKAGE_NAME"]
+          app_name = os.environ["ARK_APP_NAME"]
+          candidates = [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")]
+          gradle = next((p for p in candidates if p.is_file()), None)
+          if gradle is None:
+              raise SystemExit("Android app Gradle file is missing.")
+          text = gradle.read_text(encoding="utf-8")
+          for key in ("applicationId", "namespace"):
+              pattern = rf'(?m)^\s*{key}\s*(?:=\s*)?"[^"]+"'
+              replacement = f'{key} = "{package}"' if gradle.suffix == ".kts" else f'{key} "{package}"'
+              if re.search(pattern, text):
+                  text = re.sub(pattern, replacement, text, count=1)
+              elif key == "applicationId":
+                  marker = "defaultConfig {"
+                  if marker not in text: raise SystemExit("Android defaultConfig missing.")
+                  text = text.replace(marker, marker + "\n        " + replacement, 1)
+              else:
+                  marker = "android {"
+                  if marker not in text: raise SystemExit("Android block missing.")
+                  text = text.replace(marker, marker + "\n    " + replacement, 1)
+          gradle.write_text(text, encoding="utf-8")
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.is_file(): raise SystemExit("Android manifest missing.")
+          xml = manifest.read_text(encoding="utf-8")
+          if 'android:label="' in xml:
+              xml = re.sub(r'android:label="[^"]+"', 'android:label="' + app_name.replace('&','&amp;').replace('"','') + '"', xml, count=1)
+          else:
+              xml = xml.replace("<application", '<application android:label="' + app_name.replace('&','&amp;').replace('"','') + '"', 1)
+          manifest.write_text(xml, encoding="utf-8")
+          print("Configured Android package and launcher label.")
+          PY
+
+      - name: Configure optional Firebase for this package
+        id: firebase
+        shell: bash
+        run: |
+          set -euo pipefail
+          CONFIG=""
+          if [ -n "$ARK_FIREBASE_CONFIG_URL" ]; then
+            curl -fsSL --retry 3 "$ARK_FIREBASE_CONFIG_URL" -o /tmp/google-services.json
+            CONFIG="/tmp/google-services.json"
+          elif [ "$ARK_PACKAGE_NAME" = "com.ark.glowhit" ]; then
+            CONFIG="firebase/google-services.json"
           fi
-          flutter create --project-name glowhit_shopping --org shop.pluginstore --platforms android .
-          if [ "$had_widget_test" = false ]; then
-            rm -f test/widget_test.dart
-            rmdir test 2>/dev/null || true
+          if [ -n "$CONFIG" ]; then
+            python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          package = os.environ["ARK_PACKAGE_NAME"]
+          source = Path(os.environ["CONFIG"])
+          data = json.loads(source.read_text(encoding="utf-8"))
+          names = [c.get("client_info",{}).get("android_client_info",{}).get("package_name") for c in data.get("client",[])]
+          if package not in names:
+              raise SystemExit("Firebase config does not contain this exact Android package ID.")
+          Path("android/app/google-services.json").write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+          PY
+            python3 - <<'PY'
+          from pathlib import Path
+          app_candidates=[Path("android/app/build.gradle.kts"),Path("android/app/build.gradle")]
+          app=next(p for p in app_candidates if p.is_file())
+          settings_candidates=[Path("android/settings.gradle.kts"),Path("android/settings.gradle")]
+          settings=next(p for p in settings_candidates if p.is_file())
+          kotlin=app.suffix==".kts"
+          app_text=app.read_text(encoding="utf-8")
+          plugin='id("com.google.gms.google-services")' if kotlin else "id 'com.google.gms.google-services'"
+          if "com.google.gms.google-services" not in app_text:
+              app_text=app_text.replace("plugins {","plugins {\n    "+plugin,1)
+              app.write_text(app_text,encoding="utf-8")
+          settings_text=settings.read_text(encoding="utf-8")
+          if "com.google.gms.google-services" not in settings_text:
+              decl='id("com.google.gms.google-services") version "4.4.2" apply false' if settings.suffix==".kts" else "id 'com.google.gms.google-services' version '4.4.2' apply false"
+              settings_text=settings_text.replace("plugins {","plugins {\n    "+decl,1)
+              settings.write_text(settings_text,encoding="utf-8")
+          PY
+            echo "firebase_enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Firebase push enabled for matching package."
+          else
+            echo "firebase_enabled=false" >> "$GITHUB_OUTPUT"
+            echo "No matching Firebase configuration supplied; push registration will be disabled for this tenant. Store, checkout and Designer APIs remain enabled."
           fi
-      - name: Ensure Android internet permission
+        env:
+          CONFIG: ${{ env.ARK_FIREBASE_CONFIG_URL != '' && '/tmp/google-services.json' || 'firebase/google-services.json' }}
+
+      - name: Enable Android core library desugaring
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          if not manifest.is_file():
-              raise SystemExit(f"Android manifest was not generated: {manifest}")
-          content = manifest.read_text(encoding="utf-8")
-          permission = '    <uses-permission android:name="android.permission.INTERNET" />'
-          if "android.permission.INTERNET" not in content:
-              start = content.find("<manifest")
-              end = content.find(">", start)
-              if start < 0 or end < 0:
-                  raise SystemExit("Could not find the opening <manifest> tag")
-              content = content[:end + 1] + chr(10) + permission + content[end + 1:]
-              manifest.write_text(content, encoding="utf-8")
-          if "android.permission.INTERNET" not in manifest.read_text(encoding="utf-8"):
-              raise SystemExit("INTERNET permission was not added")
-          print("Verified INTERNET permission")
+          import re
+          candidates=[Path("android/app/build.gradle.kts"),Path("android/app/build.gradle")]
+          gradle=next(p for p in candidates if p.is_file())
+          kotlin=gradle.suffix==".kts"
+          content=gradle.read_text(encoding="utf-8")
+          m=re.search(r"(?m)^\s*compileOptions\s*\{",content)
+          if not m: raise SystemExit("compileOptions block missing.")
+          opening=content.find("{",m.start()); depth=0; closing=-1
+          for i in range(opening,len(content)):
+              if content[i]=="{": depth+=1
+              elif content[i]=="}":
+                  depth-=1
+                  if depth==0: closing=i; break
+          block=content[opening:closing]
+          setting="isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true"
+          if "coreLibraryDesugaringEnabled" not in block:
+              content=content[:closing]+"    "+setting+"\n"+content[closing:]
+          dependency='coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' if kotlin else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'"
+          if "desugar_jdk_libs" not in content:
+              dm=re.search(r"(?m)^\s*dependencies\s*\{",content)
+              if not dm: raise SystemExit("dependencies block missing.")
+              op=content.find("{",dm.start()); d=0; cl=-1
+              for i in range(op,len(content)):
+                  if content[i]=="{": d+=1
+                  elif content[i]=="}":
+                      d-=1
+                      if d==0: cl=i; break
+              content=content[:cl]+"    "+dependency+"\n"+content[cl:]
+          gradle.write_text(content,encoding="utf-8")
           PY
-      - name: Resolve dependencies
-        run: flutter pub get
-      - name: Flutter analyze
-        run: flutter analyze --no-fatal-infos
-      - name: Flutter widget and unit tests
+
+      - name: Ensure Android permissions for Store API and Voice Search
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest=Path("android/app/src/main/AndroidManifest.xml")
+          text=manifest.read_text(encoding="utf-8")
+          for permission in ["android.permission.INTERNET","android.permission.RECORD_AUDIO"]:
+              if permission not in text:
+                  text=text.replace("<manifest",'<manifest xmlns:android="http://schemas.android.com/apk/res/android"',1) if "xmlns:android" not in text else text
+                  pos=text.find(">")
+                  text=text[:pos+1]+f'\n    <uses-permission android:name="{permission}" />'+text[pos+1:]
+          if "android.speech.RecognitionService" not in text:
+              query='''  <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>'''
+              text=text.replace("<application",query+"\n    <application",1)
+          manifest.write_text(text,encoding="utf-8")
+          PY
+
+      - name: Generate tenant launcher icon
+        if: env.ARK_APP_ICON_URL != ''
         shell: bash
         run: |
           set -euo pipefail
-          if [ -d test ] && find test -type f -name '*_test.dart' -print -quit | grep -q .; then
-            flutter test --reporter expanded
-          else
-            echo "No project test files found; skipping test suite."
-          fi
+          python3 -m pip install --quiet pillow
+          curl -fsSL --retry 3 "$ARK_APP_ICON_URL" -o /tmp/ark-app-icon
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          source=Image.open("/tmp/ark-app-icon").convert("RGBA")
+          res=Path("android/app/src/main/res")
+          densities={"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}
+          for density,size in densities.items():
+              folder=res/f"mipmap-{density}"; folder.mkdir(parents=True,exist_ok=True)
+              icon=source.copy(); icon.thumbnail((size,size),Image.Resampling.LANCZOS)
+              canvas=Image.new("RGBA",(size,size),(255,255,255,0))
+              canvas.alpha_composite(icon,((size-icon.width)//2,(size-icon.height)//2))
+              canvas.save(folder/"ic_launcher.png")
+              canvas.save(folder/"ic_launcher_round.png")
+              adaptive_size=size*2
+              fg=source.copy(); fg.thumbnail((int(adaptive_size*.68),int(adaptive_size*.68)),Image.Resampling.LANCZOS)
+              adaptive=Image.new("RGBA",(adaptive_size,adaptive_size),(255,255,255,0))
+              adaptive.alpha_composite(fg,((adaptive_size-fg.width)//2,(adaptive_size-fg.height)//2))
+              adaptive.save(folder/"ic_launcher_foreground.png")
+          anydpi=res/"mipmap-anydpi-v26"; anydpi.mkdir(parents=True,exist_ok=True)
+          xml='''<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ark_launcher_background"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>'''
+          (anydpi/"ic_launcher.xml").write_text(xml,encoding="utf-8")
+          (anydpi/"ic_launcher_round.xml").write_text(xml,encoding="utf-8")
+          values=res/"values"; values.mkdir(parents=True,exist_ok=True)
+          colors=values/"colors.xml"
+          base=colors.read_text(encoding="utf-8") if colors.exists() else '<resources>\n</resources>\n'
+          if "ark_launcher_background" not in base:
+              base=base.replace("</resources>",'    <color name="ark_launcher_background">#FFFFFFFF</color>\n</resources>')
+          colors.write_text(base,encoding="utf-8")
+          print("Generated tenant launcher icons.")
+          PY
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Flutter analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Flutter widget and unit tests
+        run: flutter test --reporter expanded
+
       - name: Build release APK
-        run: flutter build apk --release
+        shell: bash
+        env:
+          FIREBASE_ENABLED: ${{ steps.firebase.outputs.firebase_enabled }}
+        run: |
+          flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols \
+            --dart-define="ARK_APP_NAME=$ARK_APP_NAME" \
+            --dart-define="ARK_PACKAGE_NAME=$ARK_PACKAGE_NAME" \
+            --dart-define="ARK_STORE_URL=$ARK_STORE_URL" \
+            --dart-define="ARK_APP_ICON_URL=$ARK_APP_ICON_URL" \
+            --dart-define="ARK_TENANT_ID=$ARK_TENANT_ID" \
+            --dart-define="ARK_FIREBASE_ENABLED=$FIREBASE_ENABLED"
+
+      - name: Report per-ABI APK sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for apk in build/app/outputs/flutter-apk/*-release.apk; do
+            test -f "$apk"
+            du -h "$apk"
+          done
+
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: glowhit-release-${{ github.run_number }}
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: glowhit-release-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            build/app/outputs/flutter-apk/app-x86_64-release.apk
           if-no-files-found: error
           retention-days: 14
