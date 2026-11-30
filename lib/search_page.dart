@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'ark_app_config.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -116,7 +117,7 @@ class _GlowHitSearchPageState extends State<GlowHitSearchPage> {
       '_fields': 'id,name,slug,permalink,images,prices,on_sale,average_rating,review_count,categories',
     };
     if (search.isNotEmpty) params['search'] = search;
-    return Uri.parse('https://pluginstore.shop/wp-json/wc/store/v1/products').replace(queryParameters: params);
+    return Uri.parse('${ArkAppConfig.storeUrl}/wp-json/wc/store/v1/products').replace(queryParameters: params);
   }
 
   Future<void> _loadRecommended() async {
