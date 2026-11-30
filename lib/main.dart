@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'ark_app_config.dart';
 import 'designer_banner_carousel.dart';
 import 'product_details_page.dart';
 import 'customer_account_page.dart';
@@ -26,7 +27,7 @@ import 'designer_countdown.dart';
 import 'search_page.dart';
 import 'delivery_address_page.dart';
 
-const storeUrl = 'https://pluginstore.shop';
+const storeUrl = ArkAppConfig.storeUrl;
 const purple = Color(0xFF51408F);
 
 Alignment _designerBackgroundAlignment(dynamic value) {
@@ -439,14 +440,14 @@ class LoginLandingPage extends StatelessWidget {
   const LoginLandingPage({super.key, required this.onLogin});
   final ValueChanged<String> onLogin;
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('GlowHit Account')),
+    appBar: AppBar(title: Text('${ArkAppConfig.appName} Account')),
     body: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 480),
       child: Padding(padding: const EdgeInsets.all(20), child: Card(
         child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Icon(Icons.shopping_bag_rounded, size: 54, color: purple),
           const SizedBox(height: 14),
-          const Text('Welcome to GlowHit', textAlign: TextAlign.center, style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+          Text('Welcome to ${ArkAppConfig.appName}', textAlign: TextAlign.center, style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           const Text('Sign in to continue shopping', textAlign: TextAlign.center),
           const SizedBox(height: 18),
@@ -474,7 +475,7 @@ class GlowHitApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'GlowHit Shopping',
+    title: '${ArkAppConfig.appName} Shopping',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: purple), scaffoldBackgroundColor: const Color(0xFFF7F6FA)),
     home: SplashLaunchScreen(
