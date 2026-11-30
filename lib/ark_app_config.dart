@@ -22,6 +22,13 @@ class ArkAppConfig {
     'ARK_TENANT_ID',
     defaultValue: 'pluginstore.shop',
   );
+  static Uri resolve(String path) => resolveFrom(storeUrl, path);
+
+  static Uri resolveFrom(String baseUrl, String path) {
+    final normalized = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
+    return Uri.parse(normalized).resolve(path);
+  }
+
   static const firebaseEnabled = bool.fromEnvironment(
     'ARK_FIREBASE_ENABLED',
     defaultValue: true,
