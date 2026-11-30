@@ -14,7 +14,7 @@ class ArkAppConfig {
     'ARK_PACKAGE_NAME',
     defaultValue: 'com.ark.glowhit',
   );
-  static const tenantId = String.fromEnvironment(
+  static const appIconUrl = String.fromEnvironment(\n    'ARK_APP_ICON_URL',\n    defaultValue: '',\n  );\n  static const tenantId = String.fromEnvironment(
     'ARK_TENANT_ID',
     defaultValue: 'pluginstore.shop',
   );
