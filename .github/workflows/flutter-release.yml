@@ -204,26 +204,39 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
-          candidates=[Path("android/app/build.gradle.kts"),Path("android/app/build.gradle")]
-          gradle=next((p for p in candidates if p.is_file()),None)
-          if gradle is None: raise SystemExit("Android app Gradle file missing.")
-          kotlin=gradle.suffix==".kts"
-          text=gradle.read_text(encoding="utf-8")
-          # Flutter templates can use different Android Gradle DSL layouts.
-          # Add a complete Android config block only when the generated script
-          # has no compileOptions declaration at all.
-          if "compileOptions" not in text:
-              text += "\\nandroid {\\n  compileOptions {\\n    "+("isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true")+"\\n  }\\n}\\n"
+          gradle = next((p for p in [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")] if p.is_file()), None)
+          if gradle is None:
+              raise SystemExit("Android app Gradle file missing.")
+          kotlin = gradle.suffix == ".kts"
+          text = gradle.read_text(encoding="utf-8")
+          enabled = "isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true"
+          match = re.search(r"(?m)^\\s*compileOptions\\s*\\{", text)
+          if match:
+              opening = text.find("{", match.start())
+              depth = 0
+              closing = -1
+              for index in range(opening, len(text)):
+                  if text[index] == "{":
+                      depth += 1
+                  elif text[index] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          closing = index
+                          break
+              if closing < 0:
+                  raise SystemExit("Could not parse compileOptions block.")
+              if "coreLibraryDesugaringEnabled" not in text[opening:closing]:
+                  text = text[:closing] + "\n        " + enabled + "\n" + text[closing:]
           else:
-              # Existing block: insert the setting immediately after its opening brace.
-              text=re.sub(r"(compileOptions\\s*\\{)",r"\\1\\n    "+("isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true"),text,count=1)
-          dep='coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' if kotlin else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'"
+              android_block = "android {\n    compileOptions {\n        " + enabled + "\n    }\n}\n"
+              text += "\n" + android_block
+          dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' if kotlin else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'"
           if "desugar_jdk_libs" not in text:
-              text += "\\ndependencies {\\n  "+dep+"\\n}\\n"
-          gradle.write_text(text,encoding="utf-8")
-          print("Configured core library desugaring in",gradle)
+              text += "\ndependencies {\n    " + dependency + "\n}\n"
+          gradle.write_text(text, encoding="utf-8")
+          print("Configured core library desugaring in", gradle)
           PY
-          grep -q "desugar_jdk_libs:2.1.5" android/app/build.gradle* 
+          grep -q "desugar_jdk_libs:2.1.5" android/app/build.gradle*
       - name: Ensure Android permissions for Store API and Voice Search
         shell: bash
         run: |
