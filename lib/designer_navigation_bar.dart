@@ -6,6 +6,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'ark_app_config.dart';
 const _navPurple = Color(0xFF5B3A9E);
 const _navText = Color(0xFF24212B);
 const _navBorder = Color(0xFFE8E5ED);
@@ -1152,7 +1153,7 @@ class _DesignerNavigationItemPageState extends State<DesignerNavigationItemPage>
                   keyboardType: TextInputType.url,
                   decoration: const InputDecoration(
                     labelText: 'Page URL',
-                    hintText: 'https://pluginstore.shop/your-page/',
+                    hintText: '${ArkAppConfig.storeUrl}/your-page/',
                     border: OutlineInputBorder(),
                   ),
                 ),
