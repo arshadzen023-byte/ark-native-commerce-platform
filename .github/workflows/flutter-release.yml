@@ -28,7 +28,20 @@ jobs:
           channel: stable
           cache: true
       - name: Generate Android project
-        run: flutter create --project-name glowhit_shopping --org shop.pluginstore --platforms android .
+        shell: bash
+        run: |
+          set -euo pipefail
+          # flutter create generates a sample test when this repository has no test directory.
+          # Preserve any real project tests; remove only the generated starter test.
+          had_widget_test=false
+          if [ -f test/widget_test.dart ]; then
+            had_widget_test=true
+          fi
+          flutter create --project-name glowhit_shopping --org shop.pluginstore --platforms android .
+          if [ "$had_widget_test" = false ]; then
+            rm -f test/widget_test.dart
+            rmdir test 2>/dev/null || true
+          fi
       - name: Ensure Android internet permission
         shell: bash
         run: |
@@ -55,7 +68,14 @@ jobs:
       - name: Flutter analyze
         run: flutter analyze --no-fatal-infos
       - name: Flutter widget and unit tests
-        run: flutter test --reporter expanded
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d test ] && find test -type f -name '*_test.dart' -print -quit | grep -q .; then
+            flutter test --reporter expanded
+          else
+            echo "No project test files found; skipping test suite."
+          fi
       - name: Build release APK
         run: flutter build apk --release
       - name: Upload release APK
