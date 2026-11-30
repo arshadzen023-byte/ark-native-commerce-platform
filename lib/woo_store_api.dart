@@ -2,9 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'ark_app_config.dart';
 
 class WooStoreApi {
-  WooStoreApi({this.baseUrl = 'https://pluginstore.shop'});
+  WooStoreApi({this.baseUrl = ArkAppConfig.storeUrl});
   final String baseUrl;
   static const _tokenKey = 'glowhit_wc_cart_token';
   String? _cartToken;
@@ -88,7 +89,7 @@ class WooStoreApi {
     }
     final cart = await _send('cart', ensureCart: false);
     if (_cartToken == null && nonce == null) {
-      throw Exception('WooCommerce returned neither Cart-Token nor Nonce. Check Store API/session configuration on pluginstore.shop.');
+      throw Exception('WooCommerce returned neither Cart-Token nor Nonce. Check Store API/session configuration on the configured WordPress store.');
     }
     return cart;
   }
