@@ -122,7 +122,7 @@ class StoreApi {
     };
     if (search.trim().isNotEmpty) params['search'] = search.trim();
     if (sale) params['on_sale'] = 'true';
-    return Uri.parse(storeUrl).resolve('wp-json/wc/store/v1/products').replace(queryParameters: params);
+    return ArkAppConfig.resolve('wp-json/wc/store/v1/products').replace(queryParameters: params);
   }
   static Future<List<Map<String, dynamic>>> getProducts({String order = 'date', String search = '', bool sale = false}) async {
     final r = await request(products(order: order, search: search, sale: sale));
@@ -132,7 +132,7 @@ class StoreApi {
     return value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
   static Future<String> login(String username, String password) async {
-    final base = Uri.parse(storeUrl);
+    final base = Uri.parse('${storeUrl}/');
     var r = await request(base.resolve('wp-json/ark-native/v1/auth/login'), method: 'POST', body: jsonEncode({'username': username.trim(), 'email': username.trim(), 'password': password}));
     if (r.statusCode == 404 || r.statusCode == 405) {
       r = await request(base.resolve('wp-json/ark-native/v1/customer/login'), method: 'POST', body: jsonEncode({'email_or_username': username.trim(), 'username': username.trim(), 'password': password}));
@@ -194,7 +194,7 @@ Future<_SplashStartupData> _loadSplashStartupData({bool fetchRemote = true}) asy
     }
 
     final configResponse = await http.get(
-      Uri.parse('$storeUrl/wp-json/ark-designer/v1/config?glowhit_refresh=${DateTime.now().millisecondsSinceEpoch}'),
+      ArkAppConfig.resolve('wp-json/ark-designer/v1/config').replace(queryParameters: {'glowhit_refresh': DateTime.now().millisecondsSinceEpoch.toString()}),
       headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
     ).timeout(const Duration(seconds: 5));
 
@@ -674,7 +674,7 @@ class _StoreHomeState extends State<StoreHome> {
     }
     if (uri.scheme == 'ark' && uri.host == 'product' && uri.pathSegments.isNotEmpty) {
       try {
-        final response = await request(Uri.parse(storeUrl).resolve('wp-json/wc/store/v1/products/' + uri.pathSegments.first));
+        final response = await request(ArkAppConfig.resolve('wp-json/wc/store/v1/products/' + uri.pathSegments.first));
         if (response.statusCode == 200) {
           final product = jsonDecode(response.body);
           if (product is Map && mounted) {
@@ -693,7 +693,7 @@ class _StoreHomeState extends State<StoreHome> {
       final pageId = int.tryParse(uri.pathSegments.first);
       if (pageId == null || pageId < 1) return;
       try {
-        final response = await request(Uri.parse(storeUrl).resolve('wp-json/wp/v2/pages/$pageId?_fields=link,status'));
+        final response = await request(ArkAppConfig.resolve('wp-json/wp/v2/pages/$pageId').replace(queryParameters: {'_fields':'link,status'}));
         if (response.statusCode == 200) {
           final page = jsonDecode(response.body);
           final link = page is Map && page['status'] == 'publish' ? (page['link'] ?? '').toString() : '';
@@ -843,7 +843,7 @@ class _StoreHomeState extends State<StoreHome> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Explore GlowHit', style: TextStyle(
+                            Text('Explore ${ArkAppConfig.appName}', style: TextStyle(
                               fontSize: 19, fontWeight: FontWeight.w800,
                               color: Color(0xFF252131),
                             )),
@@ -1222,7 +1222,7 @@ class _StoreHomeState extends State<StoreHome> {
     }
 
     try {
-      final configUri = Uri.parse('$storeUrl/wp-json/ark-designer/v1/config')
+      final configUri = ArkAppConfig.resolve('wp-json/ark-designer/v1/config')
           .replace(queryParameters: {
         '_glowhit_refresh': DateTime.now().microsecondsSinceEpoch.toString(),
       });
@@ -1283,7 +1283,7 @@ class _StoreHomeState extends State<StoreHome> {
   Future<void> _loadStoreCategories() async {
     try {
       final response = await http.get(
-        Uri.parse('$storeUrl/wp-json/wc/store/v1/products/categories?per_page=40&hide_empty=true'),
+        ArkAppConfig.resolve('wp-json/wc/store/v1/products/categories').replace(queryParameters: {'per_page':'40','hide_empty':'true'}),
         headers: const {'Accept': 'application/json'},
       ).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) return;
@@ -1348,7 +1348,7 @@ class _StoreHomeState extends State<StoreHome> {
 
   Future<Map<String, dynamic>> _loadDesignerSlider(String key) async {
     final response = await http.get(
-      Uri.parse('$storeUrl/wp-json/ark-designer/v1/sliders/$key'),
+      ArkAppConfig.resolve('wp-json/ark-designer/v1/sliders/$key'),
       headers: const {'Accept': 'application/json'},
     ).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) throw Exception('Slider unavailable');
