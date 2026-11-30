@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'ark_app_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -115,7 +116,7 @@ class _PaymentPageState extends State<PaymentPage> {
 
   String get upiUri {
     final vpa = (upi['merchant_vpa'] ?? '').toString();
-    final name = (upi['merchant_name'] ?? 'GlowHit Store').toString();
+    final name = (upi['merchant_name'] ?? '${ArkAppConfig.appName} Store').toString();
     final orderId = createdOrder?['order_id'] ?? createdOrder?['id'] ?? '';
     return Uri(
       scheme: 'upi',
@@ -125,7 +126,7 @@ class _PaymentPageState extends State<PaymentPage> {
         'pn': name,
         'am': amountValue.toStringAsFixed(2),
         'cu': 'INR',
-        'tn': 'GlowHit Order $orderId',
+        'tn': '${ArkAppConfig.appName} Order $orderId',
       },
     ).toString();
   }
