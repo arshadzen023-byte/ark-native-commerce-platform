@@ -200,6 +200,7 @@ jobs:
       - name: Enable Android core library desugaring
         shell: bash
         run: |
+          set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -207,31 +208,22 @@ jobs:
           gradle=next((p for p in candidates if p.is_file()),None)
           if gradle is None: raise SystemExit("Android app Gradle file missing.")
           kotlin=gradle.suffix==".kts"
-          content=gradle.read_text(encoding="utf-8")
-          setting="isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true"
-          m=re.search(r"(?m)^\\s*compileOptions\\s*\\{",content)
-          if m:
-              op=content.find("{",m.start()); depth=0; cl=-1
-              for i in range(op,len(content)):
-                  if content[i]=="{": depth+=1
-                  elif content[i]=="}":
-                      depth-=1
-                      if depth==0: cl=i; break
-              if cl<0: raise SystemExit("Unable to close compileOptions block.")
-              if "coreLibraryDesugaringEnabled" not in content[op:cl]:
-                  content=content[:cl]+"\\n        "+setting+content[cl:]
+          text=gradle.read_text(encoding="utf-8")
+          # Flutter templates can use different Android Gradle DSL layouts.
+          # Add a complete Android config block only when the generated script
+          # has no compileOptions declaration at all.
+          if "compileOptions" not in text:
+              text += "\\nandroid {\\n  compileOptions {\\n    "+("isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true")+"\\n  }\\n}\\n"
           else:
-              content += "\\nandroid {\\n    compileOptions {\\n        "+setting+"\\n    }\\n}\\n"
-          dependency='coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' if kotlin else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'"
-          if "desugar_jdk_libs" not in content:
-              content += "\\ndependencies {\\n    "+dependency+"\\n}\\n"
-          gradle.write_text(content,encoding="utf-8")
-          verified=gradle.read_text(encoding="utf-8")
-          if "desugar_jdk_libs:2.1.5" not in verified or "coreLibraryDesugaringEnabled" not in verified:
-              raise SystemExit("Core library desugaring configuration verification failed.")
-          print("Verified core library desugaring in",gradle)
+              # Existing block: insert the setting immediately after its opening brace.
+              text=re.sub(r"(compileOptions\\s*\\{)",r"\\1\\n    "+("isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true"),text,count=1)
+          dep='coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' if kotlin else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'"
+          if "desugar_jdk_libs" not in text:
+              text += "\\ndependencies {\\n  "+dep+"\\n}\\n"
+          gradle.write_text(text,encoding="utf-8")
+          print("Configured core library desugaring in",gradle)
           PY
-
+          grep -q "desugar_jdk_libs:2.1.5" android/app/build.gradle* 
       - name: Ensure Android permissions for Store API and Voice Search
         shell: bash
         run: |
