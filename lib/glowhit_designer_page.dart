@@ -15,6 +15,7 @@ import 'designer_navigation_bar.dart';
 import 'designer_floating_action.dart';
 import 'designer_app_bar.dart';
 
+import 'ark_app_config.dart';
 // Match the dark, purple-accented native Designer reference supplied by the user.
 const _designerPurple = Color(0xFF7650B8);
 const _designerBackground = Color(0xFFF7F7FA);
@@ -49,7 +50,7 @@ BoxFit _designerBackgroundFit(dynamic value) {
 String _friendlyDesignerError(Object error) {
   final raw = error.toString().replaceFirst(RegExp(r'^(Exception|StateError):\s*'), '').trim();
   final message = raw.toLowerCase();
-  if (message.contains('socketexception') || message.contains('failed host lookup') || message.contains('no route to host')) return 'Cannot connect to pluginstore.shop. Check your internet and hosting connection.';
+  if (message.contains('socketexception') || message.contains('failed host lookup') || message.contains('no route to host')) return 'Cannot connect to ${Uri.parse(ArkAppConfig.storeUrl).host}. Check your internet and hosting connection.';
   if (message.contains('timeout') || message.contains('timed out')) return 'The server took too long to respond. Please try again.';
   if (message.contains('401') || message.contains('unauthorized')) return 'Designer session expired. Sign in again with the WordPress administrator account.';
   if (message.contains('403') || message.contains('forbidden')) return 'This WordPress account does not have permission to use Designer or upload media.';
@@ -464,7 +465,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         (properties['children'] as List).isNotEmpty;
     if (sliderKey.isNotEmpty && !hasInlineChildren) {
       try {
-        final uri = Uri.parse('https://pluginstore.shop/wp-json/ark-designer/v1/sliders/$sliderKey');
+        final uri = Uri.parse(ArkAppConfig.storeUrl).resolve('wp-json/ark-designer/v1/sliders/$sliderKey');
         final response = await http.get(uri).timeout(const Duration(seconds: 12));
         if (response.statusCode == 200) {
           final payload = jsonDecode(response.body);
@@ -594,8 +595,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   Future<void> _loadPreviewCatalog() async {
     try {
       final responses = await Future.wait([
-        http.get(Uri.parse('https://pluginstore.shop/wp-json/wc/store/v1/products?per_page=40')).timeout(const Duration(seconds: 8)),
-        http.get(Uri.parse('https://pluginstore.shop/wp-json/wc/store/v1/products/categories?per_page=40&hide_empty=true')).timeout(const Duration(seconds: 8)),
+        http.get(Uri.parse(ArkAppConfig.storeUrl).resolve('wp-json/wc/store/v1/products?per_page=40')).timeout(const Duration(seconds: 8)),
+        http.get(Uri.parse(ArkAppConfig.storeUrl).resolve('wp-json/wc/store/v1/products/categories?per_page=40&hide_empty=true')).timeout(const Duration(seconds: 8)),
       ]);
       final products = responses[0].statusCode == 200 ? jsonDecode(responses[0].body) : const [];
       final categories = responses[1].statusCode == 200 ? jsonDecode(responses[1].body) : const [];
@@ -1106,7 +1107,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       if (bytes.isEmpty || bytes.length > 15 * 1024 * 1024) {
         throw Exception('Image must be smaller than 15 MB.');
       }
-      final base = Uri.parse('https://pluginstore.shop');
+      final base = Uri.parse(ArkAppConfig.storeUrl);
       Future<http.Response> send(Uri uri) async {
         final request = http.MultipartRequest('POST', uri)
           ..headers['Accept'] = 'application/json'
