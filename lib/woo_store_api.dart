@@ -11,7 +11,7 @@ class WooStoreApi {
   String? _cartToken;
   String? nonce;
 
-  Uri _uri(String path) => Uri.parse(baseUrl).resolve('wp-json/wc/store/v1/$path');
+  Uri _uri(String path) => ArkAppConfig.resolveFrom(baseUrl, 'wp-json/wc/store/v1/$path');
   String? _header(http.Response response, String name) {
     for (final entry in response.headers.entries) {
       if (entry.key.toLowerCase() == name.toLowerCase()) return entry.value;
@@ -95,7 +95,7 @@ class WooStoreApi {
   }
 
   Future<List<Map<String, dynamic>>> getRecommendedProducts({int limit = 6}) async {
-    final uri = Uri.parse(baseUrl).resolve('wp-json/wc/store/v1/products').replace(
+    final uri = ArkAppConfig.resolveFrom(baseUrl, 'wp-json/wc/store/v1/products').replace(
       queryParameters: {'per_page': limit.toString(), 'orderby': 'popularity', 'order': 'desc'},
     );
     final response = await http.get(uri, headers: const {'Accept': 'application/json'})
@@ -124,7 +124,7 @@ class WooStoreApi {
 
   Future<Map<String, dynamic>> getNativePaymentConfig() async {
     final response = await http.get(
-      Uri.parse(baseUrl).resolve('wp-json/ark-native/v1/payment/config'),
+      ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/payment/config'),
       headers: const {'Accept': 'application/json'},
     ).timeout(const Duration(seconds: 20));
     dynamic decoded;
@@ -150,7 +150,7 @@ class WooStoreApi {
   }) async {
     final request = http.MultipartRequest(
       'POST',
-      Uri.parse(baseUrl).resolve('wp-json/ark-native/v1/payment/upi-submit'),
+      ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/payment/upi-submit'),
     );
     request.fields.addAll({
       'order_id': orderId.toString(),
