@@ -466,7 +466,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         (properties['children'] as List).isNotEmpty;
     if (sliderKey.isNotEmpty && !hasInlineChildren) {
       try {
-        final uri = ArkAppConfig.withTenant(ArkAppConfig.resolve('wp-json/ark-designer/v1/sliders/$sliderKey'));
+        final uri = ArkTenantScope.withTenant(ArkAppConfig.resolve('wp-json/ark-designer/v1/sliders/$sliderKey'));
         final response = await http.get(uri).timeout(const Duration(seconds: 12));
         if (response.statusCode == 200) {
           final payload = jsonDecode(response.body);
