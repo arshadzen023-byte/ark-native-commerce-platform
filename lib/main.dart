@@ -442,6 +442,7 @@ class _SessionGateState extends State<SessionGate> {
   Future<void> _restoreLocalSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await ArkTenantScope.migrateLegacy(prefs);
       final saved = prefs.getString(ArkTenantScope.key('customer_session'));
       if (mounted && saved != null && saved.isNotEmpty) {
         setState(() => token = saved);
