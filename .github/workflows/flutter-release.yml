@@ -57,7 +57,7 @@ concurrency:
 
 jobs:
   validate-and-build:
-    name: Analyze, test and build tenant APK
+    name: Analyze, test and build APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
