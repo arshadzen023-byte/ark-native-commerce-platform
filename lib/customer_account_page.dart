@@ -13,7 +13,12 @@ class ArkCustomerApi {
   final String token;
   final String baseUrl;
   Future<dynamic> request(String path, {String method = 'GET', Map<String, dynamic>? body, Map<String, String>? query}) async {
-    final uri = ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/$path').replace(queryParameters: query);
+    final endpoint = ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/$path');
+    final requestQuery = <String, String>{
+      'tenant_id': ArkAppConfig.tenantId,
+      ...?query,
+    };
+    final uri = endpoint.replace(queryParameters: requestQuery);
     final headers = <String, String>{'Accept': 'application/json', 'Authorization': 'Bearer $token'};
     if (body != null) headers['Content-Type'] = 'application/json';
 
@@ -34,7 +39,7 @@ class ArkCustomerApi {
     final result = (primary.statusCode == 404 || primary.statusCode == 405)
       ? await send(Uri.parse(baseUrl).replace(
           path: '/',
-          queryParameters: {'rest_route': '/ark-native/v1/$path', ...?query},
+          queryParameters: {'rest_route': '/ark-native/v1/$path', 'tenant_id': ArkAppConfig.tenantId, ...?query},
         ))
       : primary;
     dynamic data;
