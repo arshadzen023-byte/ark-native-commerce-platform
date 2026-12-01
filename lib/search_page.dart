@@ -28,6 +28,7 @@ class GlowHitSearchPage extends StatefulWidget {
 }
 
 class _GlowHitSearchPageState extends State<GlowHitSearchPage> {
+  String get _searchHistoryKey => ArkTenantScope.accountKey('recent_searches', widget.customerToken);
   final _controller = TextEditingController();
   final _focus = FocusNode();
   final _speech = stt.SpeechToText();
