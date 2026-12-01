@@ -42,13 +42,18 @@ on:
         required: false
         type: string
         default: ''
+      tenant_secret:
+        description: Tenant build authorization secret (never stored in APK)
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
   group: glowhit-android-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.build_id || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   validate-and-build:
@@ -63,6 +68,7 @@ jobs:
       ARK_TENANT_ID: ${{ github.event.inputs.tenant_id || 'pluginstore-main' }}
       ARK_FIREBASE_CONFIG_URL: ${{ github.event.inputs.firebase_config_url || '' }}
       ARK_BUILD_ID: ${{ github.event.inputs.build_id || github.run_id }}
+      ARK_TENANT_SECRET: ${{ github.event.inputs.tenant_secret || '' }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -111,6 +117,7 @@ jobs:
           if not tenant or len(tenant) > 100:
               raise SystemExit("Tenant ID is missing or invalid.")
           build_id = os.environ["ARK_BUILD_ID"].strip()
+          secret = os.environ.get("ARK_TENANT_SECRET", "").strip()
           if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", build_id):
               raise SystemExit("Build ID is missing or invalid.")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
@@ -121,6 +128,8 @@ jobs:
           print("Validated store:", store)
           print("Tenant ID:", tenant)
           print("Build ID:", build_id)
+          if secret and len(secret) < 32:
+              raise SystemExit("Tenant authorization secret is too short.")
           PY
           PACKAGE_ORG="${ARK_PACKAGE_NAME%.*}"
           PACKAGE_PROJECT="${ARK_PACKAGE_NAME##*.}"
@@ -311,6 +320,23 @@ jobs:
           print("Generated tenant launcher icons.")
           PY
 
+      - name: Download tenant Firebase config
+        if: env.ARK_FIREBASE_CONFIG_URL != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "$ARK_FIREBASE_CONFIG_URL" -o /tmp/google-services.json
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          data=json.loads(Path('/tmp/google-services.json').read_text(encoding='utf-8'))
+          package=os.environ['ARK_PACKAGE_NAME']
+          ids=[c.get('client_info',{}).get('android_client_info',{}).get('package_name') for c in data.get('client',[])]
+          if package not in ids:
+              raise SystemExit('Firebase project package does not match this tenant package ID.')
+          Path('android/app/google-services.json').write_text(Path('/tmp/google-services.json').read_text(encoding='utf-8'),encoding='utf-8')
+          PY
+
       - name: Resolve dependencies
         run: flutter pub get
 
@@ -323,7 +349,7 @@ jobs:
       - name: Build release APK
         shell: bash
         env:
-          FIREBASE_ENABLED: ${{ steps.firebase.outputs.firebase_enabled }}
+          FIREBASE_ENABLED: ${{ env.ARK_FIREBASE_CONFIG_URL != '' || env.ARK_PACKAGE_NAME == 'com.ark.glowhit' }}
         run: |
           flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols \
             --dart-define="ARK_APP_NAME=$ARK_APP_NAME" \
@@ -331,7 +357,8 @@ jobs:
             --dart-define="ARK_STORE_URL=$ARK_STORE_URL" \
             --dart-define="ARK_APP_ICON_URL=$ARK_APP_ICON_URL" \
             --dart-define="ARK_TENANT_ID=$ARK_TENANT_ID" \
-            --dart-define="ARK_FIREBASE_ENABLED=$FIREBASE_ENABLED"
+            --dart-define="ARK_FIREBASE_ENABLED=$FIREBASE_ENABLED" \
+            --dart-define="ARK_TENANT_SECRET=$ARK_TENANT_SECRET"
 
       - name: Report per-ABI APK sizes
         shell: bash
