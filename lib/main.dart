@@ -134,9 +134,30 @@ class StoreApi {
   }
   static Future<String> login(String username, String password) async {
     final base = Uri.parse('${storeUrl}/');
-    var r = await request(base.resolve('wp-json/ark-native/v1/auth/login'), method: 'POST', body: jsonEncode({'username': username.trim(), 'email': username.trim(), 'password': password}));
+    final credentials = {'username': username.trim(), 'email': username.trim(), 'email_or_username': username.trim(), 'password': password};
+
+    Future<http.Response> postRoute(String route) async {
+      final body = jsonEncode(credentials);
+      final canonical = await request(
+        base.resolve('wp-json/ark-native/v1/$route'),
+        method: 'POST',
+        body: body,
+      );
+      if (canonical.statusCode != 404 && canonical.statusCode != 405) return canonical;
+
+      // Some WordPress hosts disable pretty REST rewrites while still exposing
+      // the REST API. Retry the exact route through rest_route before reporting
+      // a false "No route was found" login error.
+      final fallback = base.replace(
+        path: '/',
+        queryParameters: {'rest_route': '/ark-native/v1/$route'},
+      );
+      return request(fallback, method: 'POST', body: body);
+    }
+
+    var r = await postRoute('auth/login');
     if (r.statusCode == 404 || r.statusCode == 405) {
-      r = await request(base.resolve('wp-json/ark-native/v1/customer/login'), method: 'POST', body: jsonEncode({'email_or_username': username.trim(), 'username': username.trim(), 'password': password}));
+      r = await postRoute('customer/login');
     }
     dynamic data;
     try { data = jsonDecode(r.body); } catch (_) { throw Exception('Login returned an invalid server response (HTTP ${r.statusCode}).'); }
@@ -147,9 +168,6 @@ class StoreApi {
     if (data is! Map) {
       throw Exception('The store did not return a valid customer session.');
     }
-    // The unified ARK Native Commerce Bridge /auth/login response returns
-    // {success, token, user}; the compatibility /customer/login response
-    // returns {success, session: {token}, customer}. Accept both contracts.
     final session = data['session'];
     final token = (data['token'] ?? (session is Map ? session['token'] : null) ?? '').toString();
     if (token.isEmpty) {
