@@ -16,6 +16,7 @@ import 'designer_floating_action.dart';
 import 'designer_app_bar.dart';
 
 import 'ark_app_config.dart';
+import 'ark_tenant_scope.dart';
 // Match the dark, purple-accented native Designer reference supplied by the user.
 const _designerPurple = Color(0xFF7650B8);
 const _designerBackground = Color(0xFFF7F7FA);
@@ -315,7 +316,7 @@ class GlowHitDesignerPage extends StatefulWidget {
 }
 
 class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
-  static const _storageKey = 'glowhit_designer_draft_v1';
+  static String get _storageKey => ArkTenantScope.key('designer_draft_v1');
   static const _pages = ['Home', 'Search', 'Categories', 'Wishlist', 'Product', 'Account'];
   static const _layoutTypes = <String, List<String>>{
     'Banner': ['Banner Grid', 'Banner List', 'Banner Scroll', 'Banner Slider'],
@@ -465,7 +466,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         (properties['children'] as List).isNotEmpty;
     if (sliderKey.isNotEmpty && !hasInlineChildren) {
       try {
-        final uri = ArkAppConfig.resolve('wp-json/ark-designer/v1/sliders/$sliderKey');
+        final uri = ArkAppConfig.withTenant(ArkAppConfig.resolve('wp-json/ark-designer/v1/sliders/$sliderKey'));
         final response = await http.get(uri).timeout(const Duration(seconds: 12));
         if (response.statusCode == 200) {
           final payload = jsonDecode(response.body);
@@ -658,7 +659,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       publishedConfig['floating_actions'] = floatingActions;
       // Splash is a shared published setting, not merely a local preference.
       final splashPrefs = await SharedPreferences.getInstance();
-      final splashRaw = splashPrefs.getString('glowhit_designer_splash_config');
+      final splashRaw = splashPrefs.getString(ArkTenantScope.key('designer_splash_config'));
       if (splashRaw != null && splashRaw.isNotEmpty) {
         try {
           final splashLocal = Map<String, dynamic>.from(jsonDecode(splashRaw) as Map);
@@ -896,9 +897,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             }
           }
           acceptedConfig = serverConfig;
-          await prefs.setString('glowhit_published_designer_config', jsonEncode(acceptedConfig));
+          await prefs.setString(ArkTenantScope.key('published_designer_config'), jsonEncode(acceptedConfig));
           if (publish && requestedSplash is Map) {
-            await prefs.setString('glowhit_published_splash_config', jsonEncode({
+            await prefs.setString(ArkTenantScope.key('published_splash_config'), jsonEncode({
               'enabled': requestedSplash['enabled'] == true,
               'image_url': requestedSplash['image_url'] ?? '',
               'attachment_id': requestedSplash['attachment_id'] ?? 0,
@@ -910,7 +911,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           }
         }
         wordpressConfig = acceptedConfig;
-        await prefs.setString('glowhit_designer_last_server_sync', DateTime.now().toUtc().toIso8601String());
+        await prefs.setString(ArkTenantScope.key('designer_last_server_sync'), DateTime.now().toUtc().toIso8601String());
       } catch (e) {
         // The device draft remains recoverable, but do not claim that the server saved it.
         if (mounted) {
@@ -2458,7 +2459,7 @@ class _DesignerAppSettingsPage extends StatefulWidget {
 }
 
 class _DesignerAppSettingsPageState extends State<_DesignerAppSettingsPage> {
-  static const _storageKey = 'glowhit_designer_splash_config';
+  static String get _storageKey => ArkTenantScope.key('designer_splash_config');
   final _durationController = TextEditingController(text: '3');
   String _imageUrl = '';
   int _attachmentId = 0;
