@@ -2,13 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'ark_app_config.dart';
+import 'ark_tenant_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 const _searchPurple = Color(0xFF51408F);
-const _searchHistoryKey = 'glowhit_recent_searches';
+final _searchHistoryKey = ArkTenantScope.key('recent_searches');
 
 class GlowHitSearchPage extends StatefulWidget {
   const GlowHitSearchPage({
