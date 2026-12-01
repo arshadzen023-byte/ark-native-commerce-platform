@@ -37,11 +37,17 @@ class ArkTenantScope {
   /// One-time migration from the original single-tenant GlowHit preference
   /// keys. This keeps existing sessions and Designer work after the upgrade.
   static Future<void> migrateLegacy(SharedPreferences prefs) async {
+    // Only the original GlowHit installation is allowed to import legacy
+    // unscoped keys. A newly provisioned tenant must never inherit another
+    // tenant's pre-existing device cache.
+    if (!const ['pluginstore-main', 'pluginstore.shop'].contains(ArkAppConfig.tenantId)) return;
     final token = prefs.getString('glowhit_customer_session');
     Future<void> moveString(String legacy, String target) async {
-      if (prefs.containsKey(target)) return;
-      final value = prefs.getString(legacy);
-      if (value != null) await prefs.setString(target, value);
+      if (!prefs.containsKey(target)) {
+        final value = prefs.getString(legacy);
+        if (value != null) await prefs.setString(target, value);
+      }
+      await prefs.remove(legacy);
     }
     await moveString('glowhit_customer_session', key('customer_session'));
     await moveString('glowhit_published_splash_config', key('published_splash_config'));
@@ -61,16 +67,19 @@ class ArkTenantScope {
     if (!prefs.containsKey(newSearchKey) && oldSearches != null) {
       await prefs.setStringList(newSearchKey, oldSearches);
     }
+    await prefs.remove('glowhit_recent_searches');
     final oldViewed = prefs.getStringList('glowhit_recent_viewed');
     final viewedKey = accountKey('recent_viewed', token);
     if (!prefs.containsKey(viewedKey) && oldViewed != null) {
       await prefs.setStringList(viewedKey, oldViewed);
     }
+    await prefs.remove('glowhit_recent_viewed');
     final oldSeen = prefs.getInt('glowhit_notifications_seen_through_id');
     final seenKey = accountKey('notifications_seen_through_id', token);
     if (!prefs.containsKey(seenKey) && oldSeen != null) {
       await prefs.setInt(seenKey, oldSeen);
     }
+    await prefs.remove('glowhit_notifications_seen_through_id');
   }
 
   static Uri withTenant(Uri uri) => uri.replace(
