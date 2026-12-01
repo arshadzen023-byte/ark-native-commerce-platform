@@ -52,7 +52,6 @@ class ArkTenantScope {
     await moveString('glowhit_designer_last_server_sync', key('designer_last_server_sync'));
     await moveString('ark_push_installation_id', key('push_installation_id'));
 
-    final account = accountId(token);
     await moveString('glowhit_selected_delivery_address', accountKey('selected_delivery_address', token));
     await moveString('glowhit_saved_delivery_addresses', accountKey('saved_delivery_addresses', token));
     await moveString('glowhit_wc_cart_token', accountKey('wc_cart_token', token));
