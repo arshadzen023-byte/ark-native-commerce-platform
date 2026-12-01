@@ -606,6 +606,7 @@ class _StoreHomeState extends State<StoreHome> {
     super.initState();
     searchFocusNode.addListener(_handleSearchFocusChange);
     customerToken = widget.initialToken;
+    woo.setAccountToken(customerToken);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _checkDesignerAdminAccess(force: true);
     push = GlowHitPushService(onTap: _handleNotificationLink, onForeground: _refreshNotificationCount);
@@ -2491,7 +2492,7 @@ class _StoreHomeState extends State<StoreHome> {
     );
   }
 
-  Widget account() => AccountPanel(ordersAppBar: _buildConfiguredAppBar('orders'), onLogin: (token) { setState(() => customerToken = token); push.register(customerJwt: token); }, onLogout: () async { final token = customerToken; if (token != null) { try { await ArkCustomerApi(token).request('customer/logout', method: 'POST'); } catch (_) {} } try { await push.unlinkAccount(); } catch (_) {} final prefs = await SharedPreferences.getInstance(); await prefs.remove(ArkTenantScope.key('customer_session')); if (mounted) setState(() { customerToken = null; notificationCount = 0; }); }, token: customerToken, onRecentViewed: _openRecentlyViewed, ordersFloatingActionButton: _buildDesignerFloatingAction('orders'));
+  Widget account() => AccountPanel(ordersAppBar: _buildConfiguredAppBar('orders'), onLogin: (token) { woo.setAccountToken(token); setState(() => customerToken = token); push.register(customerJwt: token); unawaited(_refreshCart()); }, onLogout: () async { final token = customerToken; if (token != null) { try { await ArkCustomerApi(token).request('customer/logout', method: 'POST'); } catch (_) {} } woo.setAccountToken(null); try { await push.unlinkAccount(); } catch (_) {} final prefs = await SharedPreferences.getInstance(); await prefs.remove(ArkTenantScope.key('customer_session')); if (mounted) setState(() { customerToken = null; notificationCount = 0; }); }, token: customerToken, onRecentViewed: _openRecentlyViewed, ordersFloatingActionButton: _buildDesignerFloatingAction('orders'));
   @override Widget build(BuildContext context) {
     final titles = ['Shopping', 'Categories', 'Wishlist', 'Cart', 'Account'];
     Widget page;
