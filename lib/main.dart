@@ -2350,6 +2350,7 @@ class _StoreHomeState extends State<StoreHome> {
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => GlowHitSearchPage(
+        customerToken: customerToken,
         initialQuery: initialQuery,
         startVoice: startVoice,
         onOpenProduct: (product) {
