@@ -6,9 +6,16 @@ import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
 
 class WooStoreApi {
-  WooStoreApi({this.baseUrl = ArkAppConfig.storeUrl});
+  WooStoreApi({this.baseUrl = ArkAppConfig.storeUrl, String? accountToken}) : _accountToken = accountToken;
   final String baseUrl;
-  static String get _tokenKey => ArkTenantScope.key('wc_cart_token');
+  String? _accountToken;
+  String get _tokenKey => ArkTenantScope.accountKey('wc_cart_token', _accountToken);
+  void setAccountToken(String? token) {
+    if (_accountToken == token) return;
+    _accountToken = token;
+    _cartToken = null;
+    nonce = null;
+  }
   String? _cartToken;
   String? nonce;
 
