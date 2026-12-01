@@ -9,18 +9,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 const _searchPurple = Color(0xFF51408F);
-final _searchHistoryKey = ArkTenantScope.key('recent_searches');
-
 class GlowHitSearchPage extends StatefulWidget {
   const GlowHitSearchPage({
     super.key,
     this.initialQuery = '',
     this.startVoice = false,
+    this.customerToken,
     required this.onOpenProduct,
   });
 
   final String initialQuery;
   final bool startVoice;
+  final String? customerToken;
   final ValueChanged<Map<String, dynamic>> onOpenProduct;
 
   @override
