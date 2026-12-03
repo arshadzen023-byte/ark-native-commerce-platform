@@ -27,6 +27,7 @@ import 'designer_app_bar.dart';
 import 'designer_countdown.dart';
 import 'search_page.dart';
 import 'delivery_address_page.dart';
+import 'wordpress_content_page.dart';
 
 const storeUrl = ArkAppConfig.storeUrl;
 const purple = Color(0xFF51408F);
@@ -1020,6 +1021,25 @@ class _StoreHomeState extends State<StoreHome> {
         else setState(() => tab = 4);
         break;
       case 'notifications': await _openNotifications(); break;
+      case 'posts':
+      case 'post':
+      case 'blog':
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => const WordPressContentScreen(resource: 'posts'),
+        ));
+        break;
+      case 'pages':
+      case 'wordpress_pages':
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => const WordPressContentScreen(resource: 'pages'),
+        ));
+        break;
+      case 'media':
+      case 'media_library':
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => WordPressContentScreen(resource: 'media', adminToken: customerToken),
+        ));
+        break;
       case 'product':
         if(products.isNotEmpty) {
           final p=products.first;
@@ -2247,6 +2267,24 @@ class _StoreHomeState extends State<StoreHome> {
     }
     if (link == 'categories') {
       setState(() => tab = 1);
+      return;
+    }
+    if (const ['posts', 'post', 'blog'].contains(link)) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => const WordPressContentScreen(resource: 'posts'),
+      ));
+      return;
+    }
+    if (const ['pages', 'wordpress_pages'].contains(link)) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => const WordPressContentScreen(resource: 'pages'),
+      ));
+      return;
+    }
+    if (const ['media', 'media_library'].contains(link)) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => WordPressContentScreen(resource: 'media', adminToken: customerToken),
+      ));
       return;
     }
     if (link == 'wishlist') {
