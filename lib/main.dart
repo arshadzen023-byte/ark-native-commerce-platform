@@ -113,7 +113,7 @@ String normalizeDesignerBannerLayoutType(Map<String, dynamic> config) {
 }
 
 class StoreApi {
-  static Uri products({String order = 'date', String search = '', bool sale = false, int page = 1}) {
+  static Uri products({String order = 'date', String search = '', bool sale = false, int page = 1, int categoryId = 0}) {
     final params = <String, String>{
       'page': page.toString(),
       'per_page': '40',
@@ -124,10 +124,11 @@ class StoreApi {
     };
     if (search.trim().isNotEmpty) params['search'] = search.trim();
     if (sale) params['on_sale'] = 'true';
+    if (categoryId > 0) params['category'] = categoryId.toString();
     return ArkAppConfig.resolve('wp-json/wc/store/v1/products').replace(queryParameters: params);
   }
-  static Future<List<Map<String, dynamic>>> getProducts({String order = 'date', String search = '', bool sale = false}) async {
-    final r = await request(products(order: order, search: search, sale: sale));
+  static Future<List<Map<String, dynamic>>> getProducts({String order = 'date', String search = '', bool sale = false, int categoryId = 0}) async {
+    final r = await request(products(order: order, search: search, sale: sale, categoryId: categoryId));
     if (r.statusCode != 200) throw Exception('WooCommerce HTTP ${r.statusCode}: ${r.body}');
     final value = jsonDecode(r.body);
     if (value is! List) throw Exception('Unexpected WooCommerce response');
@@ -1051,10 +1052,10 @@ class _StoreHomeState extends State<StoreHome> {
     }
   }
 
-  Future<void> load({String order = 'date', bool sale = false}) async {
+  Future<void> load({String order = 'date', bool sale = false, int categoryId = 0}) async {
     setState(() { loading = true; error = null; });
     try {
-      final items = await StoreApi.getProducts(order: order, search: search, sale: sale);
+      final items = await StoreApi.getProducts(order: order, search: search, sale: sale, categoryId: categoryId);
       if (mounted) setState(() { products = items; loading = false; });
     } catch (e) {
       if (mounted) setState(() { error = e.toString().replaceFirst('Exception: ', ''); loading = false; });
@@ -1321,6 +1322,52 @@ class _StoreHomeState extends State<StoreHome> {
     } finally {
       if (mounted) setState(() => designerConfigLoading = false);
     }
+  }
+
+  Widget _categoriesPage() {
+    if (storeCategories.isEmpty) {
+      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.category_outlined, size: 48),
+        const SizedBox(height: 10),
+        const Text('No product categories found.'),
+        TextButton(onPressed: _loadStoreCategories, child: const Text('Refresh')),
+      ]));
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.all(12),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2, childAspectRatio: .95, crossAxisSpacing: 12, mainAxisSpacing: 12,
+      ),
+      itemCount: storeCategories.length,
+      itemBuilder: (_, index) {
+        final category = storeCategories[index];
+        final image = category['image'] is Map ? (category['image'] as Map)['src']?.toString() ?? '' : '';
+        return Card(
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              final id = (category['id'] as num?)?.toInt() ?? 0;
+              if (id > 0) {
+                setState(() { tab = 0; search = ''; searchController.clear(); });
+                load(categoryId: id);
+              }
+            },
+            child: Column(children: [
+              Expanded(child: image.startsWith('https://')
+                ? Image.network(image, width: double.infinity, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.category_outlined, size: 42)))
+                : const Center(child: Icon(Icons.category_outlined, size: 42))),
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text((category['name'] ?? 'Category').toString(),
+                  maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _loadStoreCategories() async {
@@ -2539,7 +2586,7 @@ class _StoreHomeState extends State<StoreHome> {
     final titles = ['Shopping', 'Categories', 'Wishlist', 'Cart', 'Account'];
     Widget page;
     if (tab == 0) page = catalog();
-    else if (tab == 1) page = const Center(child: Text('Product categories are available from the store catalog.'));
+    else if (tab == 1) page = _categoriesPage();
     else if (tab == 2) page = wishlist.isEmpty ? const Center(child: Text('Your wishlist is empty')) : GridView.count(crossAxisCount: 2, childAspectRatio: .66, children: wishlist.map(productCard).toList());
     else if (tab == 3) page = _cartPage();
     else page = account();
