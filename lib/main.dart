@@ -213,7 +213,7 @@ Future<_SplashStartupData> _loadSplashStartupData({bool fetchRemote = true}) asy
     }
 
     final configResponse = await http.get(
-      ArkTenantScope.withTenant(ArkAppConfig.resolve('wp-json/ark-designer/v1/config').replace(queryParameters: {'glowhit_refresh': DateTime.now().millisecondsSinceEpoch.toString()})),
+      ArkTenantScope.withDesigner(ArkAppConfig.resolve('wp-json/ark-designer/v1/config').replace(queryParameters: {'glowhit_refresh': DateTime.now().millisecondsSinceEpoch.toString()})),
       headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
     ).timeout(const Duration(seconds: 5));
 
@@ -1371,7 +1371,7 @@ class _StoreHomeState extends State<StoreHome> {
 
   Future<Map<String, dynamic>> _loadDesignerSlider(String key) async {
     final response = await http.get(
-      ArkTenantScope.withTenant(ArkAppConfig.resolve('wp-json/ark-designer/v1/sliders/$key')),
+      ArkTenantScope.withTenant(ArkTenantScope.withDesigner(ArkAppConfig.resolve('wp-json/ark-designer/v1/sliders/$key'))),
       headers: const {'Accept': 'application/json'},
     ).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) throw Exception('Slider unavailable');
