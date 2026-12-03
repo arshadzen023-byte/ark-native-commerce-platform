@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ark_native_commerce/ark_app_config.dart';
-import 'package:ark_native_commerce/ark_tenant_scope.dart';
+import 'package:glowhit_shopping/ark_app_config.dart';
+import 'package:glowhit_shopping/ark_tenant_scope.dart';
 
 void main() {
   group('ARK tenant URL scoping', () {
