@@ -22,6 +22,12 @@ class ArkAppConfig {
     'ARK_TENANT_ID',
     defaultValue: 'pluginstore.shop',
   );
+  // Designer identity is a per-WordPress-app-owner UUID, distinct from the
+  // site-level build broker tenant used for immutable app/cache isolation.
+  static const designerId = String.fromEnvironment(
+    'ARK_DESIGNER_ID',
+    defaultValue: '',
+  );
   static Uri resolve(String path) => resolveFrom(storeUrl, path);
 
   static Uri resolveFrom(String baseUrl, String path) {
