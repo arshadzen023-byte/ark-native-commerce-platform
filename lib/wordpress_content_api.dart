@@ -41,12 +41,12 @@ class WordPressContentApi {
       _get('pages', page: page, perPage: perPage, search: search);
 
   /// Administrator-only endpoint. The server checks the JWT and manage_options.
-  Future<WordPressContentPage> media({int page = 1, int perPage = 30, String search = ''}) {
+  Future<WordPressContentPage> media({int page = 1, int perPage = 30, String search = ''}) async {
     final token = adminToken?.trim() ?? '';
     if (token.isEmpty) {
       throw StateError('Sign in with the WordPress administrator account to access Media Library.');
     }
-    return _get('media', page: page, perPage: perPage, search: search, token: token);
+    return await _get('media', page: page, perPage: perPage, search: search, token: token);
   }
 
   Future<WordPressContentPage> _get(
