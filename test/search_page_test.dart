@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:glowhit_shopping/ark_tenant_scope.dart';
 import 'package:glowhit_shopping/search_page.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  String recentSearchKey() =>
+      ArkTenantScope.accountKey('recent_searches', null);
+
   testWidgets('GlowHit Search shows recent searches and voice search control', (tester) async {
     SharedPreferences.setMockInitialValues({
-      'glowhit_recent_searches': ['watch for men', 'books'],
+      recentSearchKey(): ['watch for men', 'books'],
     });
     await tester.pumpWidget(MaterialApp(
       home: GlowHitSearchPage(onOpenProduct: (_) {}),
@@ -23,7 +27,7 @@ void main() {
 
   testWidgets('GlowHit Search lets users edit and clear recent searches', (tester) async {
     SharedPreferences.setMockInitialValues({
-      'glowhit_recent_searches': ['watch', 'shirt'],
+      recentSearchKey(): ['watch', 'shirt'],
     });
     await tester.pumpWidget(MaterialApp(
       home: GlowHitSearchPage(onOpenProduct: (_) {}),

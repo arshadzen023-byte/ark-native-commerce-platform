@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import 'ark_app_config.dart';
+import 'ark_tenant_scope.dart';
 
 const _pushBase = '${ArkAppConfig.storeUrl}/wp-json/ark-push/v1';
 
@@ -100,10 +101,10 @@ class GlowHitPushService {
 
   Future<String> _installationId() async {
     final prefs = await SharedPreferences.getInstance();
-    var id = prefs.getString('ark_push_installation_id');
+    var id = prefs.getString(ArkTenantScope.key('push_installation_id'));
     if (id == null || id.isEmpty) {
       id = const Uuid().v4();
-      await prefs.setString('ark_push_installation_id', id);
+      await prefs.setString(ArkTenantScope.key('push_installation_id'), id);
     }
     return id;
   }

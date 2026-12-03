@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'ark_app_config.dart';
+import 'ark_tenant_scope.dart';
 import 'designer_banner_carousel.dart';
 import 'product_details_page.dart';
 import 'customer_account_page.dart';
@@ -133,9 +134,30 @@ class StoreApi {
   }
   static Future<String> login(String username, String password) async {
     final base = Uri.parse('${storeUrl}/');
-    var r = await request(base.resolve('wp-json/ark-native/v1/auth/login'), method: 'POST', body: jsonEncode({'username': username.trim(), 'email': username.trim(), 'password': password}));
+    final credentials = {'username': username.trim(), 'email': username.trim(), 'email_or_username': username.trim(), 'password': password};
+
+    Future<http.Response> postRoute(String route) async {
+      final body = jsonEncode(credentials);
+      final canonical = await request(
+        base.resolve('wp-json/ark-native/v1/$route'),
+        method: 'POST',
+        body: body,
+      );
+      if (canonical.statusCode != 404 && canonical.statusCode != 405) return canonical;
+
+      // Some WordPress hosts disable pretty REST rewrites while still exposing
+      // the REST API. Retry the exact route through rest_route before reporting
+      // a false "No route was found" login error.
+      final fallback = base.replace(
+        path: '/',
+        queryParameters: {'rest_route': '/ark-native/v1/$route'},
+      );
+      return request(fallback, method: 'POST', body: body);
+    }
+
+    var r = await postRoute('auth/login');
     if (r.statusCode == 404 || r.statusCode == 405) {
-      r = await request(base.resolve('wp-json/ark-native/v1/customer/login'), method: 'POST', body: jsonEncode({'email_or_username': username.trim(), 'username': username.trim(), 'password': password}));
+      r = await postRoute('customer/login');
     }
     dynamic data;
     try { data = jsonDecode(r.body); } catch (_) { throw Exception('Login returned an invalid server response (HTTP ${r.statusCode}).'); }
@@ -146,9 +168,6 @@ class StoreApi {
     if (data is! Map) {
       throw Exception('The store did not return a valid customer session.');
     }
-    // The unified ARK Native Commerce Bridge /auth/login response returns
-    // {success, token, user}; the compatibility /customer/login response
-    // returns {success, session: {token}, customer}. Accept both contracts.
     final session = data['session'];
     final token = (data['token'] ?? (session is Map ? session['token'] : null) ?? '').toString();
     if (token.isEmpty) {
@@ -171,7 +190,7 @@ Future<_SplashStartupData> _loadSplashStartupData({bool fetchRemote = true}) asy
   String cachedVersion = '';
   try {
     final prefs = await SharedPreferences.getInstance();
-    final rawConfig = prefs.getString('glowhit_published_splash_config');
+    final rawConfig = prefs.getString(ArkTenantScope.key('published_splash_config'));
     if (rawConfig != null && rawConfig.isNotEmpty) {
       final decoded = jsonDecode(rawConfig);
       if (decoded is Map) {
@@ -180,7 +199,7 @@ Future<_SplashStartupData> _loadSplashStartupData({bool fetchRemote = true}) asy
         cachedVersion = (cachedConfig['version'] ?? '').toString();
       }
     }
-    final cachedPath = prefs.getString('glowhit_published_splash_image_path');
+    final cachedPath = prefs.getString(ArkTenantScope.key('published_splash_image_path'));
     if (cachedPath != null && cachedPath.isNotEmpty) {
       final file = File(cachedPath);
       if (await file.exists()) cachedBytes = await file.readAsBytes();
@@ -194,7 +213,7 @@ Future<_SplashStartupData> _loadSplashStartupData({bool fetchRemote = true}) asy
     }
 
     final configResponse = await http.get(
-      ArkAppConfig.resolve('wp-json/ark-designer/v1/config').replace(queryParameters: {'glowhit_refresh': DateTime.now().millisecondsSinceEpoch.toString()}),
+      ArkTenantScope.withTenant(ArkAppConfig.resolve('wp-json/ark-designer/v1/config').replace(queryParameters: {'glowhit_refresh': DateTime.now().millisecondsSinceEpoch.toString()})),
       headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
     ).timeout(const Duration(seconds: 5));
 
@@ -223,13 +242,13 @@ Future<_SplashStartupData> _loadSplashStartupData({bool fetchRemote = true}) asy
           };
           final imageUrl = (config['image_url'] ?? '').toString().trim();
           if (config['enabled'] != true || imageUrl.isEmpty) {
-            await prefs.setString('glowhit_published_splash_config', jsonEncode(config));
+            await prefs.setString(ArkTenantScope.key('published_splash_config'), jsonEncode(config));
             return _SplashStartupData(config: config, imageBytes: null);
           }
           if (imageUrl == cachedUrl &&
               (config['version'] ?? '').toString() == cachedVersion &&
               cachedBytes != null && cachedBytes.isNotEmpty) {
-            await prefs.setString('glowhit_published_splash_config', jsonEncode(config));
+            await prefs.setString(ArkTenantScope.key('published_splash_config'), jsonEncode(config));
             return _SplashStartupData(config: config, imageBytes: cachedBytes);
           }
           try {
@@ -240,8 +259,8 @@ Future<_SplashStartupData> _loadSplashStartupData({bool fetchRemote = true}) asy
               await directory.create(recursive: true);
               final file = File('${directory.path}/glowhit-published-splash.bin');
               await file.writeAsBytes(imageResponse.bodyBytes, flush: true);
-              await prefs.setString('glowhit_published_splash_image_path', file.path);
-              await prefs.setString('glowhit_published_splash_config', jsonEncode(config));
+              await prefs.setString(ArkTenantScope.key('published_splash_image_path'), file.path);
+              await prefs.setString(ArkTenantScope.key('published_splash_config'), jsonEncode(config));
               return _SplashStartupData(config: config, imageBytes: imageResponse.bodyBytes);
             }
           } catch (_) {
@@ -423,7 +442,8 @@ class _SessionGateState extends State<SessionGate> {
   Future<void> _restoreLocalSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString('glowhit_customer_session');
+      await ArkTenantScope.migrateLegacy(prefs);
+      final saved = prefs.getString(ArkTenantScope.key('customer_session'));
       if (mounted && saved != null && saved.isNotEmpty) {
         setState(() => token = saved);
       }
@@ -574,12 +594,14 @@ class _StoreHomeState extends State<StoreHome> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialToken != widget.initialToken) {
       customerToken = widget.initialToken;
+      woo.setAccountToken(customerToken);
       if (customerToken != null && customerToken!.isNotEmpty) {
         push.register(customerJwt: customerToken);
         _checkDesignerAdminAccess(force: true);
-        _refreshCart();
-        _refreshNotificationCount();
       }
+      unawaited(_refreshCart());
+      unawaited(_loadSelectedDeliveryAddress());
+      unawaited(_refreshNotificationCount());
     }
   }
 
@@ -587,6 +609,7 @@ class _StoreHomeState extends State<StoreHome> {
     super.initState();
     searchFocusNode.addListener(_handleSearchFocusChange);
     customerToken = widget.initialToken;
+    woo.setAccountToken(customerToken);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _checkDesignerAdminAccess(force: true);
     push = GlowHitPushService(onTap: _handleNotificationLink, onForeground: _refreshNotificationCount);
@@ -600,7 +623,7 @@ class _StoreHomeState extends State<StoreHome> {
   Future<void> _loadSelectedDeliveryAddress() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString('glowhit_selected_delivery_address');
+      final raw = prefs.getString(ArkTenantScope.accountKey('selected_delivery_address', customerToken));
       if (raw == null || raw.isEmpty) {
         if (mounted) setState(() { selectedDeliveryAddress = {}; deliveryAddressLabel = 'Deliver to your address'; });
         return;
@@ -629,7 +652,7 @@ class _StoreHomeState extends State<StoreHome> {
         final id = int.tryParse((item['id'] ?? '').toString()) ?? 0;
         return id > latest ? id : latest;
       });
-      const seenKey = 'glowhit_notifications_seen_through_id';
+      final seenKey = ArkTenantScope.accountKey('notifications_seen_through_id', customerToken);
       final seenId = prefs.getInt(seenKey) ?? 0;
       if (markSeen && latestId > seenId) await prefs.setInt(seenKey, latestId);
       if (mounted) setState(() => notificationCount = markSeen ? 0 : items.where((item) {
@@ -1066,7 +1089,7 @@ class _StoreHomeState extends State<StoreHome> {
     final id = (product['id'] ?? '').toString();
     if (id.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList('glowhit_recent_viewed') ?? [];
+    final raw = prefs.getStringList(ArkTenantScope.accountKey('recent_viewed', customerToken)) ?? [];
     final saved = <Map<String, dynamic>>[];
     for (final entry in raw) {
       try {
@@ -1082,13 +1105,13 @@ class _StoreHomeState extends State<StoreHome> {
       'stock_status': product['stock_status'],
     };
     saved.insert(0, compact);
-    await prefs.setStringList('glowhit_recent_viewed', saved.take(12).map(jsonEncode).toList());
+    await prefs.setStringList(ArkTenantScope.accountKey('recent_viewed', customerToken), saved.take(12).map(jsonEncode).toList());
   }
 
   Future<void> _openRecentlyViewed() async {
     final prefs = await SharedPreferences.getInstance();
     final rows = <Map<String, dynamic>>[];
-    for (final entry in prefs.getStringList('glowhit_recent_viewed') ?? []) {
+    for (final entry in prefs.getStringList(ArkTenantScope.accountKey('recent_viewed', customerToken)) ?? []) {
       try {
         final value = jsonDecode(entry);
         if (value is Map && value['id'] != null && (value['name'] ?? '').toString().trim().isNotEmpty) {
@@ -1206,7 +1229,7 @@ class _StoreHomeState extends State<StoreHome> {
   /// published Home: empty is a real published state, not a reason to fall back.
   Future<void> _loadDesignerConfig() async {
     final prefs = await SharedPreferences.getInstance();
-    final cached = prefs.getString('glowhit_published_designer_config');
+    final cached = prefs.getString(ArkTenantScope.key('published_designer_config'));
     if (mounted) setState(() => designerConfigLoading = true);
     if (cached != null) {
       try {
@@ -1222,10 +1245,10 @@ class _StoreHomeState extends State<StoreHome> {
     }
 
     try {
-      final configUri = ArkAppConfig.resolve('wp-json/ark-designer/v1/config')
+      final configUri = ArkTenantScope.withTenant(ArkAppConfig.resolve('wp-json/ark-designer/v1/config')
           .replace(queryParameters: {
         '_glowhit_refresh': DateTime.now().microsecondsSinceEpoch.toString(),
-      });
+      }));
       final response = await http.get(
         configUri,
         headers: const {
@@ -1259,7 +1282,7 @@ class _StoreHomeState extends State<StoreHome> {
       value['pages'] = rawPages;
 
       // Cache only the same published shape that the public Home renderer reads.
-      await prefs.setString('glowhit_published_designer_config', jsonEncode(value));
+      await prefs.setString(ArkTenantScope.key('published_designer_config'), jsonEncode(value));
       // Warm Home component assets after updating the published configuration.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_precacheDesignerImages(value));
@@ -1348,7 +1371,7 @@ class _StoreHomeState extends State<StoreHome> {
 
   Future<Map<String, dynamic>> _loadDesignerSlider(String key) async {
     final response = await http.get(
-      ArkAppConfig.resolve('wp-json/ark-designer/v1/sliders/$key'),
+      ArkTenantScope.withTenant(ArkAppConfig.resolve('wp-json/ark-designer/v1/sliders/$key')),
       headers: const {'Accept': 'application/json'},
     ).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) throw Exception('Slider unavailable');
@@ -2330,6 +2353,7 @@ class _StoreHomeState extends State<StoreHome> {
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => GlowHitSearchPage(
+        customerToken: customerToken,
         initialQuery: initialQuery,
         startVoice: startVoice,
         onOpenProduct: (product) {
@@ -2472,7 +2496,7 @@ class _StoreHomeState extends State<StoreHome> {
     );
   }
 
-  Widget account() => AccountPanel(ordersAppBar: _buildConfiguredAppBar('orders'), onLogin: (token) { setState(() => customerToken = token); push.register(customerJwt: token); }, onLogout: () async { final token = customerToken; if (token != null) { try { await ArkCustomerApi(token).request('customer/logout', method: 'POST'); } catch (_) {} } try { await push.unlinkAccount(); } catch (_) {} final prefs = await SharedPreferences.getInstance(); await prefs.remove('glowhit_customer_session'); if (mounted) setState(() { customerToken = null; notificationCount = 0; }); }, token: customerToken, onRecentViewed: _openRecentlyViewed, ordersFloatingActionButton: _buildDesignerFloatingAction('orders'));
+  Widget account() => AccountPanel(ordersAppBar: _buildConfiguredAppBar('orders'), onLogin: (token) { woo.setAccountToken(token); setState(() => customerToken = token); push.register(customerJwt: token); unawaited(_refreshCart()); unawaited(_loadSelectedDeliveryAddress()); unawaited(_refreshNotificationCount()); }, onLogout: () async { final token = customerToken; if (token != null) { try { await ArkCustomerApi(token).request('customer/logout', method: 'POST'); } catch (_) {} } woo.setAccountToken(null); try { await push.unlinkAccount(); } catch (_) {} final prefs = await SharedPreferences.getInstance(); await prefs.remove(ArkTenantScope.key('customer_session')); if (mounted) setState(() { customerToken = null; notificationCount = 0; }); }, token: customerToken, onRecentViewed: _openRecentlyViewed, ordersFloatingActionButton: _buildDesignerFloatingAction('orders'));
   @override Widget build(BuildContext context) {
     final titles = ['Shopping', 'Categories', 'Wishlist', 'Cart', 'Account'];
     Widget page;
@@ -2579,7 +2603,7 @@ class _AccountPanelState extends State<AccountPanel> with SingleTickerProviderSt
     try {
       final token = await StoreApi.login(user.text, pass.text);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('glowhit_customer_session', token);
+      await prefs.setString(ArkTenantScope.key('customer_session'), token);
       widget.onLogin(token);
     } catch (e) {
       if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));

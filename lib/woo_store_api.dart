@@ -3,11 +3,19 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ark_app_config.dart';
+import 'ark_tenant_scope.dart';
 
 class WooStoreApi {
-  WooStoreApi({this.baseUrl = ArkAppConfig.storeUrl});
+  WooStoreApi({this.baseUrl = ArkAppConfig.storeUrl, String? accountToken}) : _accountToken = accountToken;
   final String baseUrl;
-  static const _tokenKey = 'glowhit_wc_cart_token';
+  String? _accountToken;
+  String get _tokenKey => ArkTenantScope.accountKey('wc_cart_token', _accountToken);
+  void setAccountToken(String? token) {
+    if (_accountToken == token) return;
+    _accountToken = token;
+    _cartToken = null;
+    nonce = null;
+  }
   String? _cartToken;
   String? nonce;
 

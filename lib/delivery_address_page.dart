@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'customer_account_page.dart' show ArkCustomerApi;
+import 'ark_tenant_scope.dart';
 import 'woo_store_api.dart';
 import 'checkout_artwork.dart';
 
@@ -30,7 +31,7 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
   int selectedSavedAddress = -1;
   bool formVisible = false;
   bool addressesLoading = true;
-  static const _savedAddressKey = 'glowhit_saved_delivery_addresses';
+  String get _savedAddressKey => ArkTenantScope.accountKey('saved_delivery_addresses', widget.customerToken);
 
   @override
   void initState() {
@@ -83,7 +84,7 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
 
   Future<void> _persistSelectedAddress(Map<String, dynamic> value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('glowhit_selected_delivery_address', jsonEncode(value));
+    await prefs.setString(ArkTenantScope.accountKey('selected_delivery_address', widget.customerToken), jsonEncode(value));
   }
 
   Future<void> _saveCurrentAddress() async {
@@ -149,7 +150,7 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
       savedAddresses.removeAt(selectedSavedAddress);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_savedAddressKey, jsonEncode(savedAddresses));
-      await prefs.remove('glowhit_selected_delivery_address');
+      await prefs.remove(ArkTenantScope.accountKey('selected_delivery_address', widget.customerToken));
       if (mounted) setState(() { selectedSavedAddress = -1; formVisible = false; });
     } catch (e) {
       if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));

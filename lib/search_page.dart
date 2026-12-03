@@ -2,24 +2,25 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'ark_app_config.dart';
+import 'ark_tenant_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 const _searchPurple = Color(0xFF51408F);
-const _searchHistoryKey = 'glowhit_recent_searches';
-
 class GlowHitSearchPage extends StatefulWidget {
   const GlowHitSearchPage({
     super.key,
     this.initialQuery = '',
     this.startVoice = false,
+    this.customerToken,
     required this.onOpenProduct,
   });
 
   final String initialQuery;
   final bool startVoice;
+  final String? customerToken;
   final ValueChanged<Map<String, dynamic>> onOpenProduct;
 
   @override
@@ -27,6 +28,7 @@ class GlowHitSearchPage extends StatefulWidget {
 }
 
 class _GlowHitSearchPageState extends State<GlowHitSearchPage> {
+  String get _searchHistoryKey => ArkTenantScope.accountKey('recent_searches', widget.customerToken);
   final _controller = TextEditingController();
   final _focus = FocusNode();
   final _speech = stt.SpeechToText();
