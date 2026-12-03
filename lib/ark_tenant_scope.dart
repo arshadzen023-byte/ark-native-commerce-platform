@@ -88,4 +88,15 @@ class ArkTenantScope {
       'tenant_id': ArkAppConfig.tenantId,
     },
   );
+
+  /// Public Designer config and SQL sliders are keyed by the app-owner UUID,
+  /// not the central build broker's site-level tenant UUID. The fallback keeps
+  /// legacy single-tenant builds working until they are rebuilt with this ID.
+  static Uri withDesigner(Uri uri, {String? designerId}) {
+    final selected = (designerId ?? ArkAppConfig.designerId).trim();
+    return uri.replace(queryParameters: <String, String>{
+      ...uri.queryParameters,
+      'designer_id': selected.isNotEmpty ? selected : ArkAppConfig.tenantId,
+    });
+  }
 }
