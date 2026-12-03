@@ -28,10 +28,15 @@ on:
         type: string
         default: ''
       tenant_id:
-        description: Immutable tenant/workspace identifier
+        description: Immutable central build tenant/workspace identifier
         required: false
         type: string
         default: pluginstore-main
+      designer_id:
+        description: WordPress app-owner Designer workspace UUID
+        required: false
+        type: string
+        default: ''
       firebase_config_url:
         description: Optional public google-services.json URL for this package
         required: false
@@ -66,6 +71,7 @@ jobs:
       ARK_STORE_URL: ${{ github.event.inputs.store_url || 'https://pluginstore.shop' }}
       ARK_APP_ICON_URL: ${{ github.event.inputs.app_icon_url || '' }}
       ARK_TENANT_ID: ${{ github.event.inputs.tenant_id || 'pluginstore-main' }}
+      ARK_DESIGNER_ID: ${{ github.event.inputs.designer_id || github.event.inputs.tenant_id || 'pluginstore-main' }}
       ARK_FIREBASE_CONFIG_URL: ${{ github.event.inputs.firebase_config_url || '' }}
       ARK_BUILD_ID: ${{ github.event.inputs.build_id || github.run_id }}
       ARK_TENANT_SECRET: ${{ github.event.inputs.tenant_secret || '' }}
@@ -99,6 +105,7 @@ jobs:
           package = os.environ["ARK_PACKAGE_NAME"].strip().lower()
           store = os.environ["ARK_STORE_URL"].strip().rstrip("/")
           tenant = os.environ["ARK_TENANT_ID"].strip()
+          designer = os.environ.get("ARK_DESIGNER_ID", "").strip()
           if not name or len(name) > 48:
               raise SystemExit("App name must be 1–48 characters.")
           if not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}", package):
@@ -116,6 +123,8 @@ jobs:
                       raise SystemExit(key + " must be an HTTPS URL hosted on the tenant's verified WordPress domain.")
           if not tenant or len(tenant) > 100:
               raise SystemExit("Tenant ID is missing or invalid.")
+          if designer and designer != tenant and not re.fullmatch(r"[a-fA-F0-9-]{36}", designer):
+              raise SystemExit("Designer ID must be a valid WordPress app-owner UUID.")
           build_id = os.environ["ARK_BUILD_ID"].strip()
           secret = os.environ.get("ARK_TENANT_SECRET", "").strip()
           if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", build_id):
@@ -357,6 +366,7 @@ jobs:
             --dart-define="ARK_STORE_URL=$ARK_STORE_URL" \
             --dart-define="ARK_APP_ICON_URL=$ARK_APP_ICON_URL" \
             --dart-define="ARK_TENANT_ID=$ARK_TENANT_ID" \
+            --dart-define="ARK_DESIGNER_ID=$ARK_DESIGNER_ID" \
             --dart-define="ARK_FIREBASE_ENABLED=$FIREBASE_ENABLED" \
             --dart-define="ARK_TENANT_SECRET=$ARK_TENANT_SECRET"
 
