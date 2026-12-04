@@ -133,7 +133,6 @@ class StoreApi {
     return value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
   static Future<String> login(String username, String password) async {
-    final base = Uri.parse(storeUrl.endsWith('/') ? storeUrl : '${storeUrl}/');
     final credentials = {'username': username.trim(), 'email': username.trim(), 'email_or_username': username.trim(), 'password': password};
 
     Future<http.Response> postRoute(String route) async {
