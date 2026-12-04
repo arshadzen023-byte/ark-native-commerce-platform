@@ -37,14 +37,24 @@ class ArkCustomerApi {
     // 404/405 responses. Do not retry 401/403: authentication and WAF blocks
     // must remain visible and must never be bypassed by a fallback.
     final result = (primary.statusCode == 404 || primary.statusCode == 405)
-      ? await send(Uri.parse(baseUrl).replace(
-          path: '/',
-          queryParameters: {'rest_route': '/ark-native/v1/$path', 'tenant_id': ArkAppConfig.tenantId, ...?query},
+      ? await send(ArkAppConfig.restRoute(
+          baseUrl,
+          '/ark-native/v1/$path',
+          query: {'tenant_id': ArkAppConfig.tenantId, ...?query},
         ))
       : primary;
     dynamic data;
-    try { data = result.body.isEmpty ? null : jsonDecode(result.body); }
-    catch (_) { throw Exception('The store returned an invalid response (${result.statusCode}).'); }
+    try {
+      data = result.body.isEmpty ? null : jsonDecode(result.body);
+    } catch (_) {
+      final contentType = result.headers['content-type'] ?? 'unknown content-type';
+      final preview = result.body.replaceAll(RegExp(r'\\s+'), ' ').trim();
+      final safePreview = preview.length > 160 ? '${preview.substring(0, 160)}…' : preview;
+      throw Exception(
+        'The customer WordPress API returned non-JSON data (HTTP ${result.statusCode}, ${contentType}). '
+        'Check the configured store URL and REST API path. Response: ${safePreview.isEmpty ? '(empty)' : safePreview}',
+      );
+    }
     if (result.statusCode < 200 || result.statusCode >= 300) {
       final message = data is Map ? (data['message'] ?? data['code']) : data;
       throw Exception(message?.toString() ?? 'Request failed (${result.statusCode}).');
