@@ -133,13 +133,13 @@ class StoreApi {
     return value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
   static Future<String> login(String username, String password) async {
-    final base = Uri.parse('${storeUrl}/');
+    final base = Uri.parse(storeUrl.endsWith('/') ? storeUrl : '${storeUrl}/');
     final credentials = {'username': username.trim(), 'email': username.trim(), 'email_or_username': username.trim(), 'password': password};
 
     Future<http.Response> postRoute(String route) async {
       final body = jsonEncode(credentials);
       final canonical = await request(
-        base.resolve('wp-json/ark-native/v1/$route'),
+        ArkAppConfig.resolve('wp-json/ark-native/v1/$route'),
         method: 'POST',
         body: body,
       );
@@ -148,9 +148,9 @@ class StoreApi {
       // Some WordPress hosts disable pretty REST rewrites while still exposing
       // the REST API. Retry the exact route through rest_route before reporting
       // a false "No route was found" login error.
-      final fallback = base.replace(
-        path: '/',
-        queryParameters: {'rest_route': '/ark-native/v1/$route'},
+      final fallback = ArkAppConfig.restRoute(
+        storeUrl,
+        '/ark-native/v1/$route',
       );
       return request(fallback, method: 'POST', body: body);
     }
