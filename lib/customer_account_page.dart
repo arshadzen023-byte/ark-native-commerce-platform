@@ -48,7 +48,7 @@ class ArkCustomerApi {
       data = result.body.isEmpty ? null : jsonDecode(result.body);
     } catch (_) {
       final contentType = result.headers['content-type'] ?? 'unknown content-type';
-      final preview = result.body.replaceAll(RegExp(r'\\s+'), ' ').trim();
+      final preview = result.body.replaceAll(RegExp(r'\s+'), ' ').trim();
       final safePreview = preview.length > 160 ? '${preview.substring(0, 160)}…' : preview;
       throw Exception(
         'The customer WordPress API returned non-JSON data (HTTP ${result.statusCode}, ${contentType}). '
