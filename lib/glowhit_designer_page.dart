@@ -596,8 +596,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   Future<void> _loadPreviewCatalog() async {
     try {
       final responses = await Future.wait([
-        http.get(Uri.parse(ArkAppConfig.storeUrl).resolve('wp-json/wc/store/v1/products?per_page=40')).timeout(const Duration(seconds: 8)),
-        http.get(Uri.parse(ArkAppConfig.storeUrl).resolve('wp-json/wc/store/v1/products/categories?per_page=40&hide_empty=true')).timeout(const Duration(seconds: 8)),
+        http.get(ArkAppConfig.resolve('wp-json/wc/store/v1/products').replace(queryParameters: {'per_page': '40'})).timeout(const Duration(seconds: 8)),
+        http.get(ArkAppConfig.resolve('wp-json/wc/store/v1/products/categories').replace(queryParameters: {'per_page': '40', 'hide_empty': 'true'})).timeout(const Duration(seconds: 8)),
       ]);
       final products = responses[0].statusCode == 200 ? jsonDecode(responses[0].body) : const [];
       final categories = responses[1].statusCode == 200 ? jsonDecode(responses[1].body) : const [];
