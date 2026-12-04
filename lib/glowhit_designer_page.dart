@@ -596,8 +596,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   Future<void> _loadPreviewCatalog() async {
     try {
       final responses = await Future.wait([
-        http.get(Uri.parse(ArkAppConfig.storeUrl).resolve('wp-json/wc/store/v1/products?per_page=40')).timeout(const Duration(seconds: 8)),
-        http.get(Uri.parse(ArkAppConfig.storeUrl).resolve('wp-json/wc/store/v1/products/categories?per_page=40&hide_empty=true')).timeout(const Duration(seconds: 8)),
+        http.get(ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'per_page':'40'})).timeout(const Duration(seconds: 8)),
+        http.get(ArkTenantScope.storeUri('wp-json/wc/store/v1/products/categories', query: {'per_page':'40','hide_empty':'true'})).timeout(const Duration(seconds: 8)),
       ]);
       final products = responses[0].statusCode == 200 ? jsonDecode(responses[0].body) : const [];
       final categories = responses[1].statusCode == 200 ? jsonDecode(responses[1].body) : const [];
@@ -1108,7 +1108,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       if (bytes.isEmpty || bytes.length > 15 * 1024 * 1024) {
         throw Exception('Image must be smaller than 15 MB.');
       }
-      final base = Uri.parse('${ArkAppConfig.storeUrl}/');
+      final base = Uri.parse('${ArkAppConfig.normalizedStoreUrl}/');
       Future<http.Response> send(Uri uri) async {
         final request = http.MultipartRequest('POST', uri)
           ..headers['Accept'] = 'application/json'
