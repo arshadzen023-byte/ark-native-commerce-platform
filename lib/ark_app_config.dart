@@ -35,6 +35,25 @@ class ArkAppConfig {
     return Uri.parse(normalized).resolve(path);
   }
 
+  /// Creates WordPress' canonical REST query URL without escaping a
+  /// subdirectory installation (for example https://shop.example/wp/).
+  /// Never replace the path with '/', because that would silently route a
+  /// customer app from /wp/ to a different WordPress site at the domain root.
+  static Uri restRoute(
+    String baseUrl,
+    String route, {
+    Map<String, String>? query,
+  }) {
+    final normalized = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
+    final base = Uri.parse(normalized);
+    final normalizedRoute = route.startsWith('/') ? route : '/$route';
+    return base.replace(queryParameters: <String, String>{
+      ...base.queryParameters,
+      'rest_route': normalizedRoute,
+      ...?query,
+    });
+  }
+
   static const firebaseEnabled = bool.fromEnvironment(
     'ARK_FIREBASE_ENABLED',
     defaultValue: true,
