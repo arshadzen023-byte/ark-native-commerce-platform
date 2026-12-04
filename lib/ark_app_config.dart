@@ -30,9 +30,23 @@ class ArkAppConfig {
   );
   static Uri resolve(String path) => resolveFrom(storeUrl, path);
 
+  /// Normalize the exact WordPress site URL used by this APK, including
+  /// WordPress subdirectory installations such as /wp/.
+  static String get normalizedStoreUrl => normalizeStoreUrl(storeUrl);
+
+  static String normalizeStoreUrl(String value) {
+    final parsed = Uri.tryParse(value.trim());
+    if (parsed == null || parsed.scheme != 'https' || parsed.host.isEmpty || parsed.userInfo.isNotEmpty) {
+      throw ArgumentError.value(value, 'storeUrl', 'A valid HTTPS WordPress URL is required.');
+    }
+    final segments = parsed.pathSegments.where((part) => part.isNotEmpty).toList();
+    final path = segments.isEmpty ? '' : '/${segments.join('/')}';
+    return parsed.replace(path: path, query: null, fragment: null).toString().replaceFirst(RegExp(r'/$'), '');
+  }
+
   static Uri resolveFrom(String baseUrl, String path) {
-    final normalized = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
-    return Uri.parse(normalized).resolve(path);
+    final base = Uri.parse('${normalizeStoreUrl(baseUrl)}/');
+    return base.resolve(path.replaceFirst(RegExp(r'^/+'), ''));
   }
 
   static const firebaseEnabled = bool.fromEnvironment(
