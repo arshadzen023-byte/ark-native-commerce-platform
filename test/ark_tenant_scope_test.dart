@@ -54,3 +54,4 @@ void main() {
       expect(products.path, '/wp-json/wc/store/v1/products');
     });
   });
+}
