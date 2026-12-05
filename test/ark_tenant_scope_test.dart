@@ -30,7 +30,6 @@ void main() {
       expect(uri.queryParameters['designer_id'], isNull);
     });
   });
-}
 
   group('WordPress tenant store routing', () {
     test('preserves the WordPress subdirectory in REST requests', () {
