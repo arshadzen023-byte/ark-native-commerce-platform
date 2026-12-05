@@ -13,12 +13,12 @@ class ArkCustomerApi {
   final String token;
   final String baseUrl;
   Future<dynamic> request(String path, {String method = 'GET', Map<String, dynamic>? body, Map<String, String>? query}) async {
-    final endpoint = ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/$path');
-    final requestQuery = <String, String>{
-      'tenant_id': ArkAppConfig.tenantId,
-      ...?query,
-    };
-    final uri = endpoint.replace(queryParameters: requestQuery);
+    final uri = ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/$path').replace(
+      queryParameters: <String, String>{
+        'tenant_id': ArkAppConfig.tenantId,
+        ...?query,
+      },
+    );
     final headers = <String, String>{'Accept': 'application/json', 'Authorization': 'Bearer $token'};
     if (body != null) headers['Content-Type'] = 'application/json';
 
@@ -44,7 +44,12 @@ class ArkCustomerApi {
       : primary;
     dynamic data;
     try { data = result.body.isEmpty ? null : jsonDecode(result.body); }
-    catch (_) { throw Exception('The store returned an invalid response (${result.statusCode}).'); }
+    catch (_) {
+      final type = result.headers['content-type'] ?? 'unknown content-type';
+      final sample = result.body.replaceAll(RegExp(r'\\s+'), ' ').trim();
+      final safe = sample.length > 160 ? '${sample.substring(0, 160)}…' : sample;
+      throw Exception('Store ${ArkAppConfig.normalizeStoreUrl(baseUrl)} returned non-JSON data (HTTP ${result.statusCode}, $type): $safe');
+    }
     if (result.statusCode < 200 || result.statusCode >= 300) {
       final message = data is Map ? (data['message'] ?? data['code']) : data;
       throw Exception(message?.toString() ?? 'Request failed (${result.statusCode}).');

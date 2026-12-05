@@ -123,7 +123,7 @@ class StoreApi {
     };
     if (search.trim().isNotEmpty) params['search'] = search.trim();
     if (sale) params['on_sale'] = 'true';
-    return ArkAppConfig.resolve('wp-json/wc/store/v1/products').replace(queryParameters: params);
+    return ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: params);
   }
   static Future<List<Map<String, dynamic>>> getProducts({String order = 'date', String search = '', bool sale = false}) async {
     final r = await request(products(order: order, search: search, sale: sale));
@@ -133,7 +133,7 @@ class StoreApi {
     return value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
   static Future<String> login(String username, String password) async {
-    final base = Uri.parse('${storeUrl}/');
+    final base = Uri.parse('${ArkAppConfig.normalizedStoreUrl}/');
     final credentials = {'username': username.trim(), 'email': username.trim(), 'email_or_username': username.trim(), 'password': password};
 
     Future<http.Response> postRoute(String route) async {
@@ -697,7 +697,7 @@ class _StoreHomeState extends State<StoreHome> {
     }
     if (uri.scheme == 'ark' && uri.host == 'product' && uri.pathSegments.isNotEmpty) {
       try {
-        final response = await request(ArkAppConfig.resolve('wp-json/wc/store/v1/products/' + uri.pathSegments.first));
+        final response = await request(ArkTenantScope.storeUri('wp-json/wc/store/v1/products/' + uri.pathSegments.first));
         if (response.statusCode == 200) {
           final product = jsonDecode(response.body);
           if (product is Map && mounted) {
@@ -716,7 +716,7 @@ class _StoreHomeState extends State<StoreHome> {
       final pageId = int.tryParse(uri.pathSegments.first);
       if (pageId == null || pageId < 1) return;
       try {
-        final response = await request(ArkAppConfig.resolve('wp-json/wp/v2/pages/$pageId').replace(queryParameters: {'_fields':'link,status'}));
+        final response = await request(ArkTenantScope.storeUri('wp-json/wp/v2/pages/$pageId', query: {'_fields':'link,status'}));
         if (response.statusCode == 200) {
           final page = jsonDecode(response.body);
           final link = page is Map && page['status'] == 'publish' ? (page['link'] ?? '').toString() : '';
@@ -1306,7 +1306,7 @@ class _StoreHomeState extends State<StoreHome> {
   Future<void> _loadStoreCategories() async {
     try {
       final response = await http.get(
-        ArkAppConfig.resolve('wp-json/wc/store/v1/products/categories').replace(queryParameters: {'per_page':'40','hide_empty':'true'}),
+        ArkTenantScope.storeUri('wp-json/wc/store/v1/products/categories', query: {'per_page':'40','hide_empty':'true'}),
         headers: const {'Accept': 'application/json'},
       ).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) return;

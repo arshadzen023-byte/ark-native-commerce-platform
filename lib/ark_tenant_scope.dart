@@ -89,6 +89,19 @@ class ArkTenantScope {
     },
   );
 
+  static Uri storeUri(String path, {Map<String, String>? query}) {
+    final uri = ArkAppConfig.resolve(path);
+    return query == null ? uri : uri.replace(queryParameters: query);
+  }
+
+  static Uri customerApiUri(String path, {Map<String, String>? query}) =>
+      ArkAppConfig.resolve('wp-json/ark-native/v1/$path').replace(
+        queryParameters: <String, String>{
+          'tenant_id': ArkAppConfig.tenantId,
+          ...?query,
+        },
+      );
+
   /// Public Designer config and SQL sliders are keyed by the app-owner UUID,
   /// not the central build broker's site-level tenant UUID. The fallback keeps
   /// legacy single-tenant builds working until they are rebuilt with this ID.

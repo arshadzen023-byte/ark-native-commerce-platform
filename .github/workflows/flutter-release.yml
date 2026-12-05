@@ -1,5 +1,5 @@
 name: ARK GlowHit Multi-Tenant Android Build
-run-name: ARK Build - ${{ github.event.inputs.app_name || 'GlowHit' }} - ${{ github.event.inputs.tenant_id || 'pluginstore-main' }} - ${{ github.event.inputs.build_id || github.run_id }}
+run-name: ARK Build - ${{ github.event.inputs.app_name || 'GlowHit CI' }} - ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tenant_id || 'ci-validation' }} - ${{ github.event.inputs.build_id || github.run_id }}
 
 on:
   pull_request:
@@ -7,48 +7,42 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      store_url:
+        description: Customer WordPress/WooCommerce HTTPS URL including installation path
+        required: true
+        type: string
       app_name:
         description: Android app display name
-        required: false
+        required: true
         type: string
-        default: GlowHit
       package_name:
-        description: Android applicationId (reverse-domain format)
-        required: false
+        description: Android applicationId
+        required: true
         type: string
-        default: com.ark.glowhit
-      store_url:
-        description: Customer WordPress/WooCommerce HTTPS URL
-        required: false
-        type: string
-        default: https://pluginstore.shop
-      app_icon_url:
-        description: Public WordPress Media Library app icon URL
-        required: false
-        type: string
-        default: ''
       tenant_id:
-        description: Immutable central build tenant/workspace identifier
-        required: false
+        description: Immutable customer tenant UUID
+        required: true
         type: string
-        default: pluginstore-main
       designer_id:
-        description: WordPress app-owner Designer workspace UUID
+        description: WordPress Designer owner UUID
+        required: true
+        type: string
+      app_icon_url:
+        description: Optional icon URL on this customer's WordPress domain
         required: false
         type: string
         default: ''
       firebase_config_url:
-        description: Optional public google-services.json URL for this package
+        description: Optional Firebase configuration JSON URL on this customer's WordPress domain
         required: false
         type: string
         default: ''
       build_id:
-        description: Unique server-generated tenant build UUID
-        required: false
+        description: Unique build UUID
+        required: true
         type: string
-        default: ''
       tenant_secret:
-        description: Tenant build authorization secret (never stored in APK)
+        description: Tenant build authorization secret; never embedded in the APK
         required: false
         type: string
         default: ''
@@ -66,12 +60,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      ARK_APP_NAME: ${{ github.event.inputs.app_name || 'GlowHit' }}
-      ARK_PACKAGE_NAME: ${{ github.event.inputs.package_name || 'com.ark.glowhit' }}
-      ARK_STORE_URL: ${{ github.event.inputs.store_url || 'https://pluginstore.shop' }}
-      ARK_APP_ICON_URL: ${{ github.event.inputs.app_icon_url || '' }}
-      ARK_TENANT_ID: ${{ github.event.inputs.tenant_id || 'pluginstore-main' }}
-      ARK_DESIGNER_ID: ${{ github.event.inputs.designer_id || github.event.inputs.tenant_id || 'pluginstore-main' }}
+      # Non-dispatch runs are CI-only builds and must never impersonate a real merchant.
+      # The reserved UUIDs below are synthetic validation identities, not tenant credentials.
+      ARK_APP_NAME: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.app_name || 'GlowHit CI' }}
+      ARK_PACKAGE_NAME: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.package_name || 'com.ark.ci.glowhit' }}
+      ARK_STORE_URL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.store_url || 'https://pluginstore.shop' }}
+      ARK_APP_ICON_URL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.app_icon_url || '' }}
+      ARK_TENANT_ID: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tenant_id || '00000000-0000-4000-8000-000000000001' }}
+      ARK_DESIGNER_ID: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.designer_id || '00000000-0000-4000-8000-000000000002' }}
       ARK_FIREBASE_CONFIG_URL: ${{ github.event.inputs.firebase_config_url || '' }}
       ARK_BUILD_ID: ${{ github.event.inputs.build_id || github.run_id }}
       ARK_TENANT_SECRET: ${{ github.event.inputs.tenant_secret || '' }}
@@ -108,6 +104,12 @@ jobs:
           designer = os.environ.get("ARK_DESIGNER_ID", "").strip()
           if not name or len(name) > 48:
               raise SystemExit("App name must be 1–48 characters.")
+          if not store or not designer:
+              raise SystemExit("Customer WordPress URL and Designer owner UUID are required.")
+          if tenant == "pluginstore-main" or not re.fullmatch(r"[0-9a-fA-F-]{36}", tenant):
+              raise SystemExit("A customer-specific tenant UUID is required.")
+          if not re.fullmatch(r"[0-9a-fA-F-]{36}", designer):
+              raise SystemExit("Designer ID must be the customer's WordPress owner UUID.")
           if not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}", package):
               raise SystemExit("Package ID must be reverse-domain format, e.g. com.brand.shop.")
           parsed = urlparse(store)
@@ -121,10 +123,6 @@ jobs:
                   asset_host = (asset_url.hostname or "").lower().removeprefix("www.")
                   if asset_url.scheme != "https" or asset_host != store_host or asset_url.username or asset_url.password:
                       raise SystemExit(key + " must be an HTTPS URL hosted on the tenant's verified WordPress domain.")
-          if not tenant or len(tenant) > 100:
-              raise SystemExit("Tenant ID is missing or invalid.")
-          if designer and designer != tenant and not re.fullmatch(r"[a-fA-F0-9-]{36}", designer):
-              raise SystemExit("Designer ID must be a valid WordPress app-owner UUID.")
           build_id = os.environ["ARK_BUILD_ID"].strip()
           secret = os.environ.get("ARK_TENANT_SECRET", "").strip()
           if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", build_id):
@@ -136,6 +134,7 @@ jobs:
           print("Validated package:", package)
           print("Validated store:", store)
           print("Tenant ID:", tenant)
+          print("Designer ID:", designer)
           print("Build ID:", build_id)
           if secret and len(secret) < 32:
               raise SystemExit("Tenant authorization secret is too short.")
@@ -367,8 +366,7 @@ jobs:
             --dart-define="ARK_APP_ICON_URL=$ARK_APP_ICON_URL" \
             --dart-define="ARK_TENANT_ID=$ARK_TENANT_ID" \
             --dart-define="ARK_DESIGNER_ID=$ARK_DESIGNER_ID" \
-            --dart-define="ARK_FIREBASE_ENABLED=$FIREBASE_ENABLED" \
-            --dart-define="ARK_TENANT_SECRET=$ARK_TENANT_SECRET"
+            --dart-define="ARK_FIREBASE_ENABLED=$FIREBASE_ENABLED"
 
       - name: Report per-ABI APK sizes
         shell: bash
@@ -382,7 +380,7 @@ jobs:
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: ark-${{ github.event.inputs.tenant_id || 'pluginstore-main' }}-${{ github.event.inputs.build_id || github.run_id }}-${{ github.run_number }}-${{ github.run_attempt }}
+          name: ark-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tenant_id || 'ci-validation' }}-${{ github.event.inputs.build_id || github.run_id }}-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
             build/app/outputs/flutter-apk/app-arm64-v8a-release.apk

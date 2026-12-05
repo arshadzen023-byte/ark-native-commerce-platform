@@ -30,4 +30,28 @@ void main() {
       expect(uri.queryParameters['designer_id'], isNull);
     });
   });
+
+  group('WordPress tenant store routing', () {
+    test('preserves the WordPress subdirectory in REST requests', () {
+      final uri = ArkAppConfig.resolveFrom('https://shop.example/wp/', 'wp-json/wc/store/v1/products');
+      expect(uri.toString(), 'https://shop.example/wp/wp-json/wc/store/v1/products');
+    });
+
+    test('normalizes a tenant WordPress URL without dropping its path', () {
+      expect(ArkAppConfig.normalizeStoreUrl('https://shop.example/wp/'), 'https://shop.example/wp');
+    });
+
+    test('rejects insecure tenant store URLs', () {
+      expect(() => ArkAppConfig.normalizeStoreUrl('http://shop.example'), throwsArgumentError);
+    });
+
+    test('customer and Store API routes share the configured tenant origin', () {
+      final account = ArkTenantScope.customerApiUri('customer/orders');
+      final products = ArkTenantScope.storeUri('wp-json/wc/store/v1/products');
+      expect(account.host, 'pluginstore.shop');
+      expect(products.host, 'pluginstore.shop');
+      expect(account.path, '/wp-json/ark-native/v1/customer/orders');
+      expect(products.path, '/wp-json/wc/store/v1/products');
+    });
+  });
 }

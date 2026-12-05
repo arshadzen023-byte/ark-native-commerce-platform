@@ -119,7 +119,7 @@ class _GlowHitSearchPageState extends State<GlowHitSearchPage> {
       '_fields': 'id,name,slug,permalink,images,prices,on_sale,average_rating,review_count,categories',
     };
     if (search.isNotEmpty) params['search'] = search;
-    return Uri.parse('${ArkAppConfig.storeUrl}/wp-json/wc/store/v1/products').replace(queryParameters: params);
+    return ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: params);
   }
 
   Future<void> _loadRecommended() async {
