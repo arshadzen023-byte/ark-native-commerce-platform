@@ -1,5 +1,5 @@
 name: ARK GlowHit Multi-Tenant Android Build
-run-name: ARK Build - ${{ github.event.inputs.app_name || 'GlowHit' }} - ${{ github.event.inputs.tenant_id || 'pluginstore-main' }} - ${{ github.event.inputs.build_id || github.run_id }}
+run-name: ARK Build - ${{ github.event.inputs.app_name || 'GlowHit CI' }} - ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tenant_id || 'ci-validation' }} - ${{ github.event.inputs.build_id || github.run_id }}
 
 on:
   pull_request:
@@ -60,12 +60,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      ARK_APP_NAME: ${{ github.event.inputs.app_name || 'GlowHit' }}
-      ARK_PACKAGE_NAME: ${{ github.event.inputs.package_name || 'com.ark.glowhit' }}
-      ARK_STORE_URL: ${{ github.event.inputs.store_url || 'https://pluginstore.shop' }}
-      ARK_APP_ICON_URL: ${{ github.event.inputs.app_icon_url || '' }}
-      ARK_TENANT_ID: ${{ github.event.inputs.tenant_id || 'pluginstore-main' }}
-      ARK_DESIGNER_ID: ${{ github.event.inputs.designer_id || github.event.inputs.tenant_id || 'pluginstore-main' }}
+      # Non-dispatch runs are CI-only builds and must never impersonate a real merchant.
+      # The reserved UUIDs below are synthetic validation identities, not tenant credentials.
+      ARK_APP_NAME: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.app_name || 'GlowHit CI' }}
+      ARK_PACKAGE_NAME: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.package_name || 'com.ark.ci.glowhit' }}
+      ARK_STORE_URL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.store_url || 'https://pluginstore.shop' }}
+      ARK_APP_ICON_URL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.app_icon_url || '' }}
+      ARK_TENANT_ID: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tenant_id || '00000000-0000-4000-8000-000000000001' }}
+      ARK_DESIGNER_ID: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.designer_id || '00000000-0000-4000-8000-000000000002' }}
       ARK_FIREBASE_CONFIG_URL: ${{ github.event.inputs.firebase_config_url || '' }}
       ARK_BUILD_ID: ${{ github.event.inputs.build_id || github.run_id }}
       ARK_TENANT_SECRET: ${{ github.event.inputs.tenant_secret || '' }}
@@ -364,8 +366,7 @@ jobs:
             --dart-define="ARK_APP_ICON_URL=$ARK_APP_ICON_URL" \
             --dart-define="ARK_TENANT_ID=$ARK_TENANT_ID" \
             --dart-define="ARK_DESIGNER_ID=$ARK_DESIGNER_ID" \
-            --dart-define="ARK_FIREBASE_ENABLED=$FIREBASE_ENABLED" \
-            --dart-define="ARK_TENANT_SECRET=$ARK_TENANT_SECRET"
+            --dart-define="ARK_FIREBASE_ENABLED=$FIREBASE_ENABLED"
 
       - name: Report per-ABI APK sizes
         shell: bash
@@ -379,7 +380,7 @@ jobs:
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: ark-${{ github.event.inputs.tenant_id || 'pluginstore-main' }}-${{ github.event.inputs.build_id || github.run_id }}-${{ github.run_number }}-${{ github.run_attempt }}
+          name: ark-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tenant_id || 'ci-validation' }}-${{ github.event.inputs.build_id || github.run_id }}-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
             build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
