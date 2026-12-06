@@ -5,6 +5,7 @@ import 'package:glowhit_shopping/designer_banner_carousel.dart';
 import 'package:glowhit_shopping/designer_layout_contract.dart';
 import 'package:glowhit_shopping/designer_navigation_bar.dart';
 import 'package:glowhit_shopping/main.dart';
+import 'package:glowhit_shopping/product_details_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -745,4 +746,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ARK Designer'), findsOneWidget);
   });
+  test('Product page component publishes its native component type and field settings', () {
+    final component = DesignerComponent(
+      id: 'product-details-test',
+      type: 'Product',
+      title: 'Product details',
+      layout: 'Product Details',
+      properties: {
+        'designer_component_type': 'product_details',
+        'product_detail_component': true,
+        'show_sale_price': true,
+        'show_discount': true,
+        'show_sku': true,
+        'show_weight': true,
+        'show_vendor': true,
+        'show_category': true,
+      },
+    );
+    final section = component.toPublishedSection();
+    expect(section['designer_component_type'], 'product_details');
+    expect(section['type'], 'product_grid');
+    expect(section['show_sale_price'], true);
+    expect(section['show_discount'], true);
+    expect(section['product_detail_component'], true);
+  });
+
+  testWidgets('Product details renders sale price, discount and WooCommerce attributes', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 77,
+        'name': 'Men Comfort Dual Strap Footwear',
+        'sku': 'ARK-SL-77',
+        'weight': '0.45',
+        'weight_unit': 'kg',
+        'vendor_name': 'ARK Footwear',
+        'categories': [{'id': 4, 'name': 'Men Sandals'}],
+        'description': '<p>Soft cushioned footbed</p>',
+        'prices': {
+          'price': '148800',
+          'regular_price': '199900',
+          'sale_price': '148800',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {'designer_component_type': 'product_details', 'layout_variant': 'details'},
+        {'designer_component_type': 'product_description', 'layout_variant': 'description'},
+        {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes'},
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Men Comfort Dual Strap Footwear'), findsOneWidget);
+    expect(find.text('₹1488.00'), findsOneWidget);
+    expect(find.text('₹1999.00'), findsOneWidget);
+    expect(find.text('26% OFF'), findsOneWidget);
+    expect(find.text('Soft cushioned footbed'), findsOneWidget);
+    expect(find.text('ARK-SL-77'), findsOneWidget);
+    expect(find.text('0.45 kg'), findsOneWidget);
+    expect(find.text('ARK Footwear'), findsOneWidget);
+    expect(find.text('Men Sandals'), findsOneWidget);
+  });
+
 }
