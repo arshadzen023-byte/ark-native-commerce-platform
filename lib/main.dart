@@ -702,7 +702,7 @@ class _StoreHomeState extends State<StoreHome> {
           final product = jsonDecode(response.body);
           if (product is Map && mounted) {
             final p = Map<String, dynamic>.from(product);
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductDetailsPage(product: p, onAddToCart: () => _addToCart(p), onBuyNow: () => _buyNow(p), isWishlisted: wishlist.any((e) => e['id'] == p['id']), onWishlist: () => setState(() { wishlist.any((e) => e['id'] == p['id']) ? wishlist.removeWhere((e) => e['id'] == p['id']) : wishlist.add(p); }), floatingActionButton: _buildDesignerFloatingAction('product'))));
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductDetailsPage(product: p, onAddToCart: () => _addToCart(p), onBuyNow: () => _buyNow(p), isWishlisted: wishlist.any((e) => e['id'] == p['id']), onWishlist: () => setState(() { wishlist.any((e) => e['id'] == p['id']) ? wishlist.removeWhere((e) => e['id'] == p['id']) : wishlist.add(p); }), floatingActionButton: _buildDesignerFloatingAction('product'), statusBarStyle: _configuredProductStatusBarStyle())));
           }
         }
       } catch (_) {}
@@ -1023,7 +1023,7 @@ class _StoreHomeState extends State<StoreHome> {
       case 'product':
         if(products.isNotEmpty) {
           final p=products.first;
-          await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProductDetailsPage(product:p,onAddToCart:()=>_addToCart(p),onBuyNow:()=>_buyNow(p),isWishlisted:wishlist.any((e)=>e['id']==p['id']),onWishlist:()=>setState((){wishlist.any((e)=>e['id']==p['id'])?wishlist.removeWhere((e)=>e['id']==p['id']):wishlist.add(p);}),floatingActionButton:_buildDesignerFloatingAction('product'))));
+          await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProductDetailsPage(product:p,onAddToCart:()=>_addToCart(p),onBuyNow:()=>_buyNow(p),isWishlisted:wishlist.any((e)=>e['id']==p['id']),onWishlist:()=>setState((){wishlist.any((e)=>e['id']==p['id'])?wishlist.removeWhere((e)=>e['id']==p['id']):wishlist.add(p);}),floatingActionButton:_buildDesignerFloatingAction('product'),statusBarStyle:_configuredProductStatusBarStyle())));
         }
         break;
       default:
@@ -1134,7 +1134,7 @@ class _StoreHomeState extends State<StoreHome> {
               ? wishlist.removeWhere((e) => e['id'] == product['id'])
               : wishlist.add(product);
           }),
-          floatingActionButton: _buildDesignerFloatingAction('product'),
+          floatingActionButton: _buildDesignerFloatingAction('product'), statusBarStyle: _configuredProductStatusBarStyle(),
         )));
       },
     )));
@@ -1162,7 +1162,7 @@ class _StoreHomeState extends State<StoreHome> {
             onWishlist: () => setState(() {
               liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
             }),
-            floatingActionButton: _buildDesignerFloatingAction('product'),
+            floatingActionButton: _buildDesignerFloatingAction('product'), statusBarStyle: _configuredProductStatusBarStyle(),
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2366,11 +2366,29 @@ class _StoreHomeState extends State<StoreHome> {
                   ? wishlist.removeWhere((e) => e['id'] == product['id'])
                   : wishlist.add(product);
             }),
-            floatingActionButton: _buildDesignerFloatingAction('product'),
+            floatingActionButton: _buildDesignerFloatingAction('product'), statusBarStyle: _configuredProductStatusBarStyle(),
           )));
         },
       ),
     ));
+  }
+
+  SystemUiOverlayStyle _configuredProductStatusBarStyle() {
+    final rawAppBar = designerConfig['app_bar'] is Map
+        ? Map<String, dynamic>.from(designerConfig['app_bar'] as Map)
+        : <String, dynamic>{};
+    final config = DesignerAppBarConfig(json: rawAppBar);
+    final background = config.extendUnderStatusBar
+        ? DesignerAppBarConfig.color(config.backgroundColor)
+        : DesignerAppBarConfig.color(config.statusBarBackground);
+    final lightIcons = config.statusBarIconBrightness == 'light';
+    return SystemUiOverlayStyle(
+      statusBarColor: background,
+      statusBarIconBrightness: lightIcons ? Brightness.light : Brightness.dark,
+      statusBarBrightness: lightIcons ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: Colors.black,
+      systemNavigationBarIconBrightness: Brightness.light,
+    );
   }
 
   PreferredSizeWidget? _buildConfiguredAppBar(String pageKey, {double collapseProgress = 0}) {
