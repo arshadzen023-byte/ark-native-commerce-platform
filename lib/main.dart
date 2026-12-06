@@ -1023,7 +1023,7 @@ class _StoreHomeState extends State<StoreHome> {
       case 'product':
         if(products.isNotEmpty) {
           final p=products.first;
-          await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProductDetailsPage(product:p,onAddToCart:()=>_addToCart(p),onBuyNow:()=>_buyNow(p),isWishlisted:wishlist.any((e)=>e['id']==p['id']),onWishlist:()=>setState((){wishlist.any((e)=>e['id']==p['id'])?wishlist.removeWhere((e)=>e['id']==p['id']):wishlist.add(p);}),appBar:_buildConfiguredAppBar('product'),floatingActionButton:_buildDesignerFloatingAction('product'))));
+          await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProductDetailsPage(product:p,onAddToCart:()=>_addToCart(p),onBuyNow:()=>_buyNow(p),isWishlisted:wishlist.any((e)=>e['id']==p['id']),onWishlist:()=>setState((){wishlist.any((e)=>e['id']==p['id'])?wishlist.removeWhere((e)=>e['id']==p['id']):wishlist.add(p);}),appBar:_buildConfiguredAppBar('product'),floatingActionButton:_buildDesignerFloatingAction('product'),designerSections:_publishedProductSections()))));
         }
         break;
       default:
