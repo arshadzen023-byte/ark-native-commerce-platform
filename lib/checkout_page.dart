@@ -39,10 +39,13 @@ class _WooCheckoutPageState extends State<WooCheckoutPage> {
     final result = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(
       builder: (_) => DeliveryAddressPage(api: widget.api, initialAddress: address, customerToken: widget.customerToken),
     ));
-    if (result == null || !mounted) return;
-    address = Map<String, dynamic>.from(result['address'] as Map);
-    if (result['cart'] is Map) cart = Map<String, dynamic>.from(result['cart'] as Map);
-    await openPayment();
+    if (result == null || !mounted || result['address'] is! Map) return;
+    setState(() {
+      address = Map<String, dynamic>.from(result['address'] as Map);
+      if (result['cart'] is Map) cart = Map<String, dynamic>.from(result['cart'] as Map);
+      step = 2;
+      error = null;
+    });
   }
 
   Future<void> _selectShippingRate(Map<String, dynamic> rate) async {
@@ -98,7 +101,14 @@ class _WooCheckoutPageState extends State<WooCheckoutPage> {
       appBar: AppBar(
         title: const Text('Checkout'),
         leading: step > 0 ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => setState(() => step--)) : null,
-        actions: [IconButton(onPressed: loading ? null : loadCart, icon: const Icon(Icons.refresh))],
+        actions: [
+          if (step == 1)
+            IconButton(
+              tooltip: 'Add new address',
+              onPressed: loading ? null : openAddress,
+              icon: const Icon(Icons.add_location_alt_outlined),
+            ),
+        ],
       ),
       body: Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 14), child: Column(children: [
@@ -120,7 +130,13 @@ class _WooCheckoutPageState extends State<WooCheckoutPage> {
             })
           : step == 1
             ? DeliveryAddressPage(api: widget.api, initialAddress: address, customerToken: widget.customerToken, embedded: true, onAddressSaved: (value, updated) {
-                setState(() { address = value; cart = updated; step = 2; error = null; });
+                if (!mounted) return;
+                setState(() {
+                  address = Map<String, dynamic>.from(value);
+                  cart = Map<String, dynamic>.from(updated);
+                  step = 2;
+                  error = null;
+                });
               })
             : _paymentReview()),
       ]),
@@ -262,7 +278,18 @@ class _WooCheckoutPageState extends State<WooCheckoutPage> {
       const SizedBox(height: 10),
       Card(child: Padding(padding: const EdgeInsets.all(16), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Total payable', style: TextStyle(fontWeight: FontWeight.bold)), Text(amount, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF51408F)))]))),
       const SizedBox(height: 12),
-      SizedBox(height: 54, child: FilledButton(onPressed: loading || address['address_1'] == null || address['address_1'].toString().trim().isEmpty || (shippingRates.isNotEmpty && !shippingRates.any((r) => r['selected'] == true)) ? null : openPayment, child: const Text('CONTINUE TO PAYMENTS'))),
+      SizedBox(
+        height: 54,
+        child: FilledButton(
+          onPressed: loading ||
+              address['address_1'] == null ||
+              address['address_1'].toString().trim().isEmpty ||
+              (shippingRates.isNotEmpty && !shippingRates.any((r) => r['selected'] == true))
+              ? null
+              : openPayment,
+          child: const Text('CONTINUE TO PAYMENTS'),
+        ),
+      ),
     ]);
   }
 }
