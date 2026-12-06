@@ -498,53 +498,77 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
               setState(() => error = 'Please add or select a delivery address.');
               return;
             }
-            if (!formVisible && selectedSavedAddress >= 0 &&
-                selectedSavedAddress < savedAddresses.length) {
-              _applySavedAddress(savedAddresses[selectedSavedAddress]);
-            }
             if (formVisible && !formKey.currentState!.validate()) return;
+            if (busy) return;
+            setState(() { busy = true; error = null; });
             try {
-              await _saveCurrentAddress();
-              // Only quote shipping when the destination changed or the cart
-              // has not yet been refreshed. Re-posting the same address after a
-              // customer selected a rate can clear that rate and trap checkout.
-              final bool needsShippingRefresh = updatedCart.isEmpty || rates.isEmpty;
-              if (needsShippingRefresh) {
-                final refreshedCart = await widget.api.updateCustomer(billing: address, shipping: address);
-                final refreshedRates = _shippingRatesFromCart(refreshedCart);
-                if (!mounted) return;
-                updatedCart = refreshedCart;
-                rates = refreshedRates;
-                selectedRate = refreshedRates.where((rate) => rate['selected'] == true)
-                    .map((rate) => (rate['rate_id'] ?? rate['id'] ?? '').toString())
-                    .firstOrNull;
-                if (refreshedRates.length > 1 && selectedRate == null) {
-                  setState(() {
-                    error = 'Choose a shipping method to continue.';
-                  });
-                  return;
-                }
-                if (refreshedRates.length == 1 && selectedRate == null) {
-                  await selectRate(refreshedRates.single);
-                  if (!mounted) return;
-                }
+              // A saved account address is already persisted. Do not POST it
+              // to the customer-address endpoint again; apply it to WooCommerce
+              // billing/shipping and retrieve fresh shipping rates instead.
+              final chosen = <String, dynamic>{
+                ...address,
+                'label': addressLabel,
+                if (selectedSavedAddress >= 0 && selectedSavedAddress < savedAddresses.length)
+                  'id': savedAddresses[selectedSavedAddress]['id'] ?? '',
+              };
+              if (formVisible) {
+                await _saveCurrentAddress();
+              } else {
+                await _persistSelectedAddress(chosen);
               }
-              final chosen = <String, dynamic>{...address, 'label': addressLabel};
-              if (selectedSavedAddress >= 0 && selectedSavedAddress < savedAddresses.length) {
-                chosen['id'] = savedAddresses[selectedSavedAddress]['id'] ?? '';
-              }
-              final chosenCart = updatedCart;
-              final chosenRates = _shippingRatesFromCart(chosenCart);
-              final hasSelectedRate = chosenRates.any((rate) => rate['selected'] == true);
+
+              final refreshedCart = await widget.api.updateCustomer(
+                billing: address,
+                shipping: address,
+              );
+              if (!mounted) return;
+              var chosenCart = refreshedCart;
+              var chosenRates = _shippingRatesFromCart(refreshedCart);
+              var hasSelectedRate = chosenRates.any((rate) => rate['selected'] == true);
+
               if (chosenRates.length > 1 && !hasSelectedRate) {
                 setState(() {
+                  updatedCart = refreshedCart;
+                  rates = chosenRates;
+                  selectedRate = null;
+                  error = 'Choose a shipping method to continue.';
+                });
+                return;
+              }
+
+              if (chosenRates.length == 1 && !hasSelectedRate) {
+                final rateId = (chosenRates.single['rate_id'] ?? chosenRates.single['id'] ?? '').toString();
+                final packageId = (chosenRates.single['package_id'] as num?)?.toInt() ?? 0;
+                if (rateId.isNotEmpty) {
+                  chosenCart = await widget.api.selectShippingRate(packageId, rateId);
+                  if (!mounted) return;
+                  chosenRates = _shippingRatesFromCart(chosenCart);
+                  hasSelectedRate = chosenRates.any((rate) => rate['selected'] == true);
+                }
+              }
+
+              if (chosenRates.length > 1 && !hasSelectedRate) {
+                setState(() {
+                  updatedCart = chosenCart;
                   rates = chosenRates;
                   selectedRate = null;
                   error = 'Please select a shipping method before continuing.';
                 });
                 return;
               }
+
+              await _persistSelectedAddress(chosen);
               if (!mounted) return;
+              setState(() {
+                addressLabel = (chosen['label'] ?? 'Home').toString();
+                updatedCart = chosenCart;
+                rates = chosenRates;
+                selectedRate = chosenRates.where((rate) => rate['selected'] == true)
+                    .map((rate) => (rate['rate_id'] ?? rate['id'] ?? '').toString())
+                    .firstOrNull;
+                error = null;
+              });
+
               if (widget.embedded && widget.onAddressSaved != null) {
                 widget.onAddressSaved!(chosen, chosenCart);
               } else {
@@ -555,7 +579,11 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
                 });
               }
             } catch (e) {
-              if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
+              if (mounted) {
+                setState(() => error = e.toString().replaceFirst('Exception: ', ''));
+              }
+            } finally {
+              if (mounted) setState(() => busy = false);
             }
           },
           style: FilledButton.styleFrom(backgroundColor: const Color(0xFF51408F), elevation: 2, padding: const EdgeInsets.symmetric(vertical: 15), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
