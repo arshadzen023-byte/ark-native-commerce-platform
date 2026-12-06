@@ -245,8 +245,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Widget _attributes(Map<String, dynamic> config) {
     final categories = (product['categories'] as List? ?? const []).whereType<Map>()
       .map((e) => (e['name'] ?? '').toString()).where((e) => e.isNotEmpty).join(', ');
+    final store = product['store'];
     final vendor = (product['vendor'] ?? product['vendor_name'] ?? product['store_name'] ??
-      product['store'] is Map ? (product['store'] as Map)['name'] : product['vendor'] ?? '').toString();
+      (store is Map ? store['name'] : '') ?? '').toString();
     final rows = <MapEntry<String, String>>[
       if (config['show_sku'] != false && (product['sku'] ?? '').toString().isNotEmpty) MapEntry('SKU', product['sku'].toString()),
       if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
