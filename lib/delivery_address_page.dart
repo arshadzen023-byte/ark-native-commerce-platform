@@ -176,9 +176,7 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
     for (final entry in fields.entries) {
       entry.value.text = (chosen[entry.key] ?? '').toString();
     }
-    final cart = result['cart'] is Map
-        ? Map<String, dynamic>.from(result['cart'] as Map)
-        : await widget.api.getCart();
+    final cart = await widget.api.getCart();
     final existing = savedAddresses.indexWhere((item) =>
         item['address_1'] == chosen['address_1'] &&
         item['postcode'] == chosen['postcode'] &&
@@ -195,13 +193,19 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
       addressLabel = (chosen['label'] ?? 'Home').toString();
       formVisible = false;
       error = null;
-      rates = [];
-      selectedRate = null;
+      rates = _shippingRatesFromCart(cart);
+      selectedRate = rates.where((rate) => rate['selected'] == true)
+          .map((rate) => (rate['rate_id'] ?? rate['id'] ?? '').toString())
+          .firstOrNull;
     });
-    if (widget.embedded && widget.onAddressSaved != null) {
-      widget.onAddressSaved!(chosen, cart);
-    } else {
-      Navigator.pop(context, {'address': chosen, 'cart': cart, 'shipping_selected': true});
+    // Keep embedded checkout open after add-address; the parent advances only
+    // when Continue is pressed from the address list.
+    if (!widget.embedded) {
+      Navigator.pop(context, {
+        'address': chosen,
+        'cart': cart,
+        'shipping_selected': rates.isEmpty || selectedRate != null,
+      });
     }
   }
 
@@ -244,25 +248,32 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
   Map<String, dynamic> get address => fields.map((key, controller) => MapEntry(key, controller.text.trim()))
     ..['country'] = fields['country']!.text.trim().toUpperCase();
 
+  List<Map<String, dynamic>> _shippingRatesFromCart(Map<String, dynamic> cart) {
+    final packages = cart['shipping_rates'] as List? ?? cart['packages'] as List? ?? const [];
+    final found = <Map<String, dynamic>>[];
+    for (final package in packages.whereType<Map>()) {
+      final packageId = (package['package_id'] as num?)?.toInt() ?? 0;
+      for (final rate in (package['shipping_rates'] as List? ?? const []).whereType<Map>()) {
+        found.add({...Map<String, dynamic>.from(rate), 'package_id': packageId});
+      }
+    }
+    return found;
+  }
+
   Future<void> calculateShipping() async {
     if (!formKey.currentState!.validate()) return;
     setState(() { busy = true; error = null; });
     try {
       final value = address;
       final cart = await widget.api.updateCustomer(billing: value, shipping: value);
-      final packages = (cart['shipping_rates'] as List? ?? cart['packages'] as List? ?? []);
-      final found = <Map<String, dynamic>>[];
-      for (final package in packages.whereType<Map>()) {
-        final packageId = (package['package_id'] as num?)?.toInt() ?? 0;
-        for (final rate in (package['shipping_rates'] as List? ?? []).whereType<Map>()) {
-          found.add({...Map<String, dynamic>.from(rate), 'package_id': packageId});
-        }
-      }
+      final found = _shippingRatesFromCart(cart);
       setState(() {
         updatedCart = cart;
         rates = found;
-        selectedRate = found.where((r) => r['selected'] == true).map((r) => (r['rate_id'] ?? '').toString()).firstOrNull;
-        if (found.isEmpty) error = 'No shipping method is available for this PIN code. Check the WooCommerce shipping zone and methods.';
+        selectedRate = found.where((r) => r['selected'] == true)
+            .map((r) => (r['rate_id'] ?? r['id'] ?? '').toString())
+            .firstOrNull;
+        error = null;
       });
     } catch (e) {
       setState(() => error = e.toString().replaceFirst('Exception: ', ''));
@@ -277,7 +288,14 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
       final id = (rate['rate_id'] ?? rate['id'] ?? '').toString();
       final packageId = (rate['package_id'] as num?)?.toInt() ?? 0;
       final cart = await widget.api.selectShippingRate(packageId, id);
-      setState(() { updatedCart = cart; selectedRate = id; });
+      final refreshedRates = _shippingRatesFromCart(cart);
+      setState(() {
+        updatedCart = cart;
+        rates = refreshedRates;
+        selectedRate = refreshedRates.where((r) => r['selected'] == true)
+            .map((r) => (r['rate_id'] ?? r['id'] ?? '').toString())
+            .firstOrNull ?? id;
+      });
     } catch (e) {
       setState(() => error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -370,23 +388,7 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
                       gaplessPlayback: true,
                     ),
                   ),
-                  if (widget.embedded && !widget.formOnly)
-                    Positioned(
-                      right: -10,
-                      bottom: -10,
-                      child: IconButton.filledTonal(
-                        tooltip: 'Add address',
-                        onPressed: busy ? null : _openNewAddressPage,
-                        icon: const Icon(Icons.add_location_alt_rounded, size: 19),
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: const Color(0xFF51408F),
-                          minimumSize: const Size(34, 34),
-                          maximumSize: const Size(34, 34),
-                          padding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ),
+
                 ],
               ),
             ),
@@ -480,7 +482,7 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
         ],
         const SizedBox(height: 8),
         if (!widget.formOnly) SizedBox(height: 54, child: FilledButton(
-          onPressed: busy ? null : () async {
+          onPressed: busy || addressesLoading ? null : () async {
             if (!formVisible && selectedSavedAddress < 0) {
               setState(() => error = 'Please add or select a delivery address.');
               return;
@@ -488,17 +490,51 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
             if (formVisible && !formKey.currentState!.validate()) return;
             try {
               await _saveCurrentAddress();
-              if (rates.isEmpty) { await calculateShipping(); return; }
+              // Push the selected billing/shipping destination to the active store.
+              final refreshedCart = await widget.api.updateCustomer(billing: address, shipping: address);
+              final refreshedRates = _shippingRatesFromCart(refreshedCart);
+              if (!mounted) return;
+              if (refreshedRates.length > 1 && !refreshedRates.any((rate) => rate['selected'] == true)) {
+                setState(() {
+                  updatedCart = refreshedCart;
+                  rates = refreshedRates;
+                  selectedRate = null;
+                  error = 'Choose a shipping method to continue.';
+                });
+                return;
+              }
+              updatedCart = refreshedCart;
+              rates = refreshedRates;
+              selectedRate = refreshedRates.where((rate) => rate['selected'] == true)
+                  .map((rate) => (rate['rate_id'] ?? rate['id'] ?? '').toString())
+                  .firstOrNull;
+              if (refreshedRates.length == 1 && selectedRate == null) {
+                await selectRate(refreshedRates.single);
+              }
               final chosen = <String, dynamic>{...address, 'label': addressLabel};
               if (selectedSavedAddress >= 0 && selectedSavedAddress < savedAddresses.length) {
                 chosen['id'] = savedAddresses[selectedSavedAddress]['id'] ?? '';
               }
-              final chosenCart = updatedCart.isNotEmpty ? updatedCart : await widget.api.getCart();
+              final chosenCart = updatedCart;
+              final chosenRates = _shippingRatesFromCart(chosenCart);
+              final hasSelectedRate = chosenRates.any((rate) => rate['selected'] == true);
+              if (chosenRates.length > 1 && !hasSelectedRate) {
+                setState(() {
+                  rates = chosenRates;
+                  selectedRate = null;
+                  error = 'Please select a shipping method before continuing.';
+                });
+                return;
+              }
               if (!mounted) return;
               if (widget.embedded && widget.onAddressSaved != null) {
                 widget.onAddressSaved!(chosen, chosenCart);
               } else {
-                Navigator.pop(context, {'address': chosen, 'cart': chosenCart, 'shipping_selected': selectedRate != null || rates.isEmpty});
+                Navigator.pop(context, {
+                  'address': chosen,
+                  'cart': chosenCart,
+                  'shipping_selected': chosenRates.isEmpty || hasSelectedRate,
+                });
               }
             } catch (e) {
               if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
