@@ -11,6 +11,7 @@ class ProductDetailsPage extends StatelessWidget {
     required this.onWishlist,
     this.floatingActionButton,
     this.appBar,
+    this.statusBarStyle,
   });
 
   final Map<String, dynamic> product;
@@ -20,6 +21,7 @@ class ProductDetailsPage extends StatelessWidget {
   final VoidCallback onWishlist;
   final Widget? floatingActionButton;
   final PreferredSizeWidget? appBar;
+  final SystemUiOverlayStyle? statusBarStyle;
 
   String _plainText(dynamic value) => (value ?? '')
       .toString()
@@ -50,7 +52,7 @@ class ProductDetailsPage extends StatelessWidget {
         : Theme.of(context).appBarTheme.backgroundColor ?? const Color(0xFFF7F6FA);
     final statusBrightness = ThemeData.estimateBrightnessForColor(statusBarColor);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
+      value: statusBarStyle ?? SystemUiOverlayStyle(
         statusBarColor: statusBarColor,
         statusBarIconBrightness: statusBrightness == Brightness.dark ? Brightness.light : Brightness.dark,
         statusBarBrightness: statusBrightness == Brightness.dark ? Brightness.dark : Brightness.light,
