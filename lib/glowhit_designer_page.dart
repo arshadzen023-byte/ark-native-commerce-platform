@@ -532,6 +532,28 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               'sections': restoredHomeSections,
             };
           }
+          // Product detail components are rendered on the native Product
+          // Details route, not Home. Restore the published Product page when an
+          // older Designer draft contains an empty Product sections array.
+          final draftProduct = remotePages['product'] is Map
+              ? Map<String, dynamic>.from(remotePages['product'] as Map)
+              : <String, dynamic>{};
+          final publishedProduct = publishedPages['product'] is Map
+              ? Map<String, dynamic>.from(publishedPages['product'] as Map)
+              : <String, dynamic>{};
+          final draftProductSections = draftProduct['sections'] is List
+              ? List<dynamic>.from(draftProduct['sections'] as List)
+              : <dynamic>[];
+          final publishedProductSections = publishedProduct['sections'] is List
+              ? List<dynamic>.from(publishedProduct['sections'] as List)
+              : <dynamic>[];
+          if (draftProductSections.isEmpty && publishedProductSections.isNotEmpty) {
+            effectivePages['product'] = <String, dynamic>{
+              ...publishedProduct,
+              ...draftProduct,
+              'sections': publishedProductSections,
+            };
+          }
           for (final page in _pages) {
             final pageKey = _wordpressPageKey(page);
             final pageConfig = effectivePages[pageKey];
@@ -854,6 +876,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             'letter_spacing', 'word_spacing', 'text_style',
             'countdown_size', 'countdown_alignment', 'title_countdown_layout', 'countdown_background_color',
             'countdown_text_color', 'countdown_label_color',
+            'product_detail_component', 'show_gallery', 'gallery_autoplay',
+            'gallery_interval_seconds', 'gallery_height', 'show_regular_price',
+            'show_sale_price', 'show_discount', 'price_font_size',
+            'show_description', 'show_description_images', 'text_font_size',
+            'section_title', 'show_sku', 'show_weight', 'show_vendor', 'show_category',
           ];
           // Compatibility aliases (for example item_gap) may be normalized by
           // WordPress from their canonical field. Verify canonical design
