@@ -61,40 +61,58 @@ TextStyle _designerFontStyle(String family, TextStyle base) {
   }
 }
 
-Future<http.Response> request(Uri uri, {String method = 'GET', Map<String, String>? headers, String? body}) async {
-  const waits = [Duration(milliseconds: 350), Duration(milliseconds: 900), Duration(milliseconds: 1600)];
-  SocketException? dnsError;
-  for (var i = 0; i < waits.length; i++) {
+Future<http.Response> request(
+  Uri uri, {
+  String method = 'GET',
+  Map<String, String>? headers,
+  String? body,
+  int maxAttempts = 3,
+}) async {
+  // Retry only when no HTTP response was received. This catches transient
+  // connection resets such as ClientConnection closed before full headers.
+  const waits = [
+    Duration(milliseconds: 450),
+    Duration(milliseconds: 1100),
+    Duration(milliseconds: 2200),
+  ];
+  final attempts = maxAttempts.clamp(1, waits.length);
+  Object? lastConnectionError;
+
+  for (var attempt = 0; attempt < attempts; attempt++) {
     final client = http.Client();
     try {
       final req = http.Request(method, uri);
       req.headers.addAll(headers ?? const {'Accept': 'application/json'});
+      req.headers.putIfAbsent('Accept', () => 'application/json');
+      req.headers.putIfAbsent('Connection', () => 'close');
       if (body != null) {
         req.headers['Content-Type'] = 'application/json';
         req.body = body;
       }
-      final response = await client.send(req).timeout(const Duration(seconds: 20));
-      return await http.Response.fromStream(response).timeout(const Duration(seconds: 20));
+      final streamed = await client.send(req).timeout(const Duration(seconds: 30));
+      return await http.Response.fromStream(streamed).timeout(const Duration(seconds: 30));
     } on SocketException catch (e) {
-      final m = e.message.toLowerCase();
-      final dns = m.contains('failed host lookup') || m.contains('no address associated') || m.contains('name or service not known');
-      if (!dns) rethrow;
-      dnsError = e;
-      if (i < waits.length - 1) await Future<void>.delayed(waits[i]);
+      lastConnectionError = e;
+    } on TimeoutException catch (e) {
+      lastConnectionError = e;
+    } on http.ClientException catch (e) {
+      lastConnectionError = e;
     } finally {
       client.close();
     }
+    if (attempt + 1 < attempts) await Future<void>.delayed(waits[attempt]);
   }
-  var diagnosis = 'DNS lookup failed';
-  try {
-    final addresses = await InternetAddress.lookup(uri.host).timeout(const Duration(seconds: 4));
-    if (addresses.isNotEmpty) diagnosis = 'DNS resolved to ${addresses.map((e) => e.address).join(', ')}';
-  } on SocketException catch (e) {
-    diagnosis = 'DNS still failing: ${e.message}';
-  } on TimeoutException {
-    diagnosis = 'DNS lookup timed out';
-  }
-  throw Exception('Cannot resolve ${uri.host}. ${diagnosis}. Check phone Private DNS / network DNS and hosting DNS. ${dnsError?.message ?? ''}');
+
+  final message = lastConnectionError?.toString() ?? 'Unknown connection failure';
+  final lower = message.toLowerCase();
+  final hint = lower.contains('failed host lookup') ||
+          lower.contains('no address associated') ||
+          lower.contains('name or service not known')
+      ? 'Phone DNS could not resolve ${uri.host}. Check the domain DNS and Private DNS setting.'
+      : lower.contains('timed out') || lower.contains('timeout')
+          ? 'The server did not respond within 30 seconds. Check WordPress hosting, PHP workers, firewall and REST API availability.'
+          : 'The connection to ${uri.host} was closed before the response arrived. Check hosting connection limits, reverse proxy, firewall and SSL configuration.';
+  throw Exception('$hint Details: $message');
 }
 
 /// Resolves legacy Banner layout metadata after WordPress normalizes
