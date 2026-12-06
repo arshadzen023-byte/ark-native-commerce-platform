@@ -342,7 +342,18 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: widget.embedded ? null : AppBar(
+    appBar: widget.embedded ? AppBar(
+      title: const Text('Delivery address'),
+      centerTitle: false,
+      actions: [
+        if (!widget.formOnly)
+          IconButton(
+            tooltip: 'Add new address',
+            onPressed: busy ? null : _openNewAddressPage,
+            icon: const Icon(Icons.add_location_alt_outlined),
+          ),
+      ],
+    ) : AppBar(
       title: Text(widget.formOnly ? ((widget.initialAddress['id'] ?? '').toString().isEmpty ? 'Add new address' : 'Edit address') : 'Delivery address'),
       centerTitle: false,
       actions: [if (!widget.formOnly) IconButton(tooltip: 'Add address', onPressed: busy ? null : _openNewAddressPage, icon: const Icon(Icons.add_location_alt_outlined))],
