@@ -321,7 +321,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   static const _layoutTypes = <String, List<String>>{
     'Banner': ['Banner Grid', 'Banner List', 'Banner Scroll', 'Banner Slider'],
     'Category': ['Category List', 'Category Grid', 'Category List Tile', 'Category Slider', 'Category Scroll'],
-    'Product': ['Product Grid', 'Product Slider', 'Product List'],
+    'Product': ['Product Grid', 'Product Slider', 'Product List', 'Product Gallery', 'Product Details', 'Product Description', 'Product Attributes'],
     'Other': ['Existing section'],
   };
   static const _defaultComponents = <String, List<Map<String, dynamic>>>{
@@ -334,8 +334,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     'Search': [],
     'Wishlist': [],
     'Product': [
-      {'type': 'Product', 'title': 'Product gallery and details', 'layout': 'Product List'},
-      {'type': 'Banner', 'title': 'Related products banner', 'layout': 'Banner Scroll'},
+      {'type': 'Product', 'title': 'Product image gallery', 'layout': 'Product Gallery'},
+      {'type': 'Product', 'title': 'Product title and pricing', 'layout': 'Product Details'},
+      {'type': 'Product', 'title': 'Product description', 'layout': 'Product Description'},
+      {'type': 'Product', 'title': 'Product specifications', 'layout': 'Product Attributes'},
     ],
     'Categories': [
       {'type': 'Category', 'title': 'All categories', 'layout': 'Category Grid'},
@@ -529,9 +531,42 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           for (final page in _pages) {
             final pageKey = _wordpressPageKey(page);
             final pageConfig = effectivePages[pageKey];
-            final sections = pageConfig is Map && pageConfig['sections'] is List
-                ? pageConfig['sections'] as List
+            var sections = pageConfig is Map && pageConfig['sections'] is List
+                ? List<dynamic>.from(pageConfig['sections'] as List)
                 : <dynamic>[];
+            // Older WordPress documents often have no Product page document at
+            // all. Seed the native Product page with editable starter sections
+            // once; never repopulate a page intentionally cleared by a native
+            // editor snapshot.
+            if (page == 'Product' && sections.isEmpty &&
+                remote['native_editor_snapshot'] != true &&
+                (pageConfig is! Map || !pageConfig.containsKey('sections'))) {
+              sections = (_defaultComponents['Product'] ?? const <Map<String, dynamic>>[])
+                  .map((item) => <String, dynamic>{
+                    'id': _id(),
+                    'type': 'product_grid',
+                    'designer_component_type': 'product_${(item['layout'] as String).toLowerCase().replaceFirst('product ', '').replaceAll(' ', '_')}',
+                    'layout_variant': (item['layout'] as String).toLowerCase().replaceFirst('product ', '').replaceAll(' ', '_'),
+                    'title': item['title'],
+                    'visible': true,
+                    'properties': <String, dynamic>{
+                      'product_detail_component': true,
+                      'show_gallery': true,
+                      'gallery_autoplay': true,
+                      'gallery_interval_seconds': 3,
+                      'show_title': true,
+                      'show_regular_price': true,
+                      'show_sale_price': true,
+                      'show_discount': true,
+                      'show_description': true,
+                      'show_description_images': true,
+                      'show_sku': true,
+                      'show_weight': true,
+                      'show_vendor': true,
+                      'show_category': true,
+                    },
+                  }).toList();
+            }
             wordpressConfig = Map<String, dynamic>.from(remote)
               ..remove('published_pages');
           navigationConfig = DesignerNavigationConfig.fromJson(remote['navigation_bar']);
@@ -1009,6 +1044,30 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     item.properties['designer_component_type'] = '${type.toLowerCase()}_${variant}';
     item.properties['layout_variant'] = variant;
     if (type == 'Category') item.properties['category_layout'] = variant;
+    if (type == 'Product' && selectedPage == 'Product') {
+      item.properties.addAll(<String, dynamic>{
+        'product_detail_component': true,
+        'show_gallery': true,
+        'gallery_autoplay': true,
+        'gallery_interval_seconds': 3,
+        'gallery_height': 360,
+        'show_title': true,
+        'show_regular_price': true,
+        'show_sale_price': true,
+        'show_discount': true,
+        'show_description': true,
+        'show_description_images': true,
+        'show_sku': true,
+        'show_weight': true,
+        'show_vendor': true,
+        'show_category': true,
+        'title_font_size': 24,
+        'price_font_size': 27,
+        'background_color': '#FFFFFF',
+        'title_color': '#24212B',
+        'text_color': '#24212B',
+      });
+    }
     setState(() { currentComponents.add(item); selectedId = item.id; });
     await _persist();
   }
