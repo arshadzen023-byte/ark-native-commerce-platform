@@ -617,8 +617,23 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
     for (final page in _pages) {
       pages.putIfAbsent(page, () => (_defaultComponents[page] ?? <Map<String, dynamic>>[]).map((item) =>
-        DesignerComponent(id: _id(), type: item['type'] as String, title: item['title'] as String,
-          layout: item['layout'] as String)).toList());
+        DesignerComponent(
+          id: _id(),
+          type: item['type'] as String,
+          title: item['title'] as String,
+          layout: item['layout'] as String,
+          properties: page == 'Product' ? <String, dynamic>{
+            'product_detail_component': true,
+            'show_gallery': true, 'gallery_autoplay': true,
+            'gallery_interval_seconds': 3, 'gallery_height': 360,
+            'show_title': true, 'show_regular_price': true,
+            'show_sale_price': true, 'show_discount': true,
+            'show_description': true, 'show_description_images': true,
+            'show_sku': true, 'show_weight': true,
+            'show_vendor': true, 'show_category': true,
+            'title_font_size': 24, 'price_font_size': 27,
+          } : <String, dynamic>{},
+        )).toList());
     }
     if (pages[selectedPage]?.isNotEmpty == true) selectedId = pages[selectedPage]!.first.id;
     if (mounted) setState(() => loading = false);
