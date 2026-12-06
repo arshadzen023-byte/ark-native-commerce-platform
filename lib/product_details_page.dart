@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
-
+import 'package:flutter/services.dart';
 const _brandPurple = Color(0xFF51408F);
 
 class ProductDetailsPage extends StatelessWidget {
@@ -13,6 +12,7 @@ class ProductDetailsPage extends StatelessWidget {
     required this.onWishlist,
     this.floatingActionButton,
     this.appBar,
+    this.statusBarStyle,
   });
 
   final Map<String, dynamic> product;
@@ -22,6 +22,7 @@ class ProductDetailsPage extends StatelessWidget {
   final VoidCallback onWishlist;
   final Widget? floatingActionButton;
   final PreferredSizeWidget? appBar;
+  final SystemUiOverlayStyle? statusBarStyle;
 
   String _plainText(dynamic value) => (value ?? '')
       .toString()
@@ -44,20 +45,26 @@ class ProductDetailsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = (product['name'] ?? 'Product').toString();
     final images = (product['images'] as List? ?? []).whereType<Map>().toList();
     final description = _plainText(product['description']);
     final shortDescription = _plainText(product['short_description']);
-    final name = (product['name'] ?? 'Product').toString();
-    return Scaffold(
-      appBar: appBar ?? AppBar(
-        title: const Text('Product details'),
-        actions: [
-          IconButton(onPressed: onWishlist, icon: Icon(isWishlisted ? Icons.favorite : Icons.favorite_border, color: isWishlisted ? Colors.red : null)),
-          IconButton(onPressed: () => Share.share('$name\n${product['permalink'] ?? ''}'), icon: const Icon(Icons.share_outlined)),
-        ],
+    final statusBarColor = appBar == null
+        ? const Color(0xFFF7F6FA)
+        : Theme.of(context).appBarTheme.backgroundColor ?? const Color(0xFFF7F6FA);
+    final statusBrightness = ThemeData.estimateBrightnessForColor(statusBarColor);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: statusBarStyle ?? SystemUiOverlayStyle(
+        statusBarColor: statusBarColor,
+        statusBarIconBrightness: statusBrightness == Brightness.dark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: statusBrightness == Brightness.dark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: Colors.black,
+        systemNavigationBarIconBrightness: Brightness.light,
       ),
+      child: Scaffold(
+      appBar: null,
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 100 + MediaQuery.paddingOf(context).bottom),
         children: [
           if (images.isNotEmpty)
             SizedBox(
@@ -105,6 +112,7 @@ class ProductDetailsPage extends StatelessWidget {
             Expanded(child: FilledButton(onPressed: onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
           ]),
         ),
+      ),
       ),
     );
   }
