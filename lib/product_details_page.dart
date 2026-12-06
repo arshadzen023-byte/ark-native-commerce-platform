@@ -104,8 +104,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
   String _plainText(dynamic value) => (value ?? '')
       .toString()
-      .replaceAll(RegExp(r'<br\\s*/?>', caseSensitive: false), '\\n')
-      .replaceAll(RegExp(r'</p>', caseSensitive: false), '\\n\\n')
+      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n\n')
       .replaceAll(RegExp(r'<[^>]*>'), '')
       .replaceAll('&nbsp;', ' ')
       .replaceAll('&amp;', '&')
