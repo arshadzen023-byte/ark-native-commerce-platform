@@ -510,6 +510,7 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
                   .firstOrNull;
               if (refreshedRates.length == 1 && selectedRate == null) {
                 await selectRate(refreshedRates.single);
+                if (!mounted) return;
               }
               final chosen = <String, dynamic>{...address, 'label': addressLabel};
               if (selectedSavedAddress >= 0 && selectedSavedAddress < savedAddresses.length) {
