@@ -501,27 +501,29 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
             if (formVisible && !formKey.currentState!.validate()) return;
             try {
               await _saveCurrentAddress();
-              // Push the selected billing/shipping destination to the active store.
-              final refreshedCart = await widget.api.updateCustomer(billing: address, shipping: address);
-              final refreshedRates = _shippingRatesFromCart(refreshedCart);
-              if (!mounted) return;
-              if (refreshedRates.length > 1 && !refreshedRates.any((rate) => rate['selected'] == true)) {
-                setState(() {
-                  updatedCart = refreshedCart;
-                  rates = refreshedRates;
-                  selectedRate = null;
-                  error = 'Choose a shipping method to continue.';
-                });
-                return;
-              }
-              updatedCart = refreshedCart;
-              rates = refreshedRates;
-              selectedRate = refreshedRates.where((rate) => rate['selected'] == true)
-                  .map((rate) => (rate['rate_id'] ?? rate['id'] ?? '').toString())
-                  .firstOrNull;
-              if (refreshedRates.length == 1 && selectedRate == null) {
-                await selectRate(refreshedRates.single);
+              // Only quote shipping when the destination changed or the cart
+              // has not yet been refreshed. Re-posting the same address after a
+              // customer selected a rate can clear that rate and trap checkout.
+              final bool needsShippingRefresh = updatedCart.isEmpty || rates.isEmpty;
+              if (needsShippingRefresh) {
+                final refreshedCart = await widget.api.updateCustomer(billing: address, shipping: address);
+                final refreshedRates = _shippingRatesFromCart(refreshedCart);
                 if (!mounted) return;
+                updatedCart = refreshedCart;
+                rates = refreshedRates;
+                selectedRate = refreshedRates.where((rate) => rate['selected'] == true)
+                    .map((rate) => (rate['rate_id'] ?? rate['id'] ?? '').toString())
+                    .firstOrNull;
+                if (refreshedRates.length > 1 && selectedRate == null) {
+                  setState(() {
+                    error = 'Choose a shipping method to continue.';
+                  });
+                  return;
+                }
+                if (refreshedRates.length == 1 && selectedRate == null) {
+                  await selectRate(refreshedRates.single);
+                  if (!mounted) return;
+                }
               }
               final chosen = <String, dynamic>{...address, 'label': addressLabel};
               if (selectedSavedAddress >= 0 && selectedSavedAddress < savedAddresses.length) {
