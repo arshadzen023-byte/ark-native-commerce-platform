@@ -378,12 +378,31 @@ jobs:
           done
 
       - name: Upload release APK
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: ark-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tenant_id || 'ci-validation' }}-${{ github.event.inputs.build_id || github.run_id }}-${{ github.run_number }}-${{ github.run_attempt }}
+          name: ark-${{ github.event.inputs.tenant_id }}-${{ github.event.inputs.build_id }}-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
             build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
             build/app/outputs/flutter-apk/app-x86_64-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish build identity summary
+        if: success() && github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          {
+            echo "## ARK Android build ready"
+            echo ""
+            echo "- App: $ARK_APP_NAME"
+            echo "- Package: $ARK_PACKAGE_NAME"
+            echo "- Store: $ARK_STORE_URL"
+            echo "- Tenant: $ARK_TENANT_ID"
+            echo "- Designer: $ARK_DESIGNER_ID"
+            echo "- Build ID: $ARK_BUILD_ID"
+            echo "- Source commit: $GITHUB_SHA"
+            echo "- Source branch: $GITHUB_REF_NAME"
+            echo "- Workflow run: $GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
