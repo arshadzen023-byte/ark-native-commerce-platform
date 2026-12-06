@@ -144,7 +144,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Widget _gallery(Map<String, dynamic> config) {
-    final height = ((config['gallery_height'] ?? config['height'] ?? 360) as num).toDouble().clamp(180, 700);
+    final height = ((config['gallery_height'] ?? config['height'] ?? 360) as num).toDouble().clamp(180, 700).toDouble();
     if (images.isEmpty) {
       return Container(height: height, alignment: Alignment.center,
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
@@ -285,7 +285,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       ? <String, dynamic>{...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
       : section;
     if (section['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
-    if (type.contains('gallery') || variant == 'gallery') return _gallery(config);
+    if (type.contains('gallery') || variant == 'gallery') return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
     if (type.contains('description') || variant == 'description') return _description(config);
     if (type.contains('attributes') || variant == 'attributes') return _attributes(config);
     if (type.contains('details') || variant == 'details' || config['product_detail_component'] == true) return _productDetails(config);
