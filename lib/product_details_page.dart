@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 const _brandPurple = Color(0xFF51408F);
 
 class ProductDetailsPage extends StatelessWidget {
@@ -44,6 +45,7 @@ class ProductDetailsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = (product['name'] ?? 'Product').toString();
     final images = (product['images'] as List? ?? []).whereType<Map>().toList();
     final description = _plainText(product['description']);
     final shortDescription = _plainText(product['short_description']);
