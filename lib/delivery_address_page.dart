@@ -498,6 +498,10 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
               setState(() => error = 'Please add or select a delivery address.');
               return;
             }
+            if (!formVisible && selectedSavedAddress >= 0 &&
+                selectedSavedAddress < savedAddresses.length) {
+              _applySavedAddress(savedAddresses[selectedSavedAddress]);
+            }
             if (formVisible && !formKey.currentState!.validate()) return;
             try {
               await _saveCurrentAddress();
