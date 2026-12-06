@@ -24,6 +24,7 @@ class _WooCheckoutPageState extends State<WooCheckoutPage> {
   void initState() { super.initState(); loadCart(); }
 
   Future<void> loadCart() async {
+    if (mounted) setState(() { loading = true; error = null; });
     try {
       final value = await widget.api.getCart();
       final billing = value['billing_address'] is Map
@@ -36,16 +37,24 @@ class _WooCheckoutPageState extends State<WooCheckoutPage> {
   }
 
   Future<void> openAddress() async {
-    final result = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(
-      builder: (_) => DeliveryAddressPage(api: widget.api, initialAddress: address, customerToken: widget.customerToken),
-    ));
-    if (result == null || !mounted || result['address'] is! Map) return;
-    setState(() {
-      address = Map<String, dynamic>.from(result['address'] as Map);
-      if (result['cart'] is Map) cart = Map<String, dynamic>.from(result['cart'] as Map);
-      step = 2;
-      error = null;
-    });
+    if (loading) return;
+    setState(() { loading = true; error = null; });
+    try {
+      final result = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(
+        builder: (_) => DeliveryAddressPage(api: widget.api, initialAddress: address, customerToken: widget.customerToken),
+      ));
+      if (result == null || !mounted || result['address'] is! Map) return;
+      setState(() {
+        address = Map<String, dynamic>.from(result['address'] as Map);
+        if (result['cart'] is Map) cart = Map<String, dynamic>.from(result['cart'] as Map);
+        step = 2;
+        error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
   }
 
   Future<void> _selectShippingRate(Map<String, dynamic> rate) async {
@@ -116,6 +125,11 @@ class _WooCheckoutPageState extends State<WooCheckoutPage> {
           const SizedBox(height: 8),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: List.generate(3, (i) => Text(steps[i], style: TextStyle(fontSize: 12, color: step >= i ? const Color(0xFF51408F) : Colors.grey, fontWeight: step == i ? FontWeight.bold : FontWeight.normal)))),
         ])),
+        if (error != null && cart.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(error!, style: const TextStyle(color: Colors.red)),
+          ),
         Expanded(child: step == 0
           ? OrderSummaryPage(cart: cart, onContinue: () => setState(() => step = 1), onQuantityChanged: (key, quantity) async {
               if (key.isEmpty) return;
