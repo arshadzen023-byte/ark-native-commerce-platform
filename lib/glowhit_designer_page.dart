@@ -539,8 +539,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             // once; never repopulate a page intentionally cleared by a native
             // editor snapshot.
             if (page == 'Product' && sections.isEmpty &&
-                remote['native_editor_snapshot'] != true &&
-                (pageConfig is! Map || !pageConfig.containsKey('sections'))) {
+                remote['native_editor_snapshot'] != true) {
               sections = (_defaultComponents['Product'] ?? const <Map<String, dynamic>>[])
                   .map((item) => <String, dynamic>{
                     'id': _id(),
@@ -3246,6 +3245,29 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
           ),
         ],
         if (item.type == 'Product') ...[
+          if (item.properties['product_detail_component'] == true) ...[
+            _section('Product page fields', [
+              _switch('Image gallery', 'show_gallery'),
+              _switch('Automatic image slider', 'gallery_autoplay'),
+              _slider('Image slider interval (seconds)', 'gallery_interval_seconds', min: 1, max: 15),
+              _slider('Gallery height', 'gallery_height', min: 180, max: 700),
+              _switch('Product title', 'show_title'),
+              _slider('Title font size', 'title_font_size', min: 14, max: 42),
+              _switch('Current / sale price', 'show_sale_price'),
+              _switch('Regular price', 'show_regular_price'),
+              _switch('Discount percentage', 'show_discount'),
+              _slider('Price font size', 'price_font_size', min: 16, max: 40),
+              _switch('Product description', 'show_description'),
+              _switch('Images inside description', 'show_description_images'),
+              _switch('SKU', 'show_sku'),
+              _switch('Weight', 'show_weight'),
+              _switch('Vendor', 'show_vendor'),
+              _switch('Category', 'show_category'),
+              _colorChoice('Product title colour', 'title_color', const ['#24212B', '#51408F', '#FFFFFF', '#B23B32']),
+              _colorChoice('Product text colour', 'text_color', const ['#24212B', '#51408F', '#FFFFFF', '#16734A']),
+              _colorChoice('Section background', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#202033']),
+            ]),
+          ],
           DropdownButtonFormField<String>(
             initialValue: (item.properties['source'] ?? 'featured').toString(),
             decoration: const InputDecoration(labelText: 'Product source'),
