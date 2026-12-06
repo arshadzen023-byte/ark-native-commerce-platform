@@ -115,7 +115,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
   List<String> _descriptionImages() {
     final html = (product['description'] ?? '').toString();
-    return RegExp(r'<img[^>]+src=[\\\'"]([^\\\'"]+)[\\\'"]', caseSensitive: false)
+    return RegExp(r"""<img[^>]+src=['"]([^'"]+)['"]""", caseSensitive: false)
         .allMatches(html).map((m) => m.group(1) ?? '').where((s) => s.startsWith('http')).toSet().toList();
   }
 
