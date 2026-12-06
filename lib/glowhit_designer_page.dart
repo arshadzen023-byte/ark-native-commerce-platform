@@ -419,6 +419,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     } else if (rawType.startsWith('product')) {
       type = 'Product';
       layout = switch (rawType) {
+        'product_gallery' => 'Product Gallery',
+        'product_details' => 'Product Details',
+        'product_description' => 'Product Description',
+        'product_attributes' => 'Product Attributes',
         'product_list' => 'Product List',
         'product_carousel' || 'product_slider' => 'Product Slider',
         _ => 'Product Grid',
@@ -538,8 +542,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             // all. Seed the native Product page with editable starter sections
             // once; never repopulate a page intentionally cleared by a native
             // editor snapshot.
-            if (page == 'Product' && sections.isEmpty &&
-                remote['native_editor_snapshot'] != true) {
+            if (page == 'Product' && sections.isEmpty) {
               sections = (_defaultComponents['Product'] ?? const <Map<String, dynamic>>[])
                   .map((item) => <String, dynamic>{
                     'id': _id(),
