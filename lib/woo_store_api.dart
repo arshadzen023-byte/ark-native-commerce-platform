@@ -130,6 +130,21 @@ class WooStoreApi {
   Future<Map<String, dynamic>> selectShippingRate(int packageId, String rateId) =>
       _send('cart/select-shipping-rate', method: 'POST', body: {'package_id': packageId, 'rate_id': rateId});
 
+  /// Optional ARK metadata that Store API does not consistently expose.
+  Future<Map<String, dynamic>> getNativeProductData(int productId) async {
+    if (productId < 1) return <String, dynamic>{};
+    final uri = ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/product-data/$productId');
+    try {
+      final response = await http.get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) return <String, dynamic>{};
+      final decoded = jsonDecode(response.body);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : <String, dynamic>{};
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+
   Future<Map<String, dynamic>> getNativePaymentConfig() async {
     final response = await http.get(
       ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/payment/config'),
