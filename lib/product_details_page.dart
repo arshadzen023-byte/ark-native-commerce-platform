@@ -59,21 +59,16 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     if (loader == null || productId < 1) return;
     try {
       final metadata = await loader(productId);
-      if (!mounted || metadata.isEmpty ||
-          productId != (int.tryParse((widget.product['id'] ?? '').toString()) ?? 0)) return;
+      if (!mounted || metadata.isEmpty) return;
       setState(() => _productData = <String, dynamic>{..._productData, ...metadata});
     } catch (_) {
-      // Store API product data remains the graceful fallback.
+      // WooCommerce Store API data remains the graceful fallback.
     }
   }
 
   @override
   void didUpdateWidget(covariant ProductDetailsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.product['id'] != widget.product['id']) {
-      _productData = Map<String, dynamic>.from(widget.product);
-      if (widget.loadNativeProductData != null) unawaited(_loadNativeMetadata());
-    }
     if (oldWidget.product['id'] != widget.product['id'] ||
         oldWidget.designerSections != widget.designerSections) {
       _galleryTimer?.cancel();
@@ -95,8 +90,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     if (images.length < 2 || autoSlide == false) return;
     final milliseconds = config['auto_slide_interval_ms'] as num?;
     final configuredSeconds = config['gallery_interval_seconds'] as num?;
-    final seconds = (configuredSeconds?.toDouble() ??
-        (milliseconds != null ? milliseconds.toDouble() / 1000 : 3.0)).clamp(1, 15);
+    final seconds = (configuredSeconds?.toDouble() ?? (milliseconds != null ? milliseconds.toDouble() / 1000 : 3.0)).clamp(1, 15);
     _galleryTimer = Timer.periodic(Duration(milliseconds: (seconds * 1000).round()), (_) {
       if (!mounted || !_galleryController.hasClients || images.isEmpty) return;
       final next = (_galleryIndex + 1) % images.length;
@@ -274,284 +268,48 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   String _formatTaxRate(num value) {
-    final rounded = value.toDouble();
-    return rounded == rounded.roundToDouble()
-        ? rounded.toStringAsFixed(0)
-        : rounded.toStringAsFixed(2).replaceFirst(RegExp(r'0+(dynamic value, Color fallback) {
-    final raw = (value ?? '').toString().replaceFirst('#', '');
-    if (raw.isEmpty) return fallback;
-    final parsed = int.tryParse(raw, radix: 16);
-    if (parsed == null) return fallback;
-    return Color(raw.length == 6 ? 0xFF000000 | parsed : parsed);
-  }
-
-  Widget _renderSection(Map<String, dynamic> section) {
-    final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
-    final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
-    final config = section['properties'] is Map
-      ? <String, dynamic>{...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
-      : section;
-    if (section['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
-    if (type.contains('gallery') || variant == 'gallery') return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
-    if (type.contains('description') || variant == 'description') return _description(config);
-    if (type.contains('attributes') || variant == 'attributes') return _attributes(config);
-    if (type.contains('details') || variant == 'details' || config['product_detail_component'] == true) return _productDetails(config);
-    // Legacy Product List/Grid/Slider components on the Product page represent
-    // the combined detail block so older published documents remain usable.
-    if (type.startsWith('product') || type == 'product_grid' || type == 'product_carousel' || type == 'product_list') {
-      return _productDetails(config);
-    }
-    return const SizedBox.shrink();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final name = (product['name'] ?? 'Product').toString();
-    final sections = widget.designerSections.where((s) => s['visible'] != false).toList();
-    final effectiveSections = sections.isEmpty ? <Map<String, dynamic>>[
-      {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
-    ] : sections;
-    return Scaffold(
-      appBar: widget.appBar ?? AppBar(
-        title: const Text('Product details'),
-        actions: [
-          IconButton(onPressed: widget.onWishlist, icon: Icon(widget.isWishlisted ? Icons.favorite : Icons.favorite_border, color: widget.isWishlisted ? Colors.red : null)),
-          IconButton(onPressed: () => Share.share('$name\\n${product['permalink'] ?? ''}'), icon: const Icon(Icons.share_outlined)),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-        children: [
-          for (final section in effectiveSections) Padding(
-            padding: EdgeInsets.only(bottom: ((section['properties'] is Map ? (section['properties'] as Map)['margin_bottom'] : null) as num?)?.toDouble() ?? 14),
-            child: _renderSection(section),
-          ),
-        ],
-      ),
-      floatingActionButton: widget.floatingActionButton,
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-          child: Row(children: [
-            Expanded(child: OutlinedButton.icon(onPressed: widget.onAddToCart, icon: const Icon(Icons.shopping_cart_outlined), label: const Text('ADD TO CART'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)))),
-            const SizedBox(width: 10),
-            Expanded(child: FilledButton(onPressed: widget.onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProductImageViewer extends StatefulWidget {
-  const _ProductImageViewer({required this.images, required this.initialIndex});
-  final List<Map<String, dynamic>> images;
-  final int initialIndex;
-  @override
-  State<_ProductImageViewer> createState() => _ProductImageViewerState();
-}
-
-class _ProductImageViewerState extends State<_ProductImageViewer> {
-  late final PageController _controller = PageController(initialPage: widget.initialIndex);
-  int _index = 0;
-  @override
-  void initState() { super.initState(); _index = widget.initialIndex; }
-  @override
-  void dispose() { _controller.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.black,
-    appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white,
-      title: Text('${_index + 1} / ${widget.images.length}')),
-    body: PageView.builder(
-      controller: _controller,
-      itemCount: widget.images.length,
-      onPageChanged: (value) => setState(() => _index = value),
-      itemBuilder: (context, index) {
-        final src = (widget.images[index]['src'] ?? widget.images[index]['thumbnail'] ?? '').toString();
-        return Center(child: InteractiveViewer(
-          minScale: 1, maxScale: 5, panEnabled: true, scaleEnabled: true,
-          child: Image.network(src, fit: BoxFit.contain, width: double.infinity,
-            errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white, size: 60)),
-        ));
-      },
-    ),
-  );
-}
-), '').replaceFirst(RegExp(r'\.(dynamic value, Color fallback) {
-    final raw = (value ?? '').toString().replaceFirst('#', '');
-    if (raw.isEmpty) return fallback;
-    final parsed = int.tryParse(raw, radix: 16);
-    if (parsed == null) return fallback;
-    return Color(raw.length == 6 ? 0xFF000000 | parsed : parsed);
-  }
-
-  Widget _renderSection(Map<String, dynamic> section) {
-    final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
-    final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
-    final config = section['properties'] is Map
-      ? <String, dynamic>{...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
-      : section;
-    if (section['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
-    if (type.contains('gallery') || variant == 'gallery') return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
-    if (type.contains('description') || variant == 'description') return _description(config);
-    if (type.contains('attributes') || variant == 'attributes') return _attributes(config);
-    if (type.contains('details') || variant == 'details' || config['product_detail_component'] == true) return _productDetails(config);
-    // Legacy Product List/Grid/Slider components on the Product page represent
-    // the combined detail block so older published documents remain usable.
-    if (type.startsWith('product') || type == 'product_grid' || type == 'product_carousel' || type == 'product_list') {
-      return _productDetails(config);
-    }
-    return const SizedBox.shrink();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final name = (product['name'] ?? 'Product').toString();
-    final sections = widget.designerSections.where((s) => s['visible'] != false).toList();
-    final effectiveSections = sections.isEmpty ? <Map<String, dynamic>>[
-      {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
-    ] : sections;
-    return Scaffold(
-      appBar: widget.appBar ?? AppBar(
-        title: const Text('Product details'),
-        actions: [
-          IconButton(onPressed: widget.onWishlist, icon: Icon(widget.isWishlisted ? Icons.favorite : Icons.favorite_border, color: widget.isWishlisted ? Colors.red : null)),
-          IconButton(onPressed: () => Share.share('$name\\n${product['permalink'] ?? ''}'), icon: const Icon(Icons.share_outlined)),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-        children: [
-          for (final section in effectiveSections) Padding(
-            padding: EdgeInsets.only(bottom: ((section['properties'] is Map ? (section['properties'] as Map)['margin_bottom'] : null) as num?)?.toDouble() ?? 14),
-            child: _renderSection(section),
-          ),
-        ],
-      ),
-      floatingActionButton: widget.floatingActionButton,
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-          child: Row(children: [
-            Expanded(child: OutlinedButton.icon(onPressed: widget.onAddToCart, icon: const Icon(Icons.shopping_cart_outlined), label: const Text('ADD TO CART'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)))),
-            const SizedBox(width: 10),
-            Expanded(child: FilledButton(onPressed: widget.onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProductImageViewer extends StatefulWidget {
-  const _ProductImageViewer({required this.images, required this.initialIndex});
-  final List<Map<String, dynamic>> images;
-  final int initialIndex;
-  @override
-  State<_ProductImageViewer> createState() => _ProductImageViewerState();
-}
-
-class _ProductImageViewerState extends State<_ProductImageViewer> {
-  late final PageController _controller = PageController(initialPage: widget.initialIndex);
-  int _index = 0;
-  @override
-  void initState() { super.initState(); _index = widget.initialIndex; }
-  @override
-  void dispose() { _controller.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.black,
-    appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white,
-      title: Text('${_index + 1} / ${widget.images.length}')),
-    body: PageView.builder(
-      controller: _controller,
-      itemCount: widget.images.length,
-      onPageChanged: (value) => setState(() => _index = value),
-      itemBuilder: (context, index) {
-        final src = (widget.images[index]['src'] ?? widget.images[index]['thumbnail'] ?? '').toString();
-        return Center(child: InteractiveViewer(
-          minScale: 1, maxScale: 5, panEnabled: true, scaleEnabled: true,
-          child: Image.network(src, fit: BoxFit.contain, width: double.infinity,
-            errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white, size: 60)),
-        ));
-      },
-    ),
-  );
-}
-), '');
+    final number = value.toDouble();
+    if (number == number.roundToDouble()) return number.toStringAsFixed(0);
+    return number.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
   }
 
   Widget _attributes(Map<String, dynamic> config) {
-    final categories = (product['categories'] as List? ?? const []).whereType<Map>()
-      .map((e) => (e['name'] ?? '').toString()).where((e) => e.isNotEmpty).join(', ');
+    final categories = (product['categories'] as List? ?? const []).whereType<Map>().map((e) => (e['name'] ?? '').toString()).where((e) => e.isNotEmpty).join(', ');
     final store = product['store'];
-    final vendor = (product['vendor'] ?? product['vendor_name'] ?? product['store_name'] ??
-      (store is Map ? store['name'] : '') ?? '').toString();
+    final vendor = (product['vendor'] ?? product['vendor_name'] ?? product['store_name'] ?? (store is Map ? store['name'] : '') ?? '').toString();
     final rows = <MapEntry<String, String>>[
       if (config['show_sku'] != false && (product['sku'] ?? '').toString().isNotEmpty) MapEntry('SKU', product['sku'].toString()),
       if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
       if (config['show_vendor'] != false && vendor.trim().isNotEmpty) MapEntry('Vendor', vendor),
       if (config['show_category'] != false && categories.isNotEmpty) MapEntry('Category', categories),
     ];
-
     if (config['show_attributes'] != false && product['attributes'] is List) {
       for (final raw in (product['attributes'] as List).whereType<Map>()) {
-        final attribute = Map<String, dynamic>.from(raw);
-        final label = (attribute['name'] ?? attribute['label'] ?? '').toString().trim();
+        final a = Map<String, dynamic>.from(raw);
+        final label = (a['name'] ?? a['label'] ?? '').toString().trim();
         if (label.isEmpty) continue;
-        final rawOptions = attribute['options'] is List
-            ? attribute['options'] as List
-            : attribute['terms'] is List ? attribute['terms'] as List : const [];
-        final values = rawOptions.map((option) {
-          if (option is Map) return (option['name'] ?? option['value'] ?? '').toString().trim();
-          return option.toString().trim();
-        }).where((value) => value.isNotEmpty).toSet().toList();
+        final opts = a['options'] is List ? a['options'] as List : a['terms'] is List ? a['terms'] as List : const [];
+        final values = opts.map((v) => v is Map ? (v['name'] ?? v['value'] ?? '').toString().trim() : v.toString().trim()).where((v) => v.isNotEmpty).toSet().toList();
         if (values.isNotEmpty) rows.add(MapEntry(label, values.join(', ')));
       }
     }
-
-    // Only show GST when WooCommerce provides a GST-labelled rate. Final tax
-    // is recalculated by WooCommerce for the customer's checkout address.
     if (config['show_gst'] != false) {
       final gstRate = double.tryParse((product['gst_rate'] ?? '').toString());
-      final taxRates = (product['tax_rates'] as List? ?? const []).whereType<Map>().toList();
+      final rates = (product['tax_rates'] as List? ?? const []).whereType<Map>().toList();
       if (gstRate != null && gstRate > 0) {
-        final breakdown = taxRates
-            .where((tax) => RegExp(r'gst', caseSensitive: false).hasMatch((tax['label'] ?? '').toString()))
-            .map((tax) => '${tax['label']} ${_formatTaxRate((tax['rate'] as num?) ?? 0)}%')
-            .toList();
+        final breakdown = rates.where((t) => RegExp(r'gst', caseSensitive: false).hasMatch((t['label'] ?? '').toString())).map((t) => '${t['label']} ${_formatTaxRate((t['rate'] as num?) ?? 0)}%').toList();
         final included = product['prices_include_tax'] == true ? ' (included)' : '';
         rows.add(MapEntry('GST$included', '${_formatTaxRate(gstRate)}%${breakdown.isEmpty ? '' : ' · ${breakdown.join(' + ')}'}'));
       } else {
-        for (final tax in taxRates) {
-          final label = (tax['label'] ?? 'Tax').toString().trim();
-          final rate = (tax['rate'] as num?) ?? 0;
-          if (label.isNotEmpty && rate > 0) rows.add(MapEntry(label, '${_formatTaxRate(rate)}%'));
-        }
+        for (final t in rates) { final label = (t['label'] ?? 'Tax').toString().trim(); final rate = (t['rate'] as num?) ?? 0; if (label.isNotEmpty && rate > 0) rows.add(MapEntry(label, '${_formatTaxRate(rate)}%')); }
       }
     }
-
     if (rows.isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: _color(config['background_color'], const Color(0xFFF7F7FA)), borderRadius: BorderRadius.circular(12)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text((config['section_title'] ?? 'Product information').toString(), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        for (final row in rows) Padding(padding: const EdgeInsets.symmetric(vertical: 7),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 95, child: Text(row.key, style: const TextStyle(color: Colors.black54))),
-            Expanded(child: Text(row.value, style: const TextStyle(fontWeight: FontWeight.w600))),
-          ])),
-      ]),
-    );
+    return Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: _color(config['background_color'], const Color(0xFFF7F7FA)), borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text((config['section_title'] ?? 'Product information').toString(), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      for (final row in rows) Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 95, child: Text(row.key, style: const TextStyle(color: Colors.black54))), Expanded(child: Text(row.value, style: const TextStyle(fontWeight: FontWeight.w600)))])),
+    ]));
   }
 
   Color _color(dynamic value, Color fallback) {
