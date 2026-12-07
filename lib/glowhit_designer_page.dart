@@ -321,7 +321,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   static const _layoutTypes = <String, List<String>>{
     'Banner': ['Banner Grid', 'Banner List', 'Banner Scroll', 'Banner Slider'],
     'Category': ['Category List', 'Category Grid', 'Category List Tile', 'Category Slider', 'Category Scroll'],
-    'Product': ['Product Grid', 'Product Slider', 'Product List'],
+    'Product': ['Product Grid', 'Product Slider', 'Product List', 'Product Gallery', 'Product Details', 'Product Description', 'Product Attributes'],
     'Other': ['Existing section'],
   };
   static const _defaultComponents = <String, List<Map<String, dynamic>>>{
@@ -334,8 +334,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     'Search': [],
     'Wishlist': [],
     'Product': [
-      {'type': 'Product', 'title': 'Product gallery and details', 'layout': 'Product List'},
-      {'type': 'Banner', 'title': 'Related products banner', 'layout': 'Banner Scroll'},
+      {'type': 'Product', 'title': 'Product image gallery', 'layout': 'Product Gallery'},
+      {'type': 'Product', 'title': 'Product title and pricing', 'layout': 'Product Details'},
+      {'type': 'Product', 'title': 'Product description', 'layout': 'Product Description'},
+      {'type': 'Product', 'title': 'Product specifications', 'layout': 'Product Attributes'},
     ],
     'Categories': [
       {'type': 'Category', 'title': 'All categories', 'layout': 'Category Grid'},
@@ -417,6 +419,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     } else if (rawType.startsWith('product')) {
       type = 'Product';
       layout = switch (rawType) {
+        'product_gallery' => 'Product Gallery',
+        'product_details' => 'Product Details',
+        'product_description' => 'Product Description',
+        'product_attributes' => 'Product Attributes',
         'product_list' => 'Product List',
         'product_carousel' || 'product_slider' => 'Product Slider',
         _ => 'Product Grid',
@@ -526,12 +532,70 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               'sections': restoredHomeSections,
             };
           }
+          // Product detail components are rendered on the native Product
+          // Details route, not Home. Restore the published Product page when an
+          // older Designer draft contains an empty Product sections array.
+          final draftProduct = remotePages['product'] is Map
+              ? Map<String, dynamic>.from(remotePages['product'] as Map)
+              : <String, dynamic>{};
+          final publishedProduct = publishedPages['product'] is Map
+              ? Map<String, dynamic>.from(publishedPages['product'] as Map)
+              : <String, dynamic>{};
+          final draftProductSections = draftProduct['sections'] is List
+              ? List<dynamic>.from(draftProduct['sections'] as List)
+              : <dynamic>[];
+          final publishedProductSections = publishedProduct['sections'] is List
+              ? List<dynamic>.from(publishedProduct['sections'] as List)
+              : <dynamic>[];
+          if (draftProductSections.isEmpty && publishedProductSections.isNotEmpty) {
+            effectivePages['product'] = <String, dynamic>{
+              ...publishedProduct,
+              ...draftProduct,
+              'sections': publishedProductSections,
+            };
+          }
           for (final page in _pages) {
             final pageKey = _wordpressPageKey(page);
             final pageConfig = effectivePages[pageKey];
-            final sections = pageConfig is Map && pageConfig['sections'] is List
-                ? pageConfig['sections'] as List
+            var sections = pageConfig is Map && pageConfig['sections'] is List
+                ? List<dynamic>.from(pageConfig['sections'] as List)
                 : <dynamic>[];
+            // Older WordPress documents often have no Product page document at
+            // all. Seed the native Product page with editable starter sections
+            // once; never repopulate a page intentionally cleared by a native
+            // editor snapshot.
+            if (page == 'Product' && sections.isEmpty) {
+              sections = (_defaultComponents['Product'] ?? const <Map<String, dynamic>>[])
+                  .map((item) => <String, dynamic>{
+                    'id': _id(),
+                    'type': 'product_grid',
+                    'designer_component_type': 'product_${(item['layout'] as String).toLowerCase().replaceFirst('product ', '').replaceAll(' ', '_')}',
+                    'layout_variant': (item['layout'] as String).toLowerCase().replaceFirst('product ', '').replaceAll(' ', '_'),
+                    'title': item['title'],
+                    'visible': true,
+                    'properties': <String, dynamic>{
+                      'product_detail_component': true,
+                      'show_gallery': true,
+                      'gallery_autoplay': true,
+                      'gallery_interval_seconds': 3,
+                      'gallery_fit': 'contain',
+                      'show_dots': true,
+                      'allow_zoom': true,
+                      'show_title': true,
+                      'show_regular_price': true,
+                      'show_sale_price': true,
+                      'show_discount': true,
+                      'show_description': true,
+                      'show_description_images': true,
+                      'show_sku': true,
+                      'show_weight': true,
+                      'show_vendor': true,
+                      'show_category': true,
+                      'show_gst': true,
+                      'show_attributes': true,
+                    },
+                  }).toList();
+            }
             wordpressConfig = Map<String, dynamic>.from(remote)
               ..remove('published_pages');
           navigationConfig = DesignerNavigationConfig.fromJson(remote['navigation_bar']);
@@ -583,8 +647,25 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
     for (final page in _pages) {
       pages.putIfAbsent(page, () => (_defaultComponents[page] ?? <Map<String, dynamic>>[]).map((item) =>
-        DesignerComponent(id: _id(), type: item['type'] as String, title: item['title'] as String,
-          layout: item['layout'] as String)).toList());
+        DesignerComponent(
+          id: _id(),
+          type: item['type'] as String,
+          title: item['title'] as String,
+          layout: item['layout'] as String,
+          properties: page == 'Product' ? <String, dynamic>{
+            'product_detail_component': true,
+            'show_gallery': true, 'gallery_autoplay': true,
+            'gallery_interval_seconds': 3, 'gallery_height': 360,
+            'gallery_fit': 'contain', 'show_dots': true, 'allow_zoom': true,
+            'show_title': true, 'show_regular_price': true,
+            'show_sale_price': true, 'show_discount': true,
+            'show_description': true, 'show_description_images': true,
+            'show_sku': true, 'show_weight': true,
+            'show_vendor': true, 'show_category': true,
+            'show_gst': true, 'show_attributes': true,
+            'title_font_size': 24, 'price_font_size': 27,
+          } : <String, dynamic>{},
+        )).toList());
     }
     if (pages[selectedPage]?.isNotEmpty == true) selectedId = pages[selectedPage]!.first.id;
     if (mounted) setState(() => loading = false);
@@ -802,6 +883,14 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             'letter_spacing', 'word_spacing', 'text_style',
             'countdown_size', 'countdown_alignment', 'title_countdown_layout', 'countdown_background_color',
             'countdown_text_color', 'countdown_label_color',
+            'product_detail_component', 'show_gallery', 'gallery_autoplay',
+            'gallery_interval_seconds', 'auto_slide', 'auto_slide_interval_ms',
+            'gallery_height', 'gallery_fit', 'show_dots', 'allow_zoom',
+            'show_regular_price',
+            'show_sale_price', 'show_discount', 'price_font_size',
+            'show_description', 'show_description_images', 'text_font_size',
+            'section_title', 'show_sku', 'show_weight', 'show_vendor', 'show_category',
+            'show_gst', 'show_attributes',
           ];
           // Compatibility aliases (for example item_gap) may be normalized by
           // WordPress from their canonical field. Verify canonical design
@@ -1009,6 +1098,35 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     item.properties['designer_component_type'] = '${type.toLowerCase()}_${variant}';
     item.properties['layout_variant'] = variant;
     if (type == 'Category') item.properties['category_layout'] = variant;
+    if (type == 'Product' && selectedPage == 'Product') {
+      item.properties.addAll(<String, dynamic>{
+        'product_detail_component': true,
+        'show_gallery': true,
+        'gallery_autoplay': true,
+        'gallery_interval_seconds': 3,
+        'gallery_height': 360,
+        'gallery_fit': 'contain',
+        'show_dots': true,
+        'allow_zoom': true,
+        'show_title': true,
+        'show_regular_price': true,
+        'show_sale_price': true,
+        'show_discount': true,
+        'show_description': true,
+        'show_description_images': true,
+        'show_sku': true,
+        'show_weight': true,
+        'show_vendor': true,
+        'show_category': true,
+        'show_gst': true,
+        'show_attributes': true,
+        'title_font_size': 24,
+        'price_font_size': 27,
+        'background_color': '#FFFFFF',
+        'title_color': '#24212B',
+        'text_color': '#24212B',
+      });
+    }
     setState(() { currentComponents.add(item); selectedId = item.id; });
     await _persist();
   }
@@ -3187,6 +3305,43 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
           ),
         ],
         if (item.type == 'Product') ...[
+          if (item.properties['product_detail_component'] == true) ...[
+            _section('Product page fields', [
+              _switch('Image gallery', 'show_gallery'),
+              _switch('Automatic image slider', 'gallery_autoplay'),
+              _slider('Image slider interval (seconds)', 'gallery_interval_seconds', min: 1, max: 15),
+              _slider('Gallery height', 'gallery_height', min: 180, max: 700),
+              DropdownButtonFormField<String>(
+                initialValue: ['contain', 'cover'].contains((item.properties['gallery_fit'] ?? 'contain').toString())
+                    ? (item.properties['gallery_fit'] ?? 'contain').toString() : 'contain',
+                decoration: const InputDecoration(labelText: 'Gallery image fit'),
+                items: const [
+                  DropdownMenuItem(value: 'contain', child: Text('Contain · show full image')),
+                  DropdownMenuItem(value: 'cover', child: Text('Cover · fill gallery area')),
+                ],
+                onChanged: (value) { if (value != null) _change('gallery_fit', value); },
+              ),
+              _switch('Show image indicator dots', 'show_dots'),
+              _switch('Allow full-screen image zoom', 'allow_zoom'),
+              _switch('Product title', 'show_title'),
+              _slider('Title font size', 'title_font_size', min: 14, max: 42),
+              _switch('Current / sale price', 'show_sale_price'),
+              _switch('Regular price', 'show_regular_price'),
+              _switch('Discount percentage', 'show_discount'),
+              _slider('Price font size', 'price_font_size', min: 16, max: 40),
+              _switch('Product description', 'show_description'),
+              _switch('Images inside description', 'show_description_images'),
+              _switch('SKU', 'show_sku'),
+              _switch('Weight', 'show_weight'),
+              _switch('Vendor', 'show_vendor'),
+              _switch('Category', 'show_category'),
+              _switch('GST / tax details', 'show_gst'),
+              _switch('Product attributes', 'show_attributes'),
+              _colorChoice('Product title colour', 'title_color', const ['#24212B', '#51408F', '#FFFFFF', '#B23B32']),
+              _colorChoice('Product text colour', 'text_color', const ['#24212B', '#51408F', '#FFFFFF', '#16734A']),
+              _colorChoice('Section background', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#202033']),
+            ]),
+          ],
           DropdownButtonFormField<String>(
             initialValue: (item.properties['source'] ?? 'featured').toString(),
             decoration: const InputDecoration(labelText: 'Product source'),
