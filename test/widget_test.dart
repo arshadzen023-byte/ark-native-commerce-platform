@@ -781,6 +781,16 @@ void main() {
         'weight_unit': 'kg',
         'vendor_name': 'ARK Footwear',
         'categories': [{'id': 4, 'name': 'Men Sandals'}],
+        'attributes': [
+          {'name': 'Colour', 'options': ['Cloudy Grey']},
+          {'name': 'Material', 'options': ['Synthetic']},
+        ],
+        'gst_rate': 18.0,
+        'tax_rates': [
+          {'label': 'CGST', 'rate': 9.0},
+          {'label': 'SGST', 'rate': 9.0},
+        ],
+        'prices_include_tax': false,
         'description': '<p>Soft cushioned footbed</p>',
         'prices': {
           'price': '148800',
@@ -810,6 +820,9 @@ void main() {
     expect(find.text('0.45 kg'), findsOneWidget);
     expect(find.text('ARK Footwear'), findsOneWidget);
     expect(find.text('Men Sandals'), findsOneWidget);
+    expect(find.text('Cloudy Grey'), findsOneWidget);
+    expect(find.text('Synthetic'), findsOneWidget);
+    expect(find.textContaining('18%'), findsOneWidget);
   });
 
 }
