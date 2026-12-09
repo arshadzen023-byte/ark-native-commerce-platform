@@ -1307,10 +1307,12 @@ class _StoreHomeState extends State<StoreHome> {
     final pages = designerConfig['pages'];
     final page = pages is Map ? pages['product'] : null;
     if (page is! Map || page['sections'] is! List) return <Map<String, dynamic>>[];
+    // Keep hidden Product sections in the payload: the Product renderer
+    // needs to know that a block was intentionally switched OFF, otherwise
+    // it would mistake it for a missing block and add a visible fallback.
     return (page['sections'] as List)
         .whereType<Map>()
         .map((section) => Map<String, dynamic>.from(section))
-        .where((section) => section['visible'] != false)
         .toList(growable: false);
   }
 
