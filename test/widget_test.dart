@@ -788,7 +788,9 @@ void main() {
       );
       final section = component.toPublishedSection();
       expect(section['designer_component_type'], expected[i]);
-      expect(section['type'], expected[i]);
+      // Keep the existing WordPress collection type contract. The native
+      // detail block identity is carried by designer_component_type.
+      expect(section['type'], 'product_grid');
       expect(section['layout_variant'], expected[i].replaceFirst('product_', ''));
     }
   });
