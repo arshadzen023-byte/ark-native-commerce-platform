@@ -184,11 +184,15 @@ class DesignerComponent {
       storedVariant = variant;
     } else if (type == 'Product') {
       designerType = 'product_${variant}';
-      storedType = switch (variant) {
-        'slider' => 'product_carousel',
-        'list' => 'product_list',
-        _ => 'product_grid',
-      };
+      // Keep the four native detail blocks as distinct types. They are not
+      // WooCommerce product-list sections and must not be collapsed to grid.
+      storedType = const {'gallery', 'details', 'description', 'attributes'}.contains(variant)
+          ? designerType
+          : switch (variant) {
+              'slider' => 'product_carousel',
+              'list' => 'product_list',
+              _ => 'product_grid',
+            };
       storedVariant = variant;
     } else {
       storedType = (values['original_section_type'] ?? values['type'] ?? designerType).toString();
@@ -416,8 +420,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'category_scroll' => 'Category Scroll',
         _ => 'Category Grid',
       };
-    } else if (rawType.startsWith('product')) {
+    } else if (rawType.startsWith('product') ||
+        ['gallery', 'details', 'description', 'attributes'].contains(
+          (normalized['layout_variant'] ?? '').toString().toLowerCase())) {
       type = 'Product';
+      final variant = (normalized['layout_variant'] ?? '').toString().toLowerCase();
       layout = switch (rawType) {
         'product_gallery' => 'Product Gallery',
         'product_details' => 'Product Details',
@@ -425,7 +432,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'product_attributes' => 'Product Attributes',
         'product_list' => 'Product List',
         'product_carousel' || 'product_slider' => 'Product Slider',
-        _ => 'Product Grid',
+        _ => switch (variant) {
+            'gallery' => 'Product Gallery',
+            'details' => 'Product Details',
+            'description' => 'Product Description',
+            'attributes' => 'Product Attributes',
+            'list' => 'Product List',
+            'slider' => 'Product Slider',
+            _ => 'Product Grid',
+          },
       };
     }
 
@@ -1099,8 +1114,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     item.properties['layout_variant'] = variant;
     if (type == 'Category') item.properties['category_layout'] = variant;
     if (type == 'Product' && selectedPage == 'Product') {
+      final productRole = variant;
       item.properties.addAll(<String, dynamic>{
-        'product_detail_component': true,
+        'product_component_role': productRole,
+        'product_detail_component': productRole == 'details',
         'show_gallery': true,
         'gallery_autoplay': true,
         'gallery_interval_seconds': 3,
@@ -1125,7 +1142,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'background_color': '#FFFFFF',
         'title_color': '#24212B',
         'text_color': '#24212B',
+        'show_stock': true,
+        'show_sku': true,
+        'show_weight': true,
+        'show_vendor': true,
+        'show_category': true,
+        'show_gst': true,
+        'show_attributes': true,
       });
+      if (productRole != 'details') item.properties['product_detail_component'] = false;
     }
     setState(() { currentComponents.add(item); selectedId = item.id; });
     await _persist();
@@ -3305,8 +3330,55 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
           ),
         ],
         if (item.type == 'Product') ...[
-          if (item.properties['product_detail_component'] == true) ...[
-            _section('Product page fields', [
+          _section('Product Component Settings', [
+            _switch('Component visible', 'component_visible'),
+            _section('Dimensions & spacing', [
+              _slider('Width (%)', 'width_pct', min: 20, max: 100),
+              _slider('Height (px)', 'height_px', min: 80, max: 900),
+              _slider('Margin top', 'margin_top', min: 0, max: 80),
+              _slider('Margin bottom', 'margin_bottom', min: 0, max: 80),
+              _slider('Margin left', 'margin_left', min: 0, max: 60),
+              _slider('Margin right', 'margin_right', min: 0, max: 60),
+              _slider('Padding top', 'padding_top', min: 0, max: 80),
+              _slider('Padding bottom', 'padding_bottom', min: 0, max: 80),
+              _slider('Padding left', 'padding_left', min: 0, max: 60),
+              _slider('Padding right', 'padding_right', min: 0, max: 60),
+              _slider('Border radius', 'border_radius', min: 0, max: 40),
+            ]),
+            if (item.properties['product_component_role'] == 'gallery') ...[
+              _switch('Image gallery', 'show_gallery'),
+              _switch('Automatic image slider', 'gallery_autoplay'),
+              _slider('Image slider interval (seconds)', 'gallery_interval_seconds', min: 1, max: 15),
+              _slider('Gallery height', 'gallery_height', min: 180, max: 700),
+              _switch('Show image indicator dots', 'show_dots'),
+              _switch('Allow full-screen image zoom', 'allow_zoom'),
+            ],
+            if (item.properties['product_component_role'] == 'details') ...[
+              _switch('Product title', 'show_title'),
+              _slider('Title font size', 'title_font_size', min: 14, max: 42),
+              _switch('Current / sale price', 'show_sale_price'),
+              _switch('Regular price', 'show_regular_price'),
+              _switch('Discount percentage', 'show_discount'),
+              _slider('Price font size', 'price_font_size', min: 16, max: 40),
+              _switch('Stock status', 'show_stock'),
+            ],
+            if (item.properties['product_component_role'] == 'description') ...[
+              _switch('Product description', 'show_description'),
+              _switch('Images inside description', 'show_description_images'),
+            ],
+            if (item.properties['product_component_role'] == 'attributes') ...[
+              _switch('SKU', 'show_sku'),
+              _switch('Weight', 'show_weight'),
+              _switch('Vendor', 'show_vendor'),
+              _switch('Category', 'show_category'),
+              _switch('GST / tax details', 'show_gst'),
+              _switch('Product attributes', 'show_attributes'),
+            ],
+            _colorChoice('Text colour', 'text_color', const ['#24212B', '#51408F', '#FFFFFF', '#16734A']),
+            _colorChoice('Card background', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#202033']),
+          ]),
+          if (false) ...[
+            _section('Legacy Product page fields', [
               _switch('Image gallery', 'show_gallery'),
               _switch('Automatic image slider', 'gallery_autoplay'),
               _slider('Image slider interval (seconds)', 'gallery_interval_seconds', min: 1, max: 15),
@@ -3341,6 +3413,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               _colorChoice('Product text colour', 'text_color', const ['#24212B', '#51408F', '#FFFFFF', '#16734A']),
               _colorChoice('Section background', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#202033']),
             ]),
+          ],
           ],
           DropdownButtonFormField<String>(
             initialValue: (item.properties['source'] ?? 'featured').toString(),
