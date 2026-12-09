@@ -99,21 +99,18 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Map<String, dynamic> _sectionConfig(String kind) {
+    final expectedRole = kind.replaceFirst('product_', '');
     for (final section in widget.designerSections) {
-      final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
-      final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
       final normalized = <String, dynamic>{...section, ...properties};
-      if (type.contains(kind) || variant == kind.replaceFirst('product_', '')) return normalized;
-    }
-    // A single Product Details component may control all the product fields.
-    for (final section in widget.designerSections) {
-      final properties = section['properties'] is Map
-          ? Map<String, dynamic>.from(section['properties'] as Map)
-          : <String, dynamic>{};
-      if (properties['product_detail_component'] == true) return <String, dynamic>{...section, ...properties};
+      final type = (normalized['designer_component_type'] ?? normalized['type'] ?? '').toString().toLowerCase();
+      final role = (normalized['product_component_role'] ?? normalized['layout_variant'] ?? '').toString().toLowerCase();
+      final matches = type == kind || type == 'product_$expectedRole' || role == expectedRole ||
+          (expectedRole == 'details' && normalized['product_detail_component'] == true);
+      if (matches && section['visible'] != false && normalized['component_visible'] != false &&
+          normalized['enabled'] != false) return normalized;
     }
     return <String, dynamic>{};
   }
@@ -321,19 +318,24 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Widget _renderSection(Map<String, dynamic> section) {
-    final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
-    final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
     final config = section['properties'] is Map
-      ? <String, dynamic>{...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
-      : section;
-    if (section['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
-    if (type.contains('gallery') || variant == 'gallery') return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
-    if (type.contains('description') || variant == 'description') return _description(config);
-    if (type.contains('attributes') || variant == 'attributes') return _attributes(config);
-    if (type.contains('details') || variant == 'details' || config['product_detail_component'] == true) return _productDetails(config);
-    // Legacy Product List/Grid/Slider components on the Product page represent
-    // the combined detail block so older published documents remain usable.
-    if (type.startsWith('product') || type == 'product_grid' || type == 'product_carousel' || type == 'product_list') {
+        ? <String, dynamic>{...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
+        : Map<String, dynamic>.from(section);
+    final type = (config['designer_component_type'] ?? config['type'] ?? '').toString().toLowerCase();
+    final role = (config['product_component_role'] ?? config['layout_variant'] ?? '').toString().toLowerCase();
+    if (section['visible'] == false || config['component_visible'] == false || config['enabled'] == false) {
+      return const SizedBox.shrink();
+    }
+    if (type == 'product_gallery' || role == 'gallery') {
+      return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
+    }
+    if (type == 'product_description' || role == 'description') return _description(config);
+    if (type == 'product_attributes' || role == 'attributes') return _attributes(config);
+    if (type == 'product_details' || role == 'details' || config['product_detail_component'] == true) {
+      return _productDetails(config);
+    }
+    // Older grid/list/slider entries retain combined detail behaviour.
+    if (['product_grid', 'product_carousel', 'product_list', 'product_slider'].contains(type)) {
       return _productDetails(config);
     }
     return const SizedBox.shrink();
@@ -342,13 +344,24 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final name = (product['name'] ?? 'Product').toString();
-    final sections = widget.designerSections.where((s) => s['visible'] != false).toList();
-    final effectiveSections = sections.isEmpty ? <Map<String, dynamic>>[
-      {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
-    ] : sections;
+    final hasKnownComponent = widget.designerSections.any((section) {
+      final properties = section['properties'] is Map
+          ? Map<String, dynamic>.from(section['properties'] as Map)
+          : <String, dynamic>{};
+      final type = (section['designer_component_type'] ?? properties['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+      final role = (properties['product_component_role'] ?? section['layout_variant'] ?? properties['layout_variant'] ?? '').toString().toLowerCase();
+      return type.startsWith('product_') || ['gallery', 'details', 'description', 'attributes'].contains(role);
+    });
+    // An empty/unrecognized Product JSON must never blank a real WooCommerce
+    // product. Fall back to native product sections rather than an empty list.
+    final effectiveSections = hasKnownComponent && widget.designerSections.isNotEmpty
+        ? widget.designerSections
+        : <Map<String, dynamic>>[
+            {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
+            {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
+            {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
+            {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
+          ];
     return Scaffold(
       appBar: widget.appBar ?? AppBar(
         title: const Text('Product details'),
