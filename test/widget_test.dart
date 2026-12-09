@@ -771,6 +771,52 @@ void main() {
     expect(section['product_detail_component'], true);
   });
 
+  test('Product Designer preserves independent gallery/details/description/attributes component types', () {
+    final layouts = <String>[
+      'Product Gallery', 'Product Details', 'Product Description', 'Product Attributes',
+    ];
+    final expected = <String>[
+      'product_gallery', 'product_details', 'product_description', 'product_attributes',
+    ];
+    for (var i = 0; i < layouts.length; i++) {
+      final component = DesignerComponent(
+        id: 'product-role-$i',
+        type: 'Product',
+        title: layouts[i],
+        layout: layouts[i],
+        properties: {'product_component_role': expected[i].replaceFirst('product_', '')},
+      );
+      final section = component.toPublishedSection();
+      expect(section['designer_component_type'], expected[i]);
+      expect(section['type'], expected[i]);
+      expect(section['layout_variant'], expected[i].replaceFirst('product_', ''));
+    }
+  });
+
+  testWidgets('Product Designer falls back to native product content for unknown published section', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 88,
+        'name': 'Fallback product title',
+        'images': [{'src': 'https://example.test/product.jpg'}],
+        'prices': {
+          'price': '10000', 'regular_price': '10000', 'sale_price': '10000',
+          'currency_symbol': '₹', 'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {'id': 'unknown-1', 'designer_component_type': 'unknown_block', 'layout_variant': 'mystery'},
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pump();
+    expect(find.text('Fallback product title'), findsOneWidget);
+    expect(find.text('₹100.00'), findsOneWidget);
+  });
+
   testWidgets('Product details renders sale price, discount and WooCommerce attributes', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
       product: {
