@@ -186,13 +186,14 @@ class DesignerComponent {
       designerType = 'product_${variant}';
       // Keep the four native detail blocks as distinct types. They are not
       // WooCommerce product-list sections and must not be collapsed to grid.
-      storedType = const {'gallery', 'details', 'description', 'attributes'}.contains(variant)
-          ? designerType
-          : switch (variant) {
-              'slider' => 'product_carousel',
-              'list' => 'product_list',
-              _ => 'product_grid',
-            };
+      // Keep the WordPress legacy "type" value for the product collection
+      // endpoint, while designer_component_type retains the exact native block
+      // (gallery/details/description/attributes) used by the Product renderer.
+      storedType = switch (variant) {
+        'slider' => 'product_carousel',
+        'list' => 'product_list',
+        _ => 'product_grid',
+      };
       storedVariant = variant;
     } else {
       storedType = (values['original_section_type'] ?? values['type'] ?? designerType).toString();
