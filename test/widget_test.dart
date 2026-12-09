@@ -822,7 +822,25 @@ void main() {
     await tester.pump();
     expect(find.text('Single component product'), findsOneWidget);
     expect(find.text('₹125.00'), findsOneWidget);
+
+    // Product details are rendered in a scrollable page. The description and
+    // attributes can be below the initial viewport, so scroll them into the
+    // lazy ListView before asserting they were rendered.
+    final productList = find.descendant(
+      of: find.byType(ListView).first,
+      matching: find.byType(Scrollable),
+    ).first;
+    await tester.scrollUntilVisible(
+      find.text('Single component description'),
+      300,
+      scrollable: productList,
+    );
     expect(find.text('Single component description'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('ONE-89'),
+      300,
+      scrollable: productList,
+    );
     expect(find.text('ONE-89'), findsOneWidget);
   });
 
