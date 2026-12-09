@@ -298,7 +298,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     );
   }
   Widget _description(Map<String, dynamic> config) {
-    final text = _plainText(product['description']);
+    final rawDescription = product['description'] ?? product['description_html'] ??
+        product['description_text'] ?? product['short_description'] ?? '';
+    final text = _plainText(rawDescription);
     final imagesInDescription = config['show_description_images'] == false ? <String>[] : _descriptionImages();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (config['show_description'] != false && text.isNotEmpty) ...[
