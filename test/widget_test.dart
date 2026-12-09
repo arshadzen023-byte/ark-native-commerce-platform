@@ -795,6 +795,37 @@ void main() {
     }
   });
 
+  testWidgets('Product Designer keeps all product sections when only one component is published', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 89,
+        'name': 'Single component product',
+        'sku': 'ONE-89',
+        'description': '<p>Single component description</p>',
+        'prices': {
+          'price': '12500', 'regular_price': '12500', 'sale_price': '12500',
+          'currency_symbol': '₹', 'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_gallery',
+          'layout_variant': 'gallery',
+          'product_component_role': 'gallery',
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pump();
+    expect(find.text('Single component product'), findsOneWidget);
+    expect(find.text('₹125.00'), findsOneWidget);
+    expect(find.text('Single component description'), findsOneWidget);
+    expect(find.text('ONE-89'), findsOneWidget);
+  });
+
   testWidgets('Product Designer falls back to native product content for unknown published section', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
       product: {
