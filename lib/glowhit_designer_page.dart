@@ -3377,13 +3377,8 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
             _colorChoice('Text colour', 'text_color', const ['#24212B', '#51408F', '#FFFFFF', '#16734A']),
             _colorChoice('Card background', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#202033']),
           ]),
-          if (false) ...[
-            _section('Legacy Product page fields', [
-              _switch('Image gallery', 'show_gallery'),
-              _switch('Automatic image slider', 'gallery_autoplay'),
-              _slider('Image slider interval (seconds)', 'gallery_interval_seconds', min: 1, max: 15),
-              _slider('Gallery height', 'gallery_height', min: 180, max: 700),
-              DropdownButtonFormField<String>(
+        ],
+          DropdownButtonFormField<String>(
                 initialValue: ['contain', 'cover'].contains((item.properties['gallery_fit'] ?? 'contain').toString())
                     ? (item.properties['gallery_fit'] ?? 'contain').toString() : 'contain',
                 decoration: const InputDecoration(labelText: 'Gallery image fit'),
