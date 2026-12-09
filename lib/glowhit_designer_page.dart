@@ -3318,7 +3318,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               item.properties['layout_variant'] = suffix;
               if (item.type == 'Banner') item.properties['type'] = item.properties['designer_component_type'];
               if (item.type == 'Category') item.properties['category_layout'] = suffix;
-              if (item.type == 'Product' && selectedPage == 'Product') {
+              if (item.type == 'Product') {
                 item.properties['product_component_role'] = suffix;
                 item.properties['product_detail_component'] = suffix == 'details';
               }
@@ -3357,7 +3357,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               _slider('Image slider interval (seconds)', 'gallery_interval_seconds', min: 1, max: 15),
               _slider('Gallery height', 'gallery_height', min: 180, max: 700),
               DropdownButtonFormField<String>(
-                key: ValueKey('gallery-fit-$selectedId'),
+                key: ValueKey('gallery-fit-${item.id}'),
                 initialValue: ['contain','cover'].contains((item.properties['gallery_fit'] ?? 'contain').toString()) ? (item.properties['gallery_fit'] ?? 'contain').toString() : 'contain',
                 decoration: const InputDecoration(labelText: 'Gallery image fit'),
                 items: const [
