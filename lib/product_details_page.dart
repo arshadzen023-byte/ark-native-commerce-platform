@@ -397,24 +397,50 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final name = (product['name'] ?? 'Product').toString();
-    final hasKnownComponent = widget.designerSections.any((section) {
+    final nativeDefaults = <String, Map<String, dynamic>>{
+      'gallery': {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
+      'details': {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
+      'description': {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
+      'attributes': {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
+    };
+    final recognizedRoles = <String>{};
+    for (final section in widget.designerSections) {
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
-      final type = (section['designer_component_type'] ?? properties['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
-      final role = (properties['product_component_role'] ?? section['layout_variant'] ?? properties['layout_variant'] ?? '').toString().toLowerCase();
-      return type.startsWith('product_') || ['gallery', 'details', 'description', 'attributes'].contains(role);
-    });
-    // An empty/unrecognized Product JSON must never blank a real WooCommerce
-    // product. Fall back to native product sections rather than an empty list.
-    final effectiveSections = hasKnownComponent && widget.designerSections.isNotEmpty
-        ? widget.designerSections
-        : <Map<String, dynamic>>[
-            {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
-            {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
-            {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
-            {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
-          ];
+      final config = <String, dynamic>{...section, ...properties};
+      final type = (config['designer_component_type'] ?? config['type'] ?? '').toString().toLowerCase();
+      final role = (config['product_component_role'] ?? config['layout_variant'] ?? '').toString().toLowerCase();
+      if (['gallery', 'details', 'description', 'attributes'].contains(role)) {
+        recognizedRoles.add(role);
+      } else if (type == 'product_gallery') {
+        recognizedRoles.add('gallery');
+      } else if (type == 'product_details' || config['product_detail_component'] == true ||
+          ['product_grid', 'product_list', 'product_carousel', 'product_slider'].contains(type)) {
+        // Legacy grid/list/slider Product components render as the details card.
+        recognizedRoles.add('details');
+      } else if (type == 'product_description') {
+        recognizedRoles.add('description');
+      } else if (type == 'product_attributes') {
+        recognizedRoles.add('attributes');
+      }
+    }
+    final hasRecognizedComponent = recognizedRoles.isNotEmpty;
+    final effectiveSections = <Map<String, dynamic>>[
+      if (hasRecognizedComponent) ...widget.designerSections,
+      if (!hasRecognizedComponent && widget.designerSections.isNotEmpty)
+        ...nativeDefaults.values,
+      if (!hasRecognizedComponent && widget.designerSections.isEmpty)
+        ...nativeDefaults.values,
+      // A Product page commonly starts with one newly-added block. Keep that
+      // block in its authored position and append native defaults for the
+      // missing roles so adding one component can never blank the other
+      // product fields. Explicitly OFF blocks remain OFF because their role
+      // is still marked as present above and the renderer respects visibility.
+      for (final role in const ['gallery', 'details', 'description', 'attributes'])
+        if (hasRecognizedComponent && !recognizedRoles.contains(role))
+          nativeDefaults[role]!,
+    ];
     return Scaffold(
       appBar: widget.appBar ?? AppBar(
         title: const Text('Product details'),
