@@ -216,34 +216,87 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final priceSize = ((config['price_font_size'] ?? 27) as num).toDouble();
     final titleColor = _color(config['title_color'], const Color(0xFF24212B));
     final textColor = _color(config['text_color'], const Color(0xFF24212B));
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: _color(config['background_color'], Colors.transparent),
-        borderRadius: BorderRadius.circular(((config['border_radius'] ?? 0) as num).toDouble())),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (config['show_title'] != false)
-          Text(name, style: TextStyle(fontSize: titleSize, height: 1.35, fontWeight: FontWeight.w700, color: titleColor)),
-        const SizedBox(height: 10),
-        Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 9, runSpacing: 5, children: [
-          if (config['show_sale_price'] != false && _salePrice.isNotEmpty)
-            Text(_salePrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
-          if ((config['show_sale_price'] != false && _salePrice.isEmpty) || config['show_sale_price'] == false)
-            Text(_currentPrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
-          if (config['show_regular_price'] != false && _regularPrice.isNotEmpty && _regularPrice != _currentPrice)
-            Text(_regularPrice, style: const TextStyle(fontSize: 16, color: Colors.black54, decoration: TextDecoration.lineThrough)),
-          if (config['show_discount'] != false && _discountPercent > 0)
-            Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
-              child: Text('$_discountPercent% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w800))),
-        ]),
-        if ((product['short_description'] ?? '').toString().trim().isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(_plainText(product['short_description']), style: TextStyle(color: textColor, height: 1.5)),
-        ],
-      ]),
+    final stockStatus = (product['stock_status'] ?? '').toString();
+    final stockQuantity = product['stock_quantity'];
+    final stockText = stockStatus == 'instock'
+        ? (stockQuantity is num ? 'In stock · $stockQuantity available' : 'In stock')
+        : stockStatus == 'onbackorder'
+            ? 'Available on backorder'
+            : stockStatus == 'outofstock'
+                ? 'Out of stock'
+                : '';
+    final widthFactor = (((config['width_pct'] as num?)?.toDouble() ??
+        (((config['width'] as num?)?.toDouble() ?? 1) * 100)).clamp(20, 100)) / 100;
+    final margin = EdgeInsets.fromLTRB(
+      ((config['margin_left'] as num?)?.toDouble() ?? 0),
+      ((config['margin_top'] as num?)?.toDouble() ?? 0),
+      ((config['margin_right'] as num?)?.toDouble() ?? 0),
+      ((config['margin_bottom'] as num?)?.toDouble() ?? 0),
+    );
+    return Align(
+      alignment: Alignment.center,
+      child: FractionallySizedBox(
+        widthFactor: widthFactor,
+        child: Container(
+          margin: margin,
+          padding: EdgeInsets.fromLTRB(
+            ((config['padding_left'] as num?)?.toDouble() ?? 16),
+            ((config['padding_top'] as num?)?.toDouble() ?? 16),
+            ((config['padding_right'] as num?)?.toDouble() ?? 16),
+            ((config['padding_bottom'] as num?)?.toDouble() ?? 16),
+          ),
+          decoration: BoxDecoration(
+            color: _color(config['background_color'], Colors.white),
+            borderRadius: BorderRadius.circular(
+              ((config['border_radius'] ?? 14) as num).toDouble(),
+            ),
+            border: Border.all(color: const Color(0xFFE9E6EF)),
+            boxShadow: const [
+              BoxShadow(color: Color(0x0C201A2C), blurRadius: 12, offset: Offset(0, 3)),
+            ],
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (config['show_title'] != false)
+              Text(name, style: TextStyle(
+                fontSize: titleSize, height: 1.35,
+                fontWeight: FontWeight.w700, color: titleColor,
+              )),
+            if ((config['show_title'] != false) &&
+                (config['show_sale_price'] != false || config['show_stock'] != false))
+              const SizedBox(height: 10),
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 9, runSpacing: 5, children: [
+              if (config['show_sale_price'] != false && _salePrice.isNotEmpty)
+                Text(_salePrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
+              if ((config['show_sale_price'] != false && _salePrice.isEmpty) || config['show_sale_price'] == false)
+                Text(_currentPrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
+              if (config['show_regular_price'] != false && _regularPrice.isNotEmpty && _regularPrice != _currentPrice)
+                Text(_regularPrice, style: const TextStyle(fontSize: 16, color: Colors.black54, decoration: TextDecoration.lineThrough)),
+              if (config['show_discount'] != false && _discountPercent > 0)
+                Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
+                  child: Text('$_discountPercent% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w800))),
+            ]),
+            if (config['show_stock'] != false && stockText.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Row(children: [
+                Icon(stockStatus == 'outofstock' ? Icons.cancel_outlined : Icons.check_circle_outline,
+                    size: 17, color: stockStatus == 'outofstock' ? Colors.red : Colors.green),
+                const SizedBox(width: 6),
+                Flexible(child: Text(stockText, style: TextStyle(
+                  color: stockStatus == 'outofstock' ? Colors.red : Colors.green,
+                  fontWeight: FontWeight.w600,
+                ))),
+              ]),
+            ],
+            if ((product['short_description'] ?? '').toString().trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(_plainText(product['short_description']), style: TextStyle(color: textColor, height: 1.5)),
+            ],
+          ]),
+        ),
+      ),
     );
   }
-
   Widget _description(Map<String, dynamic> config) {
     final text = _plainText(product['description']);
     final imagesInDescription = config['show_description_images'] == false ? <String>[] : _descriptionImages();
