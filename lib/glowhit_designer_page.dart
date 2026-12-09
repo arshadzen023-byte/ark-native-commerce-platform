@@ -1115,6 +1115,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     if (type == 'Category') item.properties['category_layout'] = variant;
     if (type == 'Product' && selectedPage == 'Product') {
       final productRole = variant;
+      item.properties['visible'] = true;
+      item.properties['component_visible'] = true;
       item.properties.addAll(<String, dynamic>{
         'product_component_role': productRole,
         'product_detail_component': productRole == 'details',
