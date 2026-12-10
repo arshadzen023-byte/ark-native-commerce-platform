@@ -876,6 +876,8 @@ void main() {
         'sku': 'ARK-SL-77',
         'weight': '0.45',
         'weight_unit': 'kg',
+        'stock_status': 'instock',
+        'stock_quantity': 12,
         'vendor_name': 'ARK Footwear',
         'categories': [{'id': 4, 'name': 'Men Sandals'}],
         'attributes': [
@@ -914,6 +916,7 @@ void main() {
     expect(find.text('26% OFF'), findsOneWidget);
     expect(find.text('Soft cushioned footbed'), findsOneWidget);
     expect(find.text('ARK-SL-77'), findsOneWidget);
+    expect(find.text('In stock · 12 available'), findsOneWidget);
     expect(find.text('0.45 kg'), findsOneWidget);
     expect(find.text('ARK Footwear'), findsOneWidget);
     expect(find.text('Men Sandals'), findsOneWidget);
