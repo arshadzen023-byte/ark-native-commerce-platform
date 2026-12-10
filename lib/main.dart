@@ -1135,7 +1135,7 @@ class _StoreHomeState extends State<StoreHome> {
               : wishlist.add(product);
           }),
           appBar: _buildConfiguredAppBar('product'),
-            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(),
+            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData,
         )));
       },
     )));
@@ -1163,7 +1163,7 @@ class _StoreHomeState extends State<StoreHome> {
             onWishlist: () => setState(() {
               liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
             }),
-            appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(),
+            appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData,
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2379,7 +2379,7 @@ class _StoreHomeState extends State<StoreHome> {
                   : wishlist.add(product);
             }),
             appBar: _buildConfiguredAppBar('product'),
-            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(),
+            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData,
           )));
         },
       ),
