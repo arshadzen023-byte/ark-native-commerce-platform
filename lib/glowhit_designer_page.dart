@@ -360,6 +360,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   bool publishing = false;
   List<Map<String, dynamic>> previewProducts = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> previewCategories = <Map<String, dynamic>>[];
+  String? previewCatalogError;
   String? error;
   Map<String, List<DesignerComponent>> pages = {};
   Map<String, dynamic> templates = {};
@@ -691,20 +692,49 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   }
 
   Future<void> _loadPreviewCatalog() async {
+    if (!mounted) return;
+    setState(() => previewCatalogError = null);
     try {
+      final productUri = ArkTenantScope.storeUri(
+        'wp-json/wc/store/v1/products',
+        query: {'per_page': '40'},
+      );
+      final categoryUri = ArkTenantScope.storeUri(
+        'wp-json/wc/store/v1/products/categories',
+        query: {'per_page': '40', 'hide_empty': 'true'},
+      );
       final responses = await Future.wait([
-        http.get(ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'per_page':'40'})).timeout(const Duration(seconds: 8)),
-        http.get(ArkTenantScope.storeUri('wp-json/wc/store/v1/products/categories', query: {'per_page':'40','hide_empty':'true'})).timeout(const Duration(seconds: 8)),
+        http.get(productUri, headers: const {'Accept': 'application/json'})
+            .timeout(const Duration(seconds: 15)),
+        http.get(categoryUri, headers: const {'Accept': 'application/json'})
+            .timeout(const Duration(seconds: 15)),
       ]);
-      final products = responses[0].statusCode == 200 ? jsonDecode(responses[0].body) : const [];
-      final categories = responses[1].statusCode == 200 ? jsonDecode(responses[1].body) : const [];
+      if (responses[0].statusCode != 200) {
+        throw Exception('WooCommerce products API returned HTTP ${responses[0].statusCode} at $productUri');
+      }
+      if (responses[1].statusCode != 200) {
+        throw Exception('WooCommerce categories API returned HTTP ${responses[1].statusCode} at $categoryUri');
+      }
+      final products = jsonDecode(responses[0].body);
+      final categories = jsonDecode(responses[1].body);
+      if (products is! List || categories is! List) {
+        throw const FormatException('WooCommerce Store API returned an unexpected JSON shape.');
+      }
       if (!mounted) return;
       setState(() {
-        if (products is List) previewProducts = products.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-        if (categories is List) previewCategories = categories.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        previewProducts = products.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e)).toList();
+        previewCategories = categories.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e)).toList();
+        previewCatalogError = previewProducts.isEmpty
+            ? 'WooCommerce connected, but this store has no products to preview.'
+            : null;
       });
-    } catch (_) {
-      // Keep the last loaded local/remote component data visible if the store is offline.
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        previewCatalogError = 'Live product preview unavailable: $e';
+      });
     }
   }
 
@@ -2465,6 +2495,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ]),
         ),
         if (error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(error!, style: const TextStyle(color: Colors.red))),
+        if (previewCatalogError != null) Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 8), child: DecoratedBox(decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(8)), child: Padding(padding: const EdgeInsets.all(10), child: Text(previewCatalogError!, style: const TextStyle(color: Color(0xFF8A4B08), fontSize: 12))))),
         Expanded(
           child: currentComponents.isEmpty
               ? const Center(child: Text('No components on this page. Tap Add component.'))
@@ -3490,19 +3521,6 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
         if (item.type == 'Product') ...[
           _section('Product Component Settings', [
             _switch('Component visible', 'component_visible'),
-            _section('Dimensions & spacing', [
-              _slider('Width (%)', 'width_pct', min: 20, max: 100),
-              _slider('Height (px)', 'height_px', min: 80, max: 900),
-              _slider('Margin top', 'margin_top', min: 0, max: 80),
-              _slider('Margin bottom', 'margin_bottom', min: 0, max: 80),
-              _slider('Margin left', 'margin_left', min: 0, max: 60),
-              _slider('Margin right', 'margin_right', min: 0, max: 60),
-              _slider('Padding top', 'padding_top', min: 0, max: 80),
-              _slider('Padding bottom', 'padding_bottom', min: 0, max: 80),
-              _slider('Padding left', 'padding_left', min: 0, max: 60),
-              _slider('Padding right', 'padding_right', min: 0, max: 60),
-              _slider('Border radius', 'border_radius', min: 0, max: 40),
-            ]),
             if (item.properties['product_component_role'] == 'gallery') ...[
               _switch('Image gallery', 'show_gallery'),
               _switch('Automatic image slider', 'gallery_autoplay'),
