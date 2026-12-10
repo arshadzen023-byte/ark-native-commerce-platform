@@ -222,15 +222,6 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final priceSize = ((config['price_font_size'] ?? 27) as num).toDouble();
     final titleColor = _color(config['title_color'], const Color(0xFF24212B));
     final textColor = _color(config['text_color'], const Color(0xFF24212B));
-    final stockStatus = (product['stock_status'] ?? '').toString();
-    final stockQuantity = product['stock_quantity'];
-    final stockText = stockStatus == 'instock'
-        ? (stockQuantity is num ? 'In stock · $stockQuantity available' : 'In stock')
-        : stockStatus == 'onbackorder'
-            ? 'Available on backorder'
-            : stockStatus == 'outofstock'
-                ? 'Out of stock'
-                : '';
     final widthFactor = (((config['width_pct'] as num?)?.toDouble() ??
         (((config['width'] as num?)?.toDouble() ?? 1) * 100)).clamp(20, 100)) / 100;
     final margin = EdgeInsets.fromLTRB(
@@ -267,8 +258,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                 fontSize: titleSize, height: 1.35,
                 fontWeight: FontWeight.w700, color: titleColor,
               )),
-            if ((config['show_title'] != false) &&
-                (config['show_sale_price'] != false || config['show_stock'] != false))
+            if ((config['show_title'] != false) && config['show_sale_price'] != false)
               const SizedBox(height: 10),
             Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 9, runSpacing: 5, children: [
               if (config['show_sale_price'] != false && _salePrice.isNotEmpty)
@@ -282,18 +272,6 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                   decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
                   child: Text('$_discountPercent% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w800))),
             ]),
-            if (config['show_stock'] != false && stockText.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Row(children: [
-                Icon(stockStatus == 'outofstock' ? Icons.cancel_outlined : Icons.check_circle_outline,
-                    size: 17, color: stockStatus == 'outofstock' ? Colors.red : Colors.green),
-                const SizedBox(width: 6),
-                Flexible(child: Text(stockText, style: TextStyle(
-                  color: stockStatus == 'outofstock' ? Colors.red : Colors.green,
-                  fontWeight: FontWeight.w600,
-                ))),
-              ]),
-            ],
             if ((product['short_description'] ?? '').toString().trim().isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(_plainText(product['short_description']), style: TextStyle(color: textColor, height: 1.5)),
