@@ -702,7 +702,7 @@ class _StoreHomeState extends State<StoreHome> {
           final product = jsonDecode(response.body);
           if (product is Map && mounted) {
             final p = Map<String, dynamic>.from(product);
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductDetailsPage(product: p, onAddToCart: () => _addToCart(p), onBuyNow: () => _buyNow(p), isWishlisted: wishlist.any((e) => e['id'] == p['id']), onWishlist: () => setState(() { wishlist.any((e) => e['id'] == p['id']) ? wishlist.removeWhere((e) => e['id'] == p['id']) : wishlist.add(p); }), appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData, loadNativeProductData: woo.getNativeProductData)));
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductDetailsPage(product: p, onAddToCart: () => _addToCart(p), onBuyNow: () => _buyNow(p), isWishlisted: wishlist.any((e) => e['id'] == p['id']), onWishlist: () => setState(() { wishlist.any((e) => e['id'] == p['id']) ? wishlist.removeWhere((e) => e['id'] == p['id']) : wishlist.add(p); }), appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData)));
           }
         }
       } catch (_) {}
