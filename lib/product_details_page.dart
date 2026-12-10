@@ -69,8 +69,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   @override
   void didUpdateWidget(covariant ProductDetailsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.product['id'] != widget.product['id'] ||
-        oldWidget.designerSections != widget.designerSections) {
+    final productChanged = oldWidget.product['id'] != widget.product['id'];
+    if (productChanged) {
+      _galleryTimer?.cancel();
+      _galleryIndex = 0;
+      _productData = Map<String, dynamic>.from(widget.product);
+      _startGallery();
+      if (widget.loadNativeProductData != null) unawaited(_loadNativeMetadata());
+    } else if (oldWidget.designerSections != widget.designerSections) {
       _galleryTimer?.cancel();
       _galleryIndex = 0;
       _startGallery();
@@ -109,7 +115,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       final role = (normalized['product_component_role'] ?? normalized['layout_variant'] ?? '').toString().toLowerCase();
       final matches = type == kind || type == 'product_$expectedRole' || role == expectedRole ||
           (expectedRole == 'details' && normalized['product_detail_component'] == true);
-      if (matches && section['visible'] != false && normalized['component_visible'] != false &&
+      if (matches && normalized['visible'] != false && normalized['component_visible'] != false &&
           normalized['enabled'] != false) return normalized;
     }
     return <String, dynamic>{};
@@ -329,8 +335,18 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final categories = (product['categories'] as List? ?? const []).whereType<Map>().map((e) => (e['name'] ?? '').toString()).where((e) => e.isNotEmpty).join(', ');
     final store = product['store'];
     final vendor = (product['vendor'] ?? product['vendor_name'] ?? product['store_name'] ?? (store is Map ? store['name'] : '') ?? '').toString();
+    final stockStatus = (product['stock_status'] ?? '').toString().toLowerCase();
+    final stockQuantity = product['stock_quantity'];
+    final stockLabel = stockStatus == 'instock'
+        ? (stockQuantity is num ? 'In stock · $stockQuantity available' : 'In stock')
+        : stockStatus == 'onbackorder'
+            ? 'Available on backorder'
+            : stockStatus == 'outofstock'
+                ? 'Out of stock'
+                : '';
     final rows = <MapEntry<String, String>>[
       if (config['show_sku'] != false && (product['sku'] ?? '').toString().isNotEmpty) MapEntry('SKU', product['sku'].toString()),
+      if (config['show_stock'] != false && stockLabel.isNotEmpty) MapEntry('Stock', stockLabel),
       if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
       if (config['show_vendor'] != false && vendor.trim().isNotEmpty) MapEntry('Vendor', vendor),
       if (config['show_category'] != false && categories.isNotEmpty) MapEntry('Category', categories),
