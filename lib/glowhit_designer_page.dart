@@ -3546,7 +3546,6 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               _switch('Regular price', 'show_regular_price'),
               _switch('Discount percentage', 'show_discount'),
               _slider('Price font size', 'price_font_size', min: 16, max: 40),
-              _switch('Stock status', 'show_stock'),
             ],
             if (item.properties['product_component_role'] == 'description') ...[
               _switch('Product description', 'show_description'),
@@ -3554,6 +3553,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
             ],
             if (item.properties['product_component_role'] == 'attributes') ...[
               _switch('SKU', 'show_sku'),
+              _switch('Stock status', 'show_stock'),
               _switch('Weight', 'show_weight'),
               _switch('Vendor', 'show_vendor'),
               _switch('Category', 'show_category'),
