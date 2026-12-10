@@ -128,11 +128,6 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     return <String, dynamic>{};
   }
 
-  bool _enabled(String key, {bool fallback = true}) =>
-      _sectionConfig('product_details')[key] is bool
-          ? _sectionConfig('product_details')[key] as bool
-          : fallback;
-
   String _plainText(dynamic value) => (value ?? '')
       .toString()
       .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
@@ -408,25 +403,6 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final parsed = int.tryParse(raw, radix: 16);
     if (parsed == null) return fallback;
     return Color(raw.length == 6 ? 0xFF000000 | parsed : parsed);
-  }
-
-  Widget _renderSection(Map<String, dynamic> section) {
-    final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
-    final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
-    final config = section['properties'] is Map
-      ? <String, dynamic>{...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
-      : section;
-    if (section['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
-    if (type.contains('gallery') || variant == 'gallery') return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
-    if (type.contains('description') || variant == 'description') return _description(config);
-    if (type.contains('attributes') || variant == 'attributes') return _attributes(config);
-    if (type.contains('details') || variant == 'details' || config['product_detail_component'] == true) return _productDetails(config);
-    // Legacy Product List/Grid/Slider components on the Product page represent
-    // the combined detail block so older published documents remain usable.
-    if (type.startsWith('product') || type == 'product_grid' || type == 'product_carousel' || type == 'product_list') {
-      return _productDetails(config);
-    }
-    return const SizedBox.shrink();
   }
 
   @override
