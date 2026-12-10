@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/material.dart' as material;
 import 'package:http/http.dart' as http;
@@ -23,13 +24,38 @@ class ArkCustomerApi {
     if (body != null) headers['Content-Type'] = 'application/json';
 
     Future<http.Response> send(Uri target) async {
-      final req = http.Request(method, target)..headers.addAll(headers);
-      if (body != null) req.body = jsonEncode(body);
-      final client = http.Client();
-      try {
-        final response = await client.send(req).timeout(const Duration(seconds: 20));
-        return await http.Response.fromStream(response).timeout(const Duration(seconds: 20));
-      } finally { client.close(); }
+      const retryDelays = <Duration>[
+        Duration(milliseconds: 400),
+        Duration(milliseconds: 1100),
+      ];
+      Object? lastConnectionError;
+      for (var attempt = 0; attempt < 3; attempt++) {
+        final req = http.Request(method, target)..headers.addAll(headers);
+        if (body != null) req.body = jsonEncode(body);
+        final client = http.Client();
+        try {
+          final response = await client.send(req).timeout(const Duration(seconds: 20));
+          return await http.Response.fromStream(response).timeout(const Duration(seconds: 20));
+        } on HandshakeException catch (e) {
+          lastConnectionError = e;
+          // A TLS handshake may be interrupted by a transient proxy/server
+          // close. Retry only safe reads; never replay a write request.
+          if (method != 'GET' || attempt >= retryDelays.length) {
+            throw Exception('Secure HTTPS connection to ${target.host} failed during TLS handshake. Check the WordPress hosting SSL certificate chain, TLS settings, reverse proxy/WAF and server logs. Details: ${e.message}');
+          }
+          await Future<void>.delayed(retryDelays[attempt]);
+        } on SocketException catch (e) {
+          lastConnectionError = e;
+          if (method != 'GET' || attempt >= retryDelays.length) rethrow;
+          await Future<void>.delayed(retryDelays[attempt]);
+        } on TimeoutException {
+          if (method != 'GET' || attempt >= retryDelays.length) rethrow;
+          await Future<void>.delayed(retryDelays[attempt]);
+        } finally {
+          client.close();
+        }
+      }
+      throw Exception('Could not establish a secure connection to ${target.host}. ${lastConnectionError ?? ''}');
     }
 
     final primary = await send(uri);
