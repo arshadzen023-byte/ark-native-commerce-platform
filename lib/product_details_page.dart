@@ -40,10 +40,20 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
   late Map<String, dynamic> _productData;
   Map<String, dynamic> get product => _productData;
-  List<Map<String, dynamic>> get images =>
-      (product['images'] as List? ?? const []).whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e)).where((e) =>
-            (e['src'] ?? e['thumbnail'] ?? '').toString().trim().isNotEmpty).toList();
+  List<Map<String, dynamic>> get images {
+    final raw = product['images'];
+    final result = raw is List
+        ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e))
+            .where((e) => (e['src'] ?? e['thumbnail'] ?? '').toString().trim().isNotEmpty)
+            .toList()
+        : <Map<String, dynamic>>[];
+    if (result.isNotEmpty) return result;
+    final single = product['image'];
+    final imageMap = single is Map ? Map<String, dynamic>.from(single) : <String, dynamic>{};
+    final url = (product['image_url'] ?? imageMap['src'] ?? imageMap['url'] ??
+        (single is String ? single : '')).toString().trim();
+    return url.isEmpty ? <Map<String, dynamic>>[] : <Map<String, dynamic>>[{'src': url}];
+  }
 
   @override
   void initState() {
@@ -99,21 +109,21 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Map<String, dynamic> _sectionConfig(String kind) {
+    // Product page layout is deliberately resilient to incomplete/legacy
+    // Designer documents. Read optional visual values only; never let a
+    // missing or unknown Designer section suppress the native product UI.
+    final expectedRole = kind.replaceFirst('product_', '');
     for (final section in widget.designerSections) {
-      final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
-      final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
       final normalized = <String, dynamic>{...section, ...properties};
-      if (type.contains(kind) || variant == kind.replaceFirst('product_', '')) return normalized;
-    }
-    // A single Product Details component may control all the product fields.
-    for (final section in widget.designerSections) {
-      final properties = section['properties'] is Map
-          ? Map<String, dynamic>.from(section['properties'] as Map)
-          : <String, dynamic>{};
-      if (properties['product_detail_component'] == true) return <String, dynamic>{...section, ...properties};
+      final type = (normalized['designer_component_type'] ?? normalized['type'] ?? '').toString().toLowerCase();
+      final role = (normalized['product_component_role'] ?? normalized['layout_variant'] ?? '').toString().toLowerCase();
+      if (type == kind || type == 'product_$expectedRole' || role == expectedRole ||
+          (expectedRole == 'details' && normalized['product_detail_component'] == true)) {
+        return normalized;
+      }
     }
     return <String, dynamic>{};
   }
@@ -170,11 +180,26 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final allowZoom = config['allow_zoom'] != false;
     final showDots = config['show_dots'] != false;
     if (images.isEmpty) {
-      return Container(height: height, alignment: Alignment.center,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: const Icon(Icons.image_outlined, size: 64));
+      return Card(
+        elevation: 0,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: Container(height: height, alignment: Alignment.center,
+          color: const Color(0xFFF4F3F8),
+          child: const Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.image_outlined, size: 54, color: Colors.black38),
+            SizedBox(height: 8),
+            Text('Product image unavailable', style: TextStyle(color: Colors.black54)),
+          ])),
+      );
     }
-    return Column(children: [
+    return Card(
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(children: [
       SizedBox(
         height: height,
         child: PageView.builder(
@@ -210,7 +235,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         const SizedBox(height: 5),
         Text('${_galleryIndex + 1} / ${images.length}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
       ],
-    ]);
+        ]),
+      ),
+    );
   }
 
   Widget _productDetails(Map<String, dynamic> config) {
@@ -219,11 +246,20 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final priceSize = ((config['price_font_size'] ?? 27) as num).toDouble();
     final titleColor = _color(config['title_color'], const Color(0xFF24212B));
     final textColor = _color(config['text_color'], const Color(0xFF24212B));
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: _color(config['background_color'], Colors.transparent),
-        borderRadius: BorderRadius.circular(((config['border_radius'] ?? 0) as num).toDouble())),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final stockStatus = (product['stock_status'] ?? '').toString().toLowerCase();
+    final stockLabel = stockStatus == 'instock' ? 'In stock'
+        : stockStatus == 'outofstock' ? 'Out of stock'
+        : stockStatus == 'onbackorder' ? 'Available on backorder' : '';
+    return Card(
+      elevation: 0,
+      color: _color(config['background_color'], Colors.white),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(((config['border_radius'] ?? 16) as num).toDouble()),
+        side: const BorderSide(color: Color(0xFFEAE8F0)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (config['show_title'] != false)
           Text(name, style: TextStyle(fontSize: titleSize, height: 1.35, fontWeight: FontWeight.w700, color: titleColor)),
         const SizedBox(height: 10),
@@ -239,32 +275,59 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
               decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
               child: Text('$_discountPercent% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w800))),
         ]),
+        if (stockLabel.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            Icon(stockStatus == 'instock' ? Icons.check_circle : Icons.info_outline,
+                size: 17, color: stockStatus == 'instock' ? const Color(0xFF16834A) : Colors.orange.shade800),
+            const SizedBox(width: 6),
+            Text(stockLabel, style: TextStyle(
+              color: stockStatus == 'instock' ? const Color(0xFF16834A) : Colors.orange.shade800,
+              fontWeight: FontWeight.w600,
+            )),
+          ]),
+        ],
         if ((product['short_description'] ?? '').toString().trim().isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(_plainText(product['short_description']), style: TextStyle(color: textColor, height: 1.5)),
         ],
       ]),
+      ),
     );
   }
 
   Widget _description(Map<String, dynamic> config) {
     final text = _plainText(product['description']);
     final imagesInDescription = config['show_description_images'] == false ? <String>[] : _descriptionImages();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (config['show_description'] != false && text.isNotEmpty) ...[
-        Text((config['section_title'] ?? 'Product description').toString(),
-          style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
-            color: _color(config['title_color'], const Color(0xFF24212B)))),
-        const SizedBox(height: 8),
-        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? 15) as num).toDouble(), height: 1.55,
-          color: _color(config['text_color'], const Color(0xFF333333)))),
-      ],
-      for (final src in imagesInDescription) ...[
-        const SizedBox(height: 12),
-        ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(src, fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink())),
-      ],
-    ]);
+    if ((config['show_description'] == false || text.isEmpty) && imagesInDescription.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Card(
+      elevation: 0,
+      color: _color(config['background_color'], const Color(0xFFFFFFFF)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(((config['border_radius'] ?? 16) as num).toDouble()),
+        side: const BorderSide(color: Color(0xFFEAE8F0)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (config['show_description'] != false && text.isNotEmpty) ...[
+            Text((config['section_title'] ?? 'Description').toString(),
+              style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
+                color: _color(config['title_color'], const Color(0xFF24212B)))),
+            const SizedBox(height: 8),
+            Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? 15) as num).toDouble(), height: 1.55,
+              color: _color(config['text_color'], const Color(0xFF333333)))),
+          ],
+          for (final src in imagesInDescription) ...[
+            const SizedBox(height: 12),
+            ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(src, fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+          ],
+        ]),
+      ),
+    );
   }
 
   String _formatTaxRate(num value) {
@@ -277,11 +340,18 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final categories = (product['categories'] as List? ?? const []).whereType<Map>().map((e) => (e['name'] ?? '').toString()).where((e) => e.isNotEmpty).join(', ');
     final store = product['store'];
     final vendor = (product['vendor'] ?? product['vendor_name'] ?? product['store_name'] ?? (store is Map ? store['name'] : '') ?? '').toString();
+    final stockStatus = (product['stock_status'] ?? '').toString().toLowerCase();
+    final stockQuantity = product['stock_quantity'];
+    final stockLabel = stockStatus == 'instock'
+        ? (stockQuantity is num ? 'In stock · $stockQuantity available' : 'In stock')
+        : stockStatus == 'onbackorder' ? 'Available on backorder'
+        : stockStatus == 'outofstock' ? 'Out of stock' : '';
     final rows = <MapEntry<String, String>>[
-      if (config['show_sku'] != false && (product['sku'] ?? '').toString().isNotEmpty) MapEntry('SKU', product['sku'].toString()),
-      if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
-      if (config['show_vendor'] != false && vendor.trim().isNotEmpty) MapEntry('Vendor', vendor),
+      if (config['show_sku'] != false && (product['sku'] ?? '').toString().trim().isNotEmpty) MapEntry('SKU', product['sku'].toString()),
       if (config['show_category'] != false && categories.isNotEmpty) MapEntry('Category', categories),
+      if (config['show_vendor'] != false && vendor.trim().isNotEmpty) MapEntry('Vendor', vendor),
+      if (config['show_weight'] != false && (product['weight'] ?? '').toString().trim().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
+      if (stockLabel.isNotEmpty) MapEntry('Availability', stockLabel),
     ];
     if (config['show_attributes'] != false && product['attributes'] is List) {
       for (final raw in (product['attributes'] as List).whereType<Map>()) {
@@ -305,11 +375,31 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       }
     }
     if (rows.isEmpty) return const SizedBox.shrink();
-    return Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: _color(config['background_color'], const Color(0xFFF7F7FA)), borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text((config['section_title'] ?? 'Product information').toString(), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 6),
-      for (final row in rows) Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 95, child: Text(row.key, style: const TextStyle(color: Colors.black54))), Expanded(child: Text(row.value, style: const TextStyle(fontWeight: FontWeight.w600)))])),
-    ]));
+    return Card(
+      elevation: 0,
+      color: _color(config['background_color'], const Color(0xFFF7F7FA)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(((config['border_radius'] ?? 16) as num).toDouble()),
+        side: const BorderSide(color: Color(0xFFEAE8F0)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text((config['section_title'] ?? 'Product information').toString(),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          for (final row in rows) Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEAE8F0)))),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 104, child: Text(row.key, style: const TextStyle(color: Colors.black54, fontSize: 13))),
+              const SizedBox(width: 8),
+              Expanded(child: Text(row.value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14))),
+            ]),
+          ),
+        ]),
+      ),
+    );
   }
 
   Color _color(dynamic value, Color fallback) {
@@ -342,13 +432,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final name = (product['name'] ?? 'Product').toString();
-    final sections = widget.designerSections.where((s) => s['visible'] != false).toList();
-    final effectiveSections = sections.isEmpty ? <Map<String, dynamic>>[
-      {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
-    ] : sections;
+    // Render a stable native product layout. Designer data may supply styling,
+    // but a partial/legacy published document must never blank the product page.
+    final galleryConfig = _sectionConfig('product_gallery');
+    final detailsConfig = _sectionConfig('product_details');
+    final descriptionConfig = _sectionConfig('product_description');
+    final attributesConfig = _sectionConfig('product_attributes');
     return Scaffold(
       appBar: widget.appBar ?? AppBar(
         title: const Text('Product details'),
@@ -360,10 +449,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
         children: [
-          for (final section in effectiveSections) Padding(
-            padding: EdgeInsets.only(bottom: ((section['properties'] is Map ? (section['properties'] as Map)['margin_bottom'] : null) as num?)?.toDouble() ?? 14),
-            child: _renderSection(section),
-          ),
+          _gallery(galleryConfig),
+          const SizedBox(height: 14),
+          _productDetails(detailsConfig),
+          const SizedBox(height: 14),
+          _description(descriptionConfig),
+          const SizedBox(height: 14),
+          _attributes(attributesConfig),
         ],
       ),
       floatingActionButton: widget.floatingActionButton,
