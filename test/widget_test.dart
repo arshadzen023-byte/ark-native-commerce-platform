@@ -815,7 +815,25 @@ void main() {
     expect(find.text('₹1488.00'), findsOneWidget);
     expect(find.text('₹1999.00'), findsOneWidget);
     expect(find.text('26% OFF'), findsOneWidget);
+
+    // Product details are inside a lazy ListView. Bring each lower card into
+    // the viewport before asserting its text, just as a customer scrolls it.
+    final productScroll = find.descendant(
+      of: find.byType(ListView).first,
+      matching: find.byType(Scrollable),
+    ).first;
+    await tester.scrollUntilVisible(
+      find.text('Soft cushioned footbed'),
+      250,
+      scrollable: productScroll,
+    );
     expect(find.text('Soft cushioned footbed'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('ARK-SL-77'),
+      250,
+      scrollable: productScroll,
+    );
     expect(find.text('ARK-SL-77'), findsOneWidget);
     expect(find.text('0.45 kg'), findsOneWidget);
     expect(find.text('ARK Footwear'), findsOneWidget);
