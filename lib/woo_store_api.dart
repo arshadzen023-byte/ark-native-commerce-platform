@@ -133,7 +133,9 @@ class WooStoreApi {
   /// Optional ARK metadata that Store API does not consistently expose.
   Future<Map<String, dynamic>> getNativeProductData(int productId) async {
     if (productId < 1) return <String, dynamic>{};
-    final uri = ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/product-data/$productId');
+    final uri = ArkTenantScope.withTenant(
+      ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/product-data/$productId'),
+    );
     try {
       final response = await http.get(uri, headers: const {'Accept': 'application/json'})
           .timeout(const Duration(seconds: 15));

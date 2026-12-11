@@ -184,6 +184,11 @@ class DesignerComponent {
       storedVariant = variant;
     } else if (type == 'Product') {
       designerType = 'product_${variant}';
+      // Keep the four native detail blocks as distinct types. They are not
+      // WooCommerce product-list sections and must not be collapsed to grid.
+      // Keep the WordPress legacy "type" value for the product collection
+      // endpoint, while designer_component_type retains the exact native block
+      // (gallery/details/description/attributes) used by the Product renderer.
       storedType = switch (variant) {
         'slider' => 'product_carousel',
         'list' => 'product_list',
@@ -355,6 +360,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   bool publishing = false;
   List<Map<String, dynamic>> previewProducts = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> previewCategories = <Map<String, dynamic>>[];
+  String? previewCatalogError;
   String? error;
   Map<String, List<DesignerComponent>> pages = {};
   Map<String, dynamic> templates = {};
@@ -416,8 +422,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'category_scroll' => 'Category Scroll',
         _ => 'Category Grid',
       };
-    } else if (rawType.startsWith('product')) {
+    } else if (rawType.startsWith('product') ||
+        ['gallery', 'details', 'description', 'attributes'].contains(
+          (normalized['layout_variant'] ?? '').toString().toLowerCase())) {
       type = 'Product';
+      final variant = (normalized['layout_variant'] ?? '').toString().toLowerCase();
       layout = switch (rawType) {
         'product_gallery' => 'Product Gallery',
         'product_details' => 'Product Details',
@@ -425,7 +434,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'product_attributes' => 'Product Attributes',
         'product_list' => 'Product List',
         'product_carousel' || 'product_slider' => 'Product Slider',
-        _ => 'Product Grid',
+        _ => switch (variant) {
+            'gallery' => 'Product Gallery',
+            'details' => 'Product Details',
+            'description' => 'Product Description',
+            'attributes' => 'Product Attributes',
+            'list' => 'Product List',
+            'slider' => 'Product Slider',
+            _ => 'Product Grid',
+          },
       };
     }
 
@@ -574,7 +591,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                     'title': item['title'],
                     'visible': true,
                     'properties': <String, dynamic>{
-                      'product_detail_component': true,
+                      'product_detail_component': (item['layout'] as String) == 'Product Details',
+                      'product_component_role': (item['layout'] as String).toLowerCase().replaceFirst('product ', '').replaceAll(' ', '_'),
                       'show_gallery': true,
                       'gallery_autoplay': true,
                       'gallery_interval_seconds': 3,
@@ -653,7 +671,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           title: item['title'] as String,
           layout: item['layout'] as String,
           properties: page == 'Product' ? <String, dynamic>{
-            'product_detail_component': true,
+            'product_detail_component': (item['layout'] as String) == 'Product Details',
+                      'product_component_role': (item['layout'] as String).toLowerCase().replaceFirst('product ', '').replaceAll(' ', '_'),
             'show_gallery': true, 'gallery_autoplay': true,
             'gallery_interval_seconds': 3, 'gallery_height': 360,
             'gallery_fit': 'contain', 'show_dots': true, 'allow_zoom': true,
@@ -675,20 +694,49 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   }
 
   Future<void> _loadPreviewCatalog() async {
+    if (!mounted) return;
+    setState(() => previewCatalogError = null);
     try {
+      final productUri = ArkTenantScope.storeUri(
+        'wp-json/wc/store/v1/products',
+        query: {'per_page': '40'},
+      );
+      final categoryUri = ArkTenantScope.storeUri(
+        'wp-json/wc/store/v1/products/categories',
+        query: {'per_page': '40', 'hide_empty': 'true'},
+      );
       final responses = await Future.wait([
-        http.get(ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'per_page':'40'})).timeout(const Duration(seconds: 8)),
-        http.get(ArkTenantScope.storeUri('wp-json/wc/store/v1/products/categories', query: {'per_page':'40','hide_empty':'true'})).timeout(const Duration(seconds: 8)),
+        http.get(productUri, headers: const {'Accept': 'application/json'})
+            .timeout(const Duration(seconds: 15)),
+        http.get(categoryUri, headers: const {'Accept': 'application/json'})
+            .timeout(const Duration(seconds: 15)),
       ]);
-      final products = responses[0].statusCode == 200 ? jsonDecode(responses[0].body) : const [];
-      final categories = responses[1].statusCode == 200 ? jsonDecode(responses[1].body) : const [];
+      if (responses[0].statusCode != 200) {
+        throw Exception('WooCommerce products API returned HTTP ${responses[0].statusCode} at $productUri');
+      }
+      if (responses[1].statusCode != 200) {
+        throw Exception('WooCommerce categories API returned HTTP ${responses[1].statusCode} at $categoryUri');
+      }
+      final products = jsonDecode(responses[0].body);
+      final categories = jsonDecode(responses[1].body);
+      if (products is! List || categories is! List) {
+        throw const FormatException('WooCommerce Store API returned an unexpected JSON shape.');
+      }
       if (!mounted) return;
       setState(() {
-        if (products is List) previewProducts = products.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-        if (categories is List) previewCategories = categories.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        previewProducts = products.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e)).toList();
+        previewCategories = categories.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e)).toList();
+        previewCatalogError = previewProducts.isEmpty
+            ? 'WooCommerce connected, but this store has no products to preview.'
+            : null;
       });
-    } catch (_) {
-      // Keep the last loaded local/remote component data visible if the store is offline.
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        previewCatalogError = 'Live product preview unavailable: $e';
+      });
     }
   }
 
@@ -1099,8 +1147,12 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     item.properties['layout_variant'] = variant;
     if (type == 'Category') item.properties['category_layout'] = variant;
     if (type == 'Product' && selectedPage == 'Product') {
+      final productRole = variant;
+      item.properties['visible'] = true;
+      item.properties['component_visible'] = true;
       item.properties.addAll(<String, dynamic>{
-        'product_detail_component': true,
+        'product_component_role': productRole,
+        'product_detail_component': productRole == 'details',
         'show_gallery': true,
         'gallery_autoplay': true,
         'gallery_interval_seconds': 3,
@@ -1125,7 +1177,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'background_color': '#FFFFFF',
         'title_color': '#24212B',
         'text_color': '#24212B',
+        'show_stock': true,
+        'show_sku': true,
+        'show_weight': true,
+        'show_vendor': true,
+        'show_category': true,
+        'show_gst': true,
+        'show_attributes': true,
       });
+      if (productRole != 'details') item.properties['product_detail_component'] = false;
     }
     setState(() { currentComponents.add(item); selectedId = item.id; });
     await _persist();
@@ -1463,6 +1523,39 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final isProduct = component.type == 'Product';
     final isCategory = component.type == 'Category';
     final layout = component.layout.toLowerCase();
+    final productRole = (properties['product_component_role'] ??
+      properties['layout_variant'] ??
+      layout.replaceFirst('product ', '').replaceAll(' ', '_')).toString().toLowerCase();
+    final isProductDetailRole = isProduct && const ['gallery', 'details', 'description', 'attributes'].contains(productRole);
+    final sampleProduct = previewProducts.isNotEmpty ? previewProducts.first : <String, dynamic>{
+      'name': 'Sample Product · Customize this product layout',
+      'sku': 'DEMO-001', 'weight': '0.50', 'weight_unit': 'kg',
+      'vendor_name': 'Your Store Vendor', 'gst_rate': 18,
+      'stock_status': 'instock',
+      'categories': [{'name': 'Sample Category'}],
+      'description': 'Sample product description. Replace this preview with your own WooCommerce product.',
+      'short_description': 'Sample short description',
+      'prices': {'price': '149900', 'regular_price': '199900', 'sale_price': '149900', 'currency_symbol': '₹', 'currency_minor_unit': 2},
+      'images': <Map<String, dynamic>>[],
+    };
+    final sampleImages = sampleProduct['images'] is List
+      ? (sampleProduct['images'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e))
+          .map((e) => (e['thumbnail'] ?? e['src'] ?? '').toString()).where((url) => url.isNotEmpty).toList()
+      : <String>[];
+    final samplePrices = sampleProduct['prices'] is Map
+      ? Map<String, dynamic>.from(sampleProduct['prices'] as Map) : <String, dynamic>{};
+    final priceMinor = (samplePrices['currency_minor_unit'] as num?)?.toInt() ?? 2;
+    final priceDivisor = priceMinor == 0 ? 1 : (priceMinor == 1 ? 10 : 100);
+    String sampleMoney(dynamic raw) {
+      final amount = double.tryParse((raw ?? '').toString());
+      if (amount == null) return '';
+      return '${samplePrices['currency_symbol'] ?? '₹'}${(amount / priceDivisor).toStringAsFixed(priceMinor)}';
+    }
+    final samplePrice = sampleMoney(samplePrices['price'] ?? samplePrices['sale_price']);
+    final sampleRegularPrice = sampleMoney(samplePrices['regular_price']);
+    final sampleDescription = (sampleProduct['short_description'] ?? sampleProduct['description'] ?? '')
+      .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\\s+'), ' ').trim();
+
     final isSlider = layout.contains('slider');
     final isScroll = layout.contains('scroll') || isSlider;
     final isList = layout.contains('list');
@@ -1642,7 +1735,125 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     }
 
     Widget content;
-    if (isBanner) {
+    if (isProductDetailRole) {
+      final sampleName = (sampleProduct['name'] ?? sampleProduct['title'] ?? 'Sample Product').toString();
+      final sampleCategory = (sampleProduct['categories'] is List &&
+          (sampleProduct['categories'] as List).isNotEmpty &&
+          (sampleProduct['categories'] as List).first is Map)
+        ? (((sampleProduct['categories'] as List).first as Map)['name'] ?? 'Category').toString()
+        : 'Category not provided by store';
+      final sampleVendor = (sampleProduct['vendor_name'] ?? sampleProduct['vendor'] ??
+        (sampleProduct['store'] is Map ? (sampleProduct['store'] as Map)['name'] : null) ?? 'Vendor data from store').toString();
+      final sampleSku = (sampleProduct['sku'] ?? 'SKU not provided').toString();
+      final sampleWeight = (sampleProduct['weight'] ?? '').toString();
+      final sampleGst = (sampleProduct['gst_rate'] ?? sampleProduct['tax_rate'] ?? '').toString();
+      final cardBg = _color((properties['background_color'] ?? '#FFFFFF').toString());
+      final mainText = _color((properties['text_color'] ?? '#24212B').toString());
+      final headingColor = _color((properties['title_color'] ?? '#24212B').toString());
+      if (productRole == 'gallery') {
+        final galleryHeight = ((properties['gallery_height'] as num?)?.toDouble() ?? 360).clamp(160, 600).toDouble();
+        content = Container(
+          height: galleryHeight,
+          decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(radius)),
+          clipBehavior: Clip.antiAlias,
+          child: properties['show_gallery'] == false
+            ? const Center(child: Text('Product gallery hidden'))
+            : Stack(children: [
+                if (sampleImages.isNotEmpty)
+                  PageView.builder(
+                    itemCount: sampleImages.length,
+                    itemBuilder: (context, index) => Image.network(sampleImages[index],
+                      fit: (properties['gallery_fit'] ?? 'contain') == 'cover' ? BoxFit.cover : BoxFit.contain,
+                      gaplessPlayback: true, cacheWidth: imageCacheWidth,
+                      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined, size: 38))),
+                  )
+                else
+                  const Center(child: Icon(Icons.image_outlined, size: 54, color: _designerMuted)),
+                if (properties['show_dots'] != false && sampleImages.length > 1)
+                  Positioned(bottom: 10, left: 0, right: 0,
+                    child: Center(child: Text(List.filled(sampleImages.length > 5 ? 5 : sampleImages.length, '●').join('  '),
+                      style: const TextStyle(color: _designerPurple)))),
+                Positioned(left: 9, top: 9, child: DecoratedBox(
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: .92), borderRadius: BorderRadius.circular(8)),
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    child: Text('${sampleImages.length} product image(s)', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700))),
+                )),
+                if (properties['allow_zoom'] != false && sampleImages.isNotEmpty)
+                  const Positioned(right: 10, bottom: 10, child: CircleAvatar(radius: 16, child: Icon(Icons.zoom_in, size: 18))),
+              ]),
+        );
+      } else if (productRole == 'details') {
+        content = Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(radius)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (properties['show_title'] != false)
+              Text(sampleName, maxLines: 3, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: ((properties['title_font_size'] as num?)?.toDouble() ?? 21).clamp(12, 36),
+                  fontWeight: FontWeight.w700, color: headingColor)),
+            const SizedBox(height: 8),
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+              if (properties['show_sale_price'] != false) Text(samplePrice.isEmpty ? '₹1,499.00' : samplePrice,
+                style: TextStyle(fontSize: ((properties['price_font_size'] as num?)?.toDouble() ?? 26).clamp(14, 38),
+                  fontWeight: FontWeight.w800, color: mainText)),
+              if (properties['show_regular_price'] != false && sampleRegularPrice.isNotEmpty)
+                Text(sampleRegularPrice, style: const TextStyle(fontSize: 13, color: _designerMuted, decoration: TextDecoration.lineThrough)),
+              if (properties['show_discount'] != false)
+                const Text('25% OFF', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF16834A))),
+            ]),
+          ]),
+        );
+      } else if (productRole == 'description') {
+        content = Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(radius)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text((properties['section_title'] ?? 'Product description').toString(),
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: headingColor)),
+            if (properties['show_description'] != false) ...[
+              const SizedBox(height: 7),
+              Text(sampleDescription.isEmpty ? 'Full product description will appear here.' : sampleDescription,
+                maxLines: properties['description_expanded'] == true ? 12 : 4,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: ((properties['description_font_size'] as num?)?.toDouble() ?? 14).clamp(11, 22), color: mainText, height: 1.45)),
+            ],
+            if (properties['show_description_images'] != false && sampleImages.isNotEmpty) ...[
+              const SizedBox(height: 9),
+              ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(sampleImages.first,
+                height: 120, width: double.infinity, fit: BoxFit.contain, cacheWidth: imageCacheWidth,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+            ],
+          ]),
+        );
+      } else {
+        final specs = <MapEntry<String, String>>[
+          if (properties['show_sku'] != false) MapEntry('SKU', sampleSku),
+          if (properties['show_category'] != false) MapEntry('Category', sampleCategory),
+          if (properties['show_vendor'] != false) MapEntry('Vendor', sampleVendor),
+          if (properties['show_weight'] != false) MapEntry('Weight', sampleWeight.isEmpty ? 'Not set' : '$sampleWeight ${sampleProduct['weight_unit'] ?? ''}'.trim()),
+          if (properties['show_gst'] != false) MapEntry('GST', sampleGst.isEmpty ? 'Store tax settings' : '$sampleGst%'),
+          if (properties['show_attributes'] != false && sampleProduct['attributes'] is List)
+            for (final raw in (sampleProduct['attributes'] as List).whereType<Map>())
+              MapEntry((raw['name'] ?? 'Attribute').toString(), ((raw['terms'] is List) ? (raw['terms'] as List).map((e) => e is Map ? e['name'] : e).join(', ') : (raw['options'] ?? '').toString())),
+        ];
+        content = Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(radius)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text((properties['section_title'] ?? 'Product information').toString(),
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: headingColor)),
+            const SizedBox(height: 5),
+            for (final entry in specs) Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(flex: 4, child: Text(entry.key, style: TextStyle(color: mainText, fontSize: 12, fontWeight: FontWeight.w600))),
+                Expanded(flex: 6, child: Text(entry.value, style: TextStyle(color: mainText, fontSize: 12))),
+              ]),
+            ),
+          ]),
+        );
+      }
+    } else if (isBanner) {
       final slides = imageChildren.isEmpty ? <Map<String, dynamic>>[{'image_url': '', 'title': ''}] : imageChildren;
       if (isSlider) {
         content = LayoutBuilder(builder: (context, constraints) {
@@ -2286,6 +2497,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ]),
         ),
         if (error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(error!, style: const TextStyle(color: Colors.red))),
+        if (previewCatalogError != null) Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 8), child: DecoratedBox(decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(8)), child: Padding(padding: const EdgeInsets.all(10), child: Text(previewCatalogError!, style: const TextStyle(color: Color(0xFF8A4B08), fontSize: 12))))),
         Expanded(
           child: currentComponents.isEmpty
               ? const Center(child: Text('No components on this page. Tap Add component.'))
@@ -3291,6 +3503,10 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               item.properties['layout_variant'] = suffix;
               if (item.type == 'Banner') item.properties['type'] = item.properties['designer_component_type'];
               if (item.type == 'Category') item.properties['category_layout'] = suffix;
+              if (item.type == 'Product') {
+                item.properties['product_component_role'] = suffix;
+                item.properties['product_detail_component'] = suffix == 'details';
+              }
             });
             widget.onChanged();
           },
@@ -3305,77 +3521,50 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
           ),
         ],
         if (item.type == 'Product') ...[
-          if (item.properties['product_detail_component'] == true) ...[
-            _section('Product page fields', [
+          _section('Product Component Settings', [
+            _switch('Component visible', 'component_visible'),
+            if (item.properties['product_component_role'] == 'gallery') ...[
               _switch('Image gallery', 'show_gallery'),
               _switch('Automatic image slider', 'gallery_autoplay'),
               _slider('Image slider interval (seconds)', 'gallery_interval_seconds', min: 1, max: 15),
               _slider('Gallery height', 'gallery_height', min: 180, max: 700),
               DropdownButtonFormField<String>(
-                initialValue: ['contain', 'cover'].contains((item.properties['gallery_fit'] ?? 'contain').toString())
-                    ? (item.properties['gallery_fit'] ?? 'contain').toString() : 'contain',
+                key: ValueKey('gallery-fit-${item.id}'),
+                initialValue: ['contain','cover'].contains((item.properties['gallery_fit'] ?? 'contain').toString()) ? (item.properties['gallery_fit'] ?? 'contain').toString() : 'contain',
                 decoration: const InputDecoration(labelText: 'Gallery image fit'),
                 items: const [
-                  DropdownMenuItem(value: 'contain', child: Text('Contain · show full image')),
-                  DropdownMenuItem(value: 'cover', child: Text('Cover · fill gallery area')),
+                  DropdownMenuItem(value: 'contain', child: Text('Show full image')),
+                  DropdownMenuItem(value: 'cover', child: Text('Fill gallery area')),
                 ],
                 onChanged: (value) { if (value != null) _change('gallery_fit', value); },
               ),
               _switch('Show image indicator dots', 'show_dots'),
               _switch('Allow full-screen image zoom', 'allow_zoom'),
+            ],
+            if (item.properties['product_component_role'] == 'details') ...[
               _switch('Product title', 'show_title'),
               _slider('Title font size', 'title_font_size', min: 14, max: 42),
               _switch('Current / sale price', 'show_sale_price'),
               _switch('Regular price', 'show_regular_price'),
               _switch('Discount percentage', 'show_discount'),
               _slider('Price font size', 'price_font_size', min: 16, max: 40),
+            ],
+            if (item.properties['product_component_role'] == 'description') ...[
               _switch('Product description', 'show_description'),
               _switch('Images inside description', 'show_description_images'),
+            ],
+            if (item.properties['product_component_role'] == 'attributes') ...[
               _switch('SKU', 'show_sku'),
+              _switch('Stock status', 'show_stock'),
               _switch('Weight', 'show_weight'),
               _switch('Vendor', 'show_vendor'),
               _switch('Category', 'show_category'),
               _switch('GST / tax details', 'show_gst'),
               _switch('Product attributes', 'show_attributes'),
-              _colorChoice('Product title colour', 'title_color', const ['#24212B', '#51408F', '#FFFFFF', '#B23B32']),
-              _colorChoice('Product text colour', 'text_color', const ['#24212B', '#51408F', '#FFFFFF', '#16734A']),
-              _colorChoice('Section background', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#202033']),
-            ]),
-          ],
-          DropdownButtonFormField<String>(
-            initialValue: (item.properties['source'] ?? 'featured').toString(),
-            decoration: const InputDecoration(labelText: 'Product source'),
-            items: const [
-              DropdownMenuItem(value: 'latest', child: Text('Latest / New Arrival')),
-              DropdownMenuItem(value: 'featured', child: Text('Featured')),
-              DropdownMenuItem(value: 'category', child: Text('Category')),
-              DropdownMenuItem(value: 'tag', child: Text('Product Tag')),
-              DropdownMenuItem(value: 'on_sale', child: Text('On Sale')),
-              DropdownMenuItem(value: 'wishlist', child: Text('Wishlist')),
-              DropdownMenuItem(value: 'best_selling', child: Text('Best Selling')),
-              DropdownMenuItem(value: 'top_rated', child: Text('Top Rated')),
             ],
-            onChanged: (value) {
-              if (value == null) return;
-              setState(() {
-                item.properties['source'] = value;
-                item.properties['source_id'] = 0;
-                if (value == 'category') {
-                  item.properties['category_id'] = 0;
-                } else if (value == 'tag') {
-                  item.properties['tag_id'] = 0;
-                }
-              });
-              widget.onChanged();
-            },
-          ),
-          if (['category','tag'].contains(item.properties['source']))
-            TextFormField(
-              initialValue: (item.properties['source_id'] ?? 0).toString(),
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: '${item.properties['source'] == 'tag' ? 'Tag' : 'Category'} ID'),
-              onChanged: (value) => _change('source_id', int.tryParse(value) ?? 0),
-            ),
+            _colorChoice('Text colour', 'text_color', const ['#24212B','#51408F','#FFFFFF','#16734A']),
+            _colorChoice('Card background', 'background_color', const ['#FFFFFF','#F7F7FA','#F1ECFF','#202033']),
+          ]),
         ],
       ]),
       _childrenPanel(),

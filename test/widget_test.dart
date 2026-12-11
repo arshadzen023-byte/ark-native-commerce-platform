@@ -771,6 +771,103 @@ void main() {
     expect(section['product_detail_component'], true);
   });
 
+  test('Product Designer preserves independent gallery/details/description/attributes component types', () {
+    final layouts = <String>[
+      'Product Gallery', 'Product Details', 'Product Description', 'Product Attributes',
+    ];
+    final expected = <String>[
+      'product_gallery', 'product_details', 'product_description', 'product_attributes',
+    ];
+    for (var i = 0; i < layouts.length; i++) {
+      final component = DesignerComponent(
+        id: 'product-role-$i',
+        type: 'Product',
+        title: layouts[i],
+        layout: layouts[i],
+        properties: {'product_component_role': expected[i].replaceFirst('product_', '')},
+      );
+      final section = component.toPublishedSection();
+      expect(section['designer_component_type'], expected[i]);
+      // Keep the existing WordPress collection type contract. The native
+      // detail block identity is carried by designer_component_type.
+      expect(section['type'], 'product_grid');
+      expect(section['layout_variant'], expected[i].replaceFirst('product_', ''));
+    }
+  });
+
+  testWidgets('Product Designer keeps all product sections when only one component is published', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 89,
+        'name': 'Single component product',
+        'sku': 'ONE-89',
+        'description': '<p>Single component description</p>',
+        'prices': {
+          'price': '12500', 'regular_price': '12500', 'sale_price': '12500',
+          'currency_symbol': '₹', 'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_gallery',
+          'layout_variant': 'gallery',
+          'product_component_role': 'gallery',
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pump();
+    expect(find.text('Single component product'), findsOneWidget);
+    expect(find.text('₹125.00'), findsOneWidget);
+
+    // Product details are rendered in a scrollable page. The description and
+    // attributes can be below the initial viewport, so scroll them into the
+    // lazy ListView before asserting they were rendered.
+    final productList = find.descendant(
+      of: find.byType(ListView).first,
+      matching: find.byType(Scrollable),
+    ).first;
+    await tester.scrollUntilVisible(
+      find.text('Single component description'),
+      300,
+      scrollable: productList,
+    );
+    expect(find.text('Single component description'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('ONE-89'),
+      300,
+      scrollable: productList,
+    );
+    expect(find.text('ONE-89'), findsOneWidget);
+  });
+
+  testWidgets('Product Designer falls back to native product content for unknown published section', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 88,
+        'name': 'Fallback product title',
+        'images': [{'src': 'https://example.test/product.jpg'}],
+        'prices': {
+          'price': '10000', 'regular_price': '10000', 'sale_price': '10000',
+          'currency_symbol': '₹', 'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {'id': 'unknown-1', 'designer_component_type': 'unknown_block', 'layout_variant': 'mystery'},
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pump();
+    expect(find.text('Fallback product title'), findsOneWidget);
+    expect(find.text('₹100.00'), findsOneWidget);
+  });
+
   testWidgets('Product details renders sale price, discount and WooCommerce attributes', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
       product: {
@@ -779,6 +876,8 @@ void main() {
         'sku': 'ARK-SL-77',
         'weight': '0.45',
         'weight_unit': 'kg',
+        'stock_status': 'instock',
+        'stock_quantity': 12,
         'vendor_name': 'ARK Footwear',
         'categories': [{'id': 4, 'name': 'Men Sandals'}],
         'attributes': [
@@ -817,6 +916,7 @@ void main() {
     expect(find.text('26% OFF'), findsOneWidget);
     expect(find.text('Soft cushioned footbed'), findsOneWidget);
     expect(find.text('ARK-SL-77'), findsOneWidget);
+    expect(find.text('In stock · 12 available'), findsOneWidget);
     expect(find.text('0.45 kg'), findsOneWidget);
     expect(find.text('ARK Footwear'), findsOneWidget);
     expect(find.text('Men Sandals'), findsOneWidget);
