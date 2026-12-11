@@ -286,6 +286,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         product['description_text'] ?? product['short_description'] ?? '';
     final text = _plainText(rawDescription);
     final imagesInDescription = config['show_description_images'] == false ? <String>[] : _descriptionImages();
+    if ((config['show_description'] == false || text.isEmpty) && imagesInDescription.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (config['show_description'] != false && text.isNotEmpty) ...[
         Text((config['section_title'] ?? 'Product description').toString(),

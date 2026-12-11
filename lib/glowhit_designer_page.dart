@@ -722,9 +722,6 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       if (products is! List || categories is! List) {
         throw const FormatException('WooCommerce Store API returned an unexpected JSON shape.');
       }
-      if (products is! List || categories is! List) {
-        throw const FormatException('WooCommerce Store API returned an unexpected JSON shape.');
-      }
       if (!mounted) return;
       setState(() {
         previewProducts = products.whereType<Map>()
