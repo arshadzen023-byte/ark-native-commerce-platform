@@ -591,7 +591,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                     'title': item['title'],
                     'visible': true,
                     'properties': <String, dynamic>{
-                      'product_detail_component': true,
+                      'product_detail_component': (item['layout'] as String) == 'Product Details',
+                      'product_component_role': (item['layout'] as String).toLowerCase().replaceFirst('product ', '').replaceAll(' ', '_'),
                       'show_gallery': true,
                       'gallery_autoplay': true,
                       'gallery_interval_seconds': 3,
@@ -670,7 +671,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           title: item['title'] as String,
           layout: item['layout'] as String,
           properties: page == 'Product' ? <String, dynamic>{
-            'product_detail_component': true,
+            'product_detail_component': (item['layout'] as String) == 'Product Details',
+                      'product_component_role': (item['layout'] as String).toLowerCase().replaceFirst('product ', '').replaceAll(' ', '_'),
             'show_gallery': true, 'gallery_autoplay': true,
             'gallery_interval_seconds': 3, 'gallery_height': 360,
             'gallery_fit': 'contain', 'show_dots': true, 'allow_zoom': true,
@@ -717,6 +719,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       }
       final products = jsonDecode(responses[0].body);
       final categories = jsonDecode(responses[1].body);
+      if (products is! List || categories is! List) {
+        throw const FormatException('WooCommerce Store API returned an unexpected JSON shape.');
+      }
       if (products is! List || categories is! List) {
         throw const FormatException('WooCommerce Store API returned an unexpected JSON shape.');
       }
@@ -3563,79 +3568,6 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
             _colorChoice('Text colour', 'text_color', const ['#24212B','#51408F','#FFFFFF','#16734A']),
             _colorChoice('Card background', 'background_color', const ['#FFFFFF','#F7F7FA','#F1ECFF','#202033']),
           ]),
-        ],
-        if (item.type == 'Product') ...[
-          if (item.properties['product_detail_component'] == true) ...[
-            _section('Product page fields', [
-              _switch('Image gallery', 'show_gallery'),
-              _switch('Automatic image slider', 'gallery_autoplay'),
-              _slider('Image slider interval (seconds)', 'gallery_interval_seconds', min: 1, max: 15),
-              _slider('Gallery height', 'gallery_height', min: 180, max: 700),
-              DropdownButtonFormField<String>(
-                initialValue: ['contain', 'cover'].contains((item.properties['gallery_fit'] ?? 'contain').toString())
-                    ? (item.properties['gallery_fit'] ?? 'contain').toString() : 'contain',
-                decoration: const InputDecoration(labelText: 'Gallery image fit'),
-                items: const [
-                  DropdownMenuItem(value: 'contain', child: Text('Contain · show full image')),
-                  DropdownMenuItem(value: 'cover', child: Text('Cover · fill gallery area')),
-                ],
-                onChanged: (value) { if (value != null) _change('gallery_fit', value); },
-              ),
-              _switch('Show image indicator dots', 'show_dots'),
-              _switch('Allow full-screen image zoom', 'allow_zoom'),
-              _switch('Product title', 'show_title'),
-              _slider('Title font size', 'title_font_size', min: 14, max: 42),
-              _switch('Current / sale price', 'show_sale_price'),
-              _switch('Regular price', 'show_regular_price'),
-              _switch('Discount percentage', 'show_discount'),
-              _slider('Price font size', 'price_font_size', min: 16, max: 40),
-              _switch('Product description', 'show_description'),
-              _switch('Images inside description', 'show_description_images'),
-              _switch('SKU', 'show_sku'),
-              _switch('Weight', 'show_weight'),
-              _switch('Vendor', 'show_vendor'),
-              _switch('Category', 'show_category'),
-              _switch('GST / tax details', 'show_gst'),
-              _switch('Product attributes', 'show_attributes'),
-              _colorChoice('Product title colour', 'title_color', const ['#24212B', '#51408F', '#FFFFFF', '#B23B32']),
-              _colorChoice('Product text colour', 'text_color', const ['#24212B', '#51408F', '#FFFFFF', '#16734A']),
-              _colorChoice('Section background', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#202033']),
-            ]),
-          ],
-          DropdownButtonFormField<String>(
-            initialValue: (item.properties['source'] ?? 'featured').toString(),
-            decoration: const InputDecoration(labelText: 'Product source'),
-            items: const [
-              DropdownMenuItem(value: 'latest', child: Text('Latest / New Arrival')),
-              DropdownMenuItem(value: 'featured', child: Text('Featured')),
-              DropdownMenuItem(value: 'category', child: Text('Category')),
-              DropdownMenuItem(value: 'tag', child: Text('Product Tag')),
-              DropdownMenuItem(value: 'on_sale', child: Text('On Sale')),
-              DropdownMenuItem(value: 'wishlist', child: Text('Wishlist')),
-              DropdownMenuItem(value: 'best_selling', child: Text('Best Selling')),
-              DropdownMenuItem(value: 'top_rated', child: Text('Top Rated')),
-            ],
-            onChanged: (value) {
-              if (value == null) return;
-              setState(() {
-                item.properties['source'] = value;
-                item.properties['source_id'] = 0;
-                if (value == 'category') {
-                  item.properties['category_id'] = 0;
-                } else if (value == 'tag') {
-                  item.properties['tag_id'] = 0;
-                }
-              });
-              widget.onChanged();
-            },
-          ),
-          if (['category','tag'].contains(item.properties['source']))
-            TextFormField(
-              initialValue: (item.properties['source_id'] ?? 0).toString(),
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: '${item.properties['source'] == 'tag' ? 'Tag' : 'Category'} ID'),
-              onChanged: (value) => _change('source_id', int.tryParse(value) ?? 0),
-            ),
         ],
       ]),
       _childrenPanel(),
