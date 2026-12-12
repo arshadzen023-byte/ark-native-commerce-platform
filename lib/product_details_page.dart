@@ -66,6 +66,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       final metadata = await loader(productId);
       if (!mounted || metadata.isEmpty) return;
       setState(() => _productData = <String, dynamic>{..._productData, ...metadata});
+      _galleryTimer?.cancel();
+      _galleryIndex = 0;
+      _startGallery();
     } catch (_) {
       // WooCommerce Store API data remains the graceful fallback.
     }
@@ -211,13 +214,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           },
         ),
       ),
-      if (images.length > 1 && showDots) ...[
+      if (images.length > 1 && (showDots || config['show_image_count'] != false)) ...[
         const SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(images.length, (index) =>
+        if (showDots) Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(images.length, (index) =>
           AnimatedContainer(duration: const Duration(milliseconds: 180), margin: const EdgeInsets.symmetric(horizontal: 3),
             width: _galleryIndex == index ? 18 : 7, height: 7,
             decoration: BoxDecoration(color: _galleryIndex == index ? _brandPurple : Colors.black26, borderRadius: BorderRadius.circular(8))))),
-        const SizedBox(height: 5),
+        if (showDots && config['show_image_count'] != false) const SizedBox(height: 5),
         if (config['show_image_count'] != false) Text('${_galleryIndex + 1} / ${images.length}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
       ],
     ]);
