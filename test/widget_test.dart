@@ -861,4 +861,23 @@ void main() {
     expect(find.text('Legacy product description'), findsOneWidget);
   });
 
+  test('Product page layouts retain their own roles when legacy detail flag is enabled', () {
+    final layouts = <String, String>{
+      'Product Gallery': 'product_gallery',
+      'Product Details': 'product_details',
+      'Product Description': 'product_description',
+      'Product Attributes': 'product_attributes',
+    };
+    for (final entry in layouts.entries) {
+      final section = DesignerComponent(
+        id: entry.key,
+        type: 'Product',
+        title: entry.key,
+        layout: entry.key,
+        properties: const {'product_detail_component': true},
+      ).toPublishedSection();
+      expect(section['designer_component_type'], entry.value);
+    }
+  });
+
 }
