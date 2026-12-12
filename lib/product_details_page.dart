@@ -27,7 +27,7 @@ class ProductDetailsPage extends StatefulWidget {
   final Widget? floatingActionButton;
   final PreferredSizeWidget? appBar;
   final List<Map<String, dynamic>> designerSections;
-  final Future<Map<String, dynamic>> Function(int productId)? loadNativeProductData;
+  final Future<Map<String, dynamic>> Function(int productId)? loadNativeProductData;\n  final bool showWishlistAction;\n  final bool showShareAction;
 
   @override
   State<ProductDetailsPage> createState() => _ProductDetailsPageState();
