@@ -880,4 +880,35 @@ void main() {
     }
   });
 
+  testWidgets('legacy mislabelled Product roles recover gallery and description from titles', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 89,
+        'name': 'Migrated product',
+        'description': '<p>Recovered product description</p>',
+        'images': [{'src': 'https://example.com/product.jpg'}],
+        'prices': {
+          'price': '10000',
+          'regular_price': '10000',
+          'sale_price': '',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {'type': 'product_details', 'designer_component_type': 'product_details', 'layout_variant': 'details', 'title': 'Product image gallery'},
+        {'type': 'product_details', 'designer_component_type': 'product_details', 'layout_variant': 'details', 'title': 'Product title and pricing'},
+        {'type': 'product_details', 'designer_component_type': 'product_details', 'layout_variant': 'details', 'title': 'Product description'},
+        {'type': 'product_details', 'designer_component_type': 'product_details', 'layout_variant': 'details', 'title': 'Product specifications'},
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Migrated product'), findsOneWidget);
+    expect(find.text('Recovered product description'), findsOneWidget);
+  });
+
 }
