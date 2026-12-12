@@ -413,7 +413,19 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         ? Map<String, dynamic>.from(section['properties'] as Map)
         : <String, dynamic>{};
     final normalized = <String, dynamic>{...section, ...nested}..remove('properties');
-    final rawType = (normalized['designer_component_type'] ?? normalized['type'] ?? '').toString().toLowerCase();
+    var rawType = (normalized['designer_component_type'] ?? normalized['type'] ?? '').toString().toLowerCase();
+    // Repair older published Product pages where a shared legacy flag caused
+    // Gallery, Description and Attributes to be saved as Product Details.
+    if (rawType == 'product_details') {
+      final title = (normalized['title'] ?? '').toString().toLowerCase();
+      if (title.contains('gallery') || title.contains('product image')) {
+        rawType = 'product_gallery';
+      } else if (title.contains('description')) {
+        rawType = 'product_description';
+      } else if (title.contains('specification') || title.contains('attribute')) {
+        rawType = 'product_attributes';
+      }
+    }
     String type = 'Other';
     String layout = 'Existing section';
     if (rawType.startsWith('banner') || rawType == 'ark_live_slider') {
