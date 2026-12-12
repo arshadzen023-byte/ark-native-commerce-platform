@@ -21,8 +21,9 @@ void main() {
     expect(find.text('Product Settings'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Show SKU'), 250, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Show SKU'));
-    await tester.scrollUntilVisible(find.text('Show Add to Cart button on cards'), 250, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Show Add to Cart button on cards'));
+    final homeCartSwitch = find.widgetWithText(SwitchListTile, 'Show Add to Cart button on cards');
+    await tester.scrollUntilVisible(homeCartSwitch, 250, scrollable: find.byType(Scrollable).first);
+    await tester.tap(homeCartSwitch);
     await tester.scrollUntilVisible(find.text('Save Product Settings'), 250, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Save Product Settings'));
     await tester.pumpAndSettle();
