@@ -370,6 +370,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   bool publishing = false;
   List<Map<String, dynamic>> previewProducts = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> previewCategories = <Map<String, dynamic>>[];
+  Map<String, dynamic> previewProductMetadata = <String, dynamic>{};
   bool previewCatalogLoading = false;
   String? previewCatalogError;
   String? error;
@@ -763,13 +764,34 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         throw Exception('WooCommerce returned an invalid preview catalogue.');
       }
       if (!mounted) return;
+      final parsedProducts = products.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
       setState(() {
-        previewProducts = products.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        previewProducts = parsedProducts;
         previewCategories = categories.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        previewProductMetadata = <String, dynamic>{};
         previewCatalogError = previewProducts.isEmpty && previewCategories.isEmpty
             ? 'WooCommerce returned no products or categories for preview.'
             : null;
       });
+      if (parsedProducts.isNotEmpty) {
+        final sampleId = int.tryParse((parsedProducts.first['id'] ?? '').toString()) ?? 0;
+        if (sampleId > 0) {
+          try {
+            final metadataResponse = await http.get(
+              ArkTenantScope.customerApiUri('product-data/$sampleId'),
+              headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+            ).timeout(const Duration(seconds: 15));
+            if (metadataResponse.statusCode == 200) {
+              final metadata = jsonDecode(metadataResponse.body);
+              if (metadata is Map && mounted) {
+                setState(() => previewProductMetadata = Map<String, dynamic>.from(metadata));
+              }
+            }
+          } catch (_) {
+            // Core Store API preview remains usable when optional metadata is unavailable.
+          }
+        }
+      }
     } catch (e) {
       if (mounted) setState(() => previewCatalogError = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -1649,65 +1671,39 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           child: InkWell(
             onTap: onEdit,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: Stack(fit: StackFit.expand, children: [
-                Container(
-                  color: Colors.white,
-                  child: imageUrl.isEmpty
-                    ? const Icon(Icons.shopping_bag_outlined, size: 34)
-                    : Image.network(
-                        imageUrl,
-                        fit: BoxFit.contain,
-                        cacheWidth: imageCacheWidth,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, __, ___) => Container(
-                          color: _designerField,
-                          child: const Icon(Icons.broken_image_outlined),
-                        ),
-                      ),
-                ),
-                Positioned(
-                  right: 4,
-                  top: 4,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    IconButton.filledTonal(
-                      onPressed: onEdit,
-                      icon: const Icon(Icons.favorite_border),
-                    ),
-                    IconButton.filledTonal(
-                      onPressed: onEdit,
-                      icon: const Icon(Icons.share_outlined),
-                    ),
-                  ]),
-                ),
-              ])),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(9, 7, 9, 2),
-                child: Text(
-                  name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Color(0xFF24212B), fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 9),
-                child: Text(
-                  amount,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _designerPurple, fontSize: 14, fontWeight: FontWeight.w800),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(7, 2, 7, 7),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.tonal(
-                    onPressed: onEdit,
-                    child: const Text('ADD TO CART', style: TextStyle(fontSize: 10)),
+              if (properties['show_product_image'] != false)
+                Expanded(child: Stack(fit: StackFit.expand, children: [
+                  Container(
+                    color: Colors.white,
+                    child: imageUrl.isEmpty
+                      ? const Icon(Icons.shopping_bag_outlined, size: 34)
+                      : Image.network(imageUrl, fit: BoxFit.contain, cacheWidth: imageCacheWidth,
+                          gaplessPlayback: true, filterQuality: FilterQuality.medium,
+                          errorBuilder: (_, __, ___) => Container(color: _designerField, child: const Icon(Icons.broken_image_outlined))),
                   ),
-                ),
-              ),
+                  Positioned(
+                    right: 4, top: 4,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (properties['show_wishlist'] != false)
+                        IconButton.filledTonal(onPressed: onEdit, icon: const Icon(Icons.favorite_border)),
+                      if (properties['show_share'] != false)
+                        IconButton.filledTonal(onPressed: onEdit, icon: const Icon(Icons.share_outlined)),
+                    ]),
+                  ),
+                ])),
+              if (properties['show_product_title'] != false)
+                Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2),
+                  child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Color(0xFF24212B), fontSize: 12, fontWeight: FontWeight.w600))),
+              if (properties['show_product_price'] != false)
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 9),
+                  child: Text(amount, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _designerPurple, fontSize: 14, fontWeight: FontWeight.w800))),
+              if (properties['show_add_to_cart'] != false)
+                Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 7),
+                  child: SizedBox(width: double.infinity,
+                    child: FilledButton.tonal(onPressed: onEdit,
+                      child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))))),
             ]),
           ),
         ),
@@ -1758,7 +1754,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ])),
         );
       }
-      final sample = previewProducts.first;
+      final sample = <String, dynamic>{...previewProducts.first, ...previewProductMetadata};
       final sampleImages = sample['images'] is List ? sample['images'] as List : const [];
       final imageUrls = sampleImages.whereType<Map>()
           .map((image) => (image['src'] ?? image['thumbnail'] ?? '').toString())
@@ -1804,19 +1800,37 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             Text((properties['section_title'] ?? 'Product description').toString(),
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             const SizedBox(height: 7),
-            if (properties['show_description'] != false)
-              Text(description.isEmpty ? 'Product description from WooCommerce' : description,
-                style: TextStyle(fontSize: (properties['text_font_size'] as num?)?.toDouble() ?? 14, height: 1.45)),
+            if (properties['show_description'] != false) ...[
+              Text(description.isEmpty ? 'Product description from WooCommerce' :
+                  (description.length > ((properties['description_max_chars'] as num?)?.toInt() ?? 100)
+                      ? '${description.substring(0, ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000))}…'
+                      : description),
+                style: TextStyle(fontSize: (properties['description_font_size'] as num?)?.toDouble() ?? 14, height: 1.45)),
+              if (description.length > ((properties['description_max_chars'] as num?)?.toInt() ?? 100))
+                Text((properties['read_more_label'] ?? 'Read more').toString(),
+                  style: const TextStyle(color: _designerPurple, fontWeight: FontWeight.w800)),
+            ],
+            if (properties['show_description_images'] != false)
+              for (final match in RegExp(r'<img[^>]+src=["\\']([^"\\']+)["\\']', caseSensitive: false).allMatches((sample['description'] ?? '').toString()))
+                if ((match.group(1) ?? '').startsWith('http'))
+                  Padding(padding: const EdgeInsets.only(top: 8), child: Image.network(match.group(1)!,
+                    height: 100, width: double.infinity, fit: BoxFit.contain, cacheWidth: imageCacheWidth,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink())),
           ] else if (layout.contains('attributes')) ...[
             const Text('Product information', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             for (final entry in <String, dynamic>{
               'SKU': sample['sku'],
+              'Vendor': sample['vendor'] ?? sample['vendor_name'],
               'Category': (sample['categories'] as List? ?? const []).whereType<Map>().map((e) => e['name']).whereType<String>().join(', '),
-              'Weight': sample['weight'],
-              'Stock': sample['stock_status'],
+              'GST': sample['gst_rate'] == null ? null : '${sample['gst_rate']}%',
+              'Weight': (sample['weight'] ?? '').toString().isEmpty ? null : '${sample['weight']} ${sample['weight_unit'] ?? ''}'.trim(),
+              'Stock': sample['stock_label'] ?? sample['stock_status'],
             }.entries)
               if (entry.value != null && entry.value.toString().trim().isNotEmpty)
-                Padding(padding: const EdgeInsets.only(top: 7), child: Text('${entry.key}: ${entry.value}')),
+                Padding(padding: const EdgeInsets.only(top: 7), child: Row(children: [
+                  SizedBox(width: 82, child: Text(entry.key, style: const TextStyle(color: _designerMuted))),
+                  Expanded(child: Text(entry.value.toString(), style: const TextStyle(fontWeight: FontWeight.w600))),
+                ])),
           ] else ...[
             if (properties['show_title'] != false)
               Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800)),
