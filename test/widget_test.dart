@@ -955,4 +955,74 @@ void main() {
     expect(find.textContaining('7 available'), findsOneWidget);
     expect(find.text('Footwear'), findsOneWidget);
   });
+  test('Product List visibility switches serialize explicit false values for Publish', () {
+    final component = DesignerComponent(
+      id: 'new-product-component',
+      type: 'Product',
+      title: 'New product component',
+      layout: 'Product List',
+      properties: const {
+        'show_product_image': true,
+        'show_product_title': true,
+        'show_product_price': false,
+        'show_product_discount': false,
+        'show_wishlist': false,
+        'show_share': false,
+        'show_add_to_cart': false,
+        'source': 'latest',
+      },
+    );
+    final section = component.toPublishedSection();
+    expect(section['type'], 'product_list');
+    expect(section['show_product_price'], false);
+    expect(section['show_product_discount'], false);
+    expect(section['show_wishlist'], false);
+    expect(section['show_share'], false);
+    expect(section['show_add_to_cart'], false);
+  });
+
+  test('A rejected Publish draft restores Product List false settings from local JSON', () {
+    final localDraft = <String, dynamic>{
+      'schema': 'ark-glowhit-designer/v1',
+      'pages': {
+        'Home': [
+          {
+            'id': 'new-product-component',
+            'type': 'Product',
+            'title': 'New product component',
+            'layout': 'Product List',
+            'enabled': true,
+            'properties': {
+              'show_product_price': false,
+              'show_product_discount': false,
+              'show_wishlist': false,
+              'show_share': false,
+              'show_add_to_cart': false,
+            },
+          },
+        ],
+      },
+      'navigation_bar': {'items': []},
+      'app_bar': {'enabled': true},
+      'floating_actions': {},
+    };
+    final restored = decodeDesignerDraftSnapshot(jsonEncode(localDraft));
+    expect(restored, isNotNull);
+    final restoredPages = restored!['pages'] as Map;
+    final home = (restoredPages['Home'] as List).single as Map;
+    final component = DesignerComponent.fromJson(Map<String, dynamic>.from(home));
+    final publishedShape = component.toPublishedSection();
+    expect(publishedShape['show_product_price'], false);
+    expect(publishedShape['show_product_discount'], false);
+    expect(publishedShape['show_wishlist'], false);
+    expect(publishedShape['show_share'], false);
+    expect(publishedShape['show_add_to_cart'], false);
+  });
+
+  test('Invalid local Designer draft is ignored safely', () {
+    expect(decodeDesignerDraftSnapshot(null), isNull);
+    expect(decodeDesignerDraftSnapshot('not-json'), isNull);
+    expect(decodeDesignerDraftSnapshot(jsonEncode({'pages': []})), isNull);
+  });
+
 }
