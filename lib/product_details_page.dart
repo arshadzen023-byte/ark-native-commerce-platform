@@ -41,6 +41,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   final PageController _galleryController = PageController();
   Timer? _galleryTimer;
   int _galleryIndex = 0;
+  bool _descriptionExpanded = false;
 
   late Map<String, dynamic> _productData;
   Map<String, dynamic> get product => _productData;
@@ -289,21 +290,50 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Widget _description(Map<String, dynamic> config) {
-    final text = _plainText(product['description']);
+    final text = _plainText(product['description']).replaceAll(RegExp(r'\\n{3,}'), '\\n\\n');
     final imagesInDescription = config['show_description_images'] == false ? <String>[] : _descriptionImages();
+    final maxChars = ((config['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000);
+    final isLong = text.runes.length > maxChars;
+    final visibleText = !_descriptionExpanded && isLong
+        ? String.fromCharCodes(text.runes.take(maxChars)).trimRight() + '…'
+        : text;
+    final descriptionStyle = TextStyle(
+      fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(),
+      height: 1.55,
+      color: _color(config['text_color'], const Color(0xFF333333)),
+    );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (config['show_description'] != false && text.isNotEmpty) ...[
         Text((config['section_title'] ?? 'Product description').toString(),
           style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
             color: _color(config['title_color'], const Color(0xFF24212B)))),
         const SizedBox(height: 8),
-        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55,
-          color: _color(config['text_color'], const Color(0xFF333333)))),
+        Text(visibleText, style: descriptionStyle),
+        if (isLong)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6)),
+              onPressed: () => setState(() => _descriptionExpanded = !_descriptionExpanded),
+              child: Text(_descriptionExpanded
+                  ? (config['read_less_label'] ?? 'Read less').toString()
+                  : (config['read_more_label'] ?? 'Read more').toString()),
+            ),
+          ),
       ],
       for (final src in imagesInDescription) ...[
         const SizedBox(height: 12),
-        ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(src, fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+        ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(
+          src,
+          fit: BoxFit.contain,
+          cacheWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(320, 1600),
+          gaplessPlayback: true,
+          loadingBuilder: (context, child, progress) => progress == null ? child : const Padding(
+            padding: EdgeInsets.all(18),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          ),
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        )),
       ],
     ]);
   }
