@@ -17,6 +17,8 @@ class ProductDetailsPage extends StatefulWidget {
     this.appBar,
     this.designerSections = const <Map<String, dynamic>>[],
     this.loadNativeProductData,
+    this.showWishlistAction = true,
+    this.showShareAction = true,
   });
 
   final Map<String, dynamic> product;
@@ -28,6 +30,8 @@ class ProductDetailsPage extends StatefulWidget {
   final PreferredSizeWidget? appBar;
   final List<Map<String, dynamic>> designerSections;
   final Future<Map<String, dynamic>> Function(int productId)? loadNativeProductData;
+  final bool showWishlistAction;
+  final bool showShareAction;
 
   @override
   State<ProductDetailsPage> createState() => _ProductDetailsPageState();
@@ -43,7 +47,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   List<Map<String, dynamic>> get images =>
       (product['images'] as List? ?? const []).whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e)).where((e) =>
-            (e['src'] ?? e['thumbnail'] ?? '').toString().trim().isNotEmpty).toList();
+            (e['src'] ?? e['thumbnail'] ?? '').toString().trim().startsWith('https://'))
+          .fold<List<Map<String, dynamic>>>(<Map<String, dynamic>>[], (items, image) {
+            final src = (image['src'] ?? image['thumbnail']).toString();
+            if (!items.any((item) => (item['src'] ?? item['thumbnail']).toString() == src)) items.add(image);
+            return items;
+          });
 
   @override
   void initState() {
@@ -60,7 +69,23 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     try {
       final metadata = await loader(productId);
       if (!mounted || metadata.isEmpty) return;
-      setState(() => _productData = <String, dynamic>{..._productData, ...metadata});
+      final merged = <String, dynamic>{..._productData, ...metadata};
+      // An optional metadata route must never erase valid Store API media or
+      // copy when a legacy product has no corresponding WooCommerce value.
+      for (final key in ['images', 'categories', 'attributes']) {
+        if (metadata[key] is List && (metadata[key] as List).isEmpty && _productData[key] is List) {
+          merged[key] = _productData[key];
+        }
+      }
+      for (final key in ['description', 'short_description']) {
+        if ((metadata[key] ?? '').toString().trim().isEmpty && (product[key] ?? '').toString().trim().isNotEmpty) {
+          merged[key] = product[key];
+        }
+      }
+      setState(() => _productData = merged);
+      _galleryTimer?.cancel();
+      _galleryIndex = 0;
+      _startGallery();
     } catch (_) {
       // WooCommerce Store API data remains the graceful fallback.
     }
@@ -114,6 +139,17 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
       if (properties['product_detail_component'] == true) return <String, dynamic>{...section, ...properties};
+    }
+    // Compatibility with older stores that used one Product Grid/List as the
+    // combined Product Details component before the split page schema existed.
+    for (final section in widget.designerSections) {
+      final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+      if (type.startsWith('product') && !type.contains('gallery') && !type.contains('description') && !type.contains('attributes')) {
+        final properties = section['properties'] is Map
+            ? Map<String, dynamic>.from(section['properties'] as Map)
+            : <String, dynamic>{};
+        return <String, dynamic>{...section, ...properties};
+      }
     }
     return <String, dynamic>{};
   }
@@ -190,8 +226,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
                 child: Stack(fit: StackFit.expand, children: [
                   ClipRRect(borderRadius: BorderRadius.circular(18),
-                    child: Image.network(src, fit: fit,
-                      errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, size: 56))),
+                    child: Image.network(src, fit: fit, gaplessPlayback: true,
+                      cacheWidth: 1200,
+                      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                        if (wasSynchronouslyLoaded || frame != null) return child;
+                        return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+                      },
+                      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined, size: 56)))),
                   if (allowZoom)
                     const Positioned(right: 12, bottom: 12,
                       child: CircleAvatar(backgroundColor: Colors.black45, child: Icon(Icons.zoom_in, color: Colors.white))),
@@ -201,14 +242,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           },
         ),
       ),
-      if (images.length > 1 && showDots) ...[
+      if (images.length > 1 && (showDots || config['show_image_count'] != false)) ...[
         const SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(images.length, (index) =>
+        if (showDots) Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(images.length, (index) =>
           AnimatedContainer(duration: const Duration(milliseconds: 180), margin: const EdgeInsets.symmetric(horizontal: 3),
             width: _galleryIndex == index ? 18 : 7, height: 7,
             decoration: BoxDecoration(color: _galleryIndex == index ? _brandPurple : Colors.black26, borderRadius: BorderRadius.circular(8))))),
-        const SizedBox(height: 5),
-        Text('${_galleryIndex + 1} / ${images.length}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+        if (showDots && config['show_image_count'] != false) const SizedBox(height: 5),
+        if (config['show_image_count'] != false) Text('${_galleryIndex + 1} / ${images.length}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
       ],
     ]);
   }
@@ -256,7 +297,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
             color: _color(config['title_color'], const Color(0xFF24212B)))),
         const SizedBox(height: 8),
-        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? 15) as num).toDouble(), height: 1.55,
+        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55,
           color: _color(config['text_color'], const Color(0xFF333333)))),
       ],
       for (final src in imagesInDescription) ...[
@@ -282,6 +323,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
       if (config['show_vendor'] != false && vendor.trim().isNotEmpty) MapEntry('Vendor', vendor),
       if (config['show_category'] != false && categories.isNotEmpty) MapEntry('Category', categories),
+      if (config['show_stock'] != false && (product['stock_label'] ?? '').toString().trim().isNotEmpty) MapEntry('Stock', '${product['stock_label']}${product['manage_stock'] == true && product['stock_quantity'] != null ? ' · ${product['stock_quantity']} available' : ''}'),
     ];
     if (config['show_attributes'] != false && product['attributes'] is List) {
       for (final raw in (product['attributes'] as List).whereType<Map>()) {
@@ -302,6 +344,10 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         rows.add(MapEntry('GST$included', '${_formatTaxRate(gstRate)}%${breakdown.isEmpty ? '' : ' · ${breakdown.join(' + ')}'}'));
       } else {
         for (final t in rates) { final label = (t['label'] ?? 'Tax').toString().trim(); final rate = (t['rate'] as num?) ?? 0; if (label.isNotEmpty && rate > 0) rows.add(MapEntry(label, '${_formatTaxRate(rate)}%')); }
+        if (rates.isEmpty && (product['tax_status'] ?? '').toString().isNotEmpty) {
+          final taxable = product['tax_status'] == 'taxable';
+          rows.add(MapEntry('GST', taxable ? 'Taxable · rate not configured' : 'Not taxable'));
+        }
       }
     }
     if (rows.isEmpty) return const SizedBox.shrink();
@@ -343,18 +389,34 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Widget build(BuildContext context) {
     final name = (product['name'] ?? 'Product').toString();
     final sections = widget.designerSections.where((s) => s['visible'] != false).toList();
-    final effectiveSections = sections.isEmpty ? <Map<String, dynamic>>[
-      {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
-    ] : sections;
+    final effectiveSections = List<Map<String, dynamic>>.from(sections);
+    bool hasSection(String token) => effectiveSections.any((section) {
+      final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+      final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
+      return type.contains(token) || variant == token.replaceFirst('product_', '');
+    });
+    // A legacy Product page may contain only one Product component. Preserve it,
+    // but append the missing native detail blocks so description/specifications
+    // are not silently lost when the document predates the split sections.
+    if (!hasSection('product_gallery')) effectiveSections.insert(0, {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}});
+    final hasDetailBlock = effectiveSections.any((section) {
+      final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+      final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
+      final properties = section['properties'] is Map ? section['properties'] as Map : const {};
+      return type.contains('details') || variant == 'details' || properties['product_detail_component'] == true ||
+          (type.startsWith('product') && !type.contains('gallery') && !type.contains('description') && !type.contains('attributes'));
+    });
+    if (!hasDetailBlock) effectiveSections.add({'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}});
+    if (!hasSection('product_description')) effectiveSections.add({'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}});
+    if (!hasSection('product_attributes')) effectiveSections.add({'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}});
     return Scaffold(
       appBar: widget.appBar ?? AppBar(
         title: const Text('Product details'),
         actions: [
-          IconButton(onPressed: widget.onWishlist, icon: Icon(widget.isWishlisted ? Icons.favorite : Icons.favorite_border, color: widget.isWishlisted ? Colors.red : null)),
-          IconButton(onPressed: () => Share.share('$name\\n${product['permalink'] ?? ''}'), icon: const Icon(Icons.share_outlined)),
+          if (widget.showWishlistAction && _sectionConfig('product_details')['show_wishlist'] != false)
+            IconButton(onPressed: widget.onWishlist, icon: Icon(widget.isWishlisted ? Icons.favorite : Icons.favorite_border, color: widget.isWishlisted ? Colors.red : null)),
+          if (widget.showShareAction && _sectionConfig('product_details')['show_share'] != false)
+            IconButton(onPressed: () => Share.share('$name\\n${product['permalink'] ?? ''}'), icon: const Icon(Icons.share_outlined)),
         ],
       ),
       body: ListView(
@@ -371,9 +433,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
           child: Row(children: [
-            Expanded(child: OutlinedButton.icon(onPressed: widget.onAddToCart, icon: const Icon(Icons.shopping_cart_outlined), label: const Text('ADD TO CART'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)))),
-            const SizedBox(width: 10),
-            Expanded(child: FilledButton(onPressed: widget.onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
+            if (_sectionConfig('product_details')['show_add_to_cart'] != false)
+              Expanded(child: OutlinedButton.icon(onPressed: widget.onAddToCart, icon: const Icon(Icons.shopping_cart_outlined), label: const Text('ADD TO CART'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)))),
+            if (_sectionConfig('product_details')['show_add_to_cart'] != false && _sectionConfig('product_details')['show_buy_now'] != false) const SizedBox(width: 10),
+            if (_sectionConfig('product_details')['show_buy_now'] != false)
+              Expanded(child: FilledButton(onPressed: widget.onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
           ]),
         ),
       ),

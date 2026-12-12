@@ -1141,6 +1141,32 @@ class _StoreHomeState extends State<StoreHome> {
     )));
   }
 
+  Map<String, dynamic> _publishedHomeProductSettings() {
+    final pages = designerConfig['pages'];
+    final home = pages is Map ? pages['home'] : null;
+    final sections = home is Map && home['sections'] is List ? home['sections'] as List : const [];
+    final settings = <String, dynamic>{};
+    for (final raw in sections.whereType<Map>()) {
+      final type = (raw['designer_component_type'] ?? raw['type'] ?? '').toString().toLowerCase();
+      if (!type.startsWith('product')) continue;
+      if (raw['properties'] is Map) {
+        for (final entry in (raw['properties'] as Map).entries) {
+          final key = entry.key.toString();
+          if (key.startsWith('home_')) settings[key] = entry.value;
+        }
+      }
+    }
+    return settings;
+  }
+
+  int _productDiscountPercent(Map<String, dynamic> product) {
+    final prices = product['prices'] is Map ? product['prices'] as Map : const {};
+    final regular = double.tryParse((prices['regular_price'] ?? product['regular_price'] ?? '').toString()) ?? 0;
+    final sale = double.tryParse((prices['sale_price'] ?? product['sale_price'] ?? prices['price'] ?? '').toString()) ?? 0;
+    if (regular <= 0 || sale <= 0 || sale >= regular) return 0;
+    return (((regular - sale) / regular) * 100).round();
+  }
+
   Widget productCard(
     Map<String, dynamic> p, {
     double radius = 12,
@@ -1148,6 +1174,12 @@ class _StoreHomeState extends State<StoreHome> {
   }) {
     final id = (p['id'] as num?)?.toInt() ?? 0;
     final liked = wishlist.any((e) => e['id'] == id);
+    final cardSettings = tab == 0 ? _publishedHomeProductSettings() : <String, dynamic>{};
+    final showWishlist = cardSettings['home_show_wishlist'] != false;
+    final showShare = cardSettings['home_show_share'] != false;
+    final showAddToCart = cardSettings['home_show_add_to_cart'] != false;
+    final showDiscount = cardSettings['home_show_discount'] != false;
+    final imageHeight = (cardSettings['home_image_height'] as num?)?.toDouble() ?? 190;
     return Card(
       clipBehavior: Clip.antiAlias,
       elevation: elevation.clamp(0, 12).toDouble(),
@@ -1163,30 +1195,77 @@ class _StoreHomeState extends State<StoreHome> {
             onWishlist: () => setState(() {
               liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
             }),
-            appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(),
+            appBar: _buildConfiguredAppBar('product'),
+            floatingActionButton: _buildDesignerFloatingAction('product'),
+            designerSections: _publishedProductSections(),
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Stack(fit: StackFit.expand, children: [
-            Container(
-              color: Colors.white,
-              child: imageUrl(p).isEmpty
-                ? const Icon(Icons.image_outlined, size: 44, color: Colors.black26)
-                : Image.network(imageUrl(p), fit: BoxFit.contain,
-                    cacheWidth: (MediaQuery.of(context).size.width * MediaQuery.of(context).devicePixelRatio / 2).round().clamp(200, 1200),
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
+          Expanded(
+            flex: (imageHeight / 60).round().clamp(1, 6).toInt(),
+            child: Stack(fit: StackFit.expand, children: [
+              Container(
+                color: Colors.white,
+                child: imageUrl(p).isEmpty
+                    ? const Icon(Icons.image_outlined, size: 44, color: Colors.black26)
+                    : Image.network(
+                        imageUrl(p),
+                        fit: BoxFit.contain,
+                        cacheWidth: (MediaQuery.of(context).size.width * MediaQuery.of(context).devicePixelRatio / 2).round().clamp(200, 1200),
+                        gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
+                      ),
+              ),
+              if (showWishlist || showShare)
+                Positioned(
+                  right: 4,
+                  top: 4,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (showWishlist)
+                      IconButton.filledTonal(
+                        onPressed: () => setState(() {
+                          liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
+                        }),
+                        icon: Icon(liked ? Icons.favorite : Icons.favorite_border, color: liked ? Colors.red : null),
+                      ),
+                    if (showShare)
+                      IconButton.filledTonal(
+                        onPressed: () => Share.share('${p['name']}\\n${p['permalink'] ?? storeUrl}'),
+                        icon: const Icon(Icons.share_outlined),
+                      ),
+                  ]),
+                ),
+              if (showDiscount && _productDiscountPercent(p) > 0)
+                Positioned(
+                  left: 7,
+                  top: 7,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                      child: Text('${_productDiscountPercent(p)}% OFF', style: const TextStyle(color: Color(0xFF16734A), fontSize: 10, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(9, 7, 9, 2),
+            child: Text((p['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            child: Text(price(p), style: const TextStyle(fontWeight: FontWeight.w800, color: purple)),
+          ),
+          if (showAddToCart)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(7, 2, 7, 7),
+              child: SizedBox(width: double.infinity, child: FilledButton.tonal(
+                onPressed: () => _addToCart(p),
+                child: const Text('ADD TO CART', style: TextStyle(fontSize: 10)),
+              )),
             ),
-            Positioned(right: 4, top: 4, child: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton.filledTonal(onPressed: () => setState(() {
-                liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
-              }), icon: Icon(liked ? Icons.favorite : Icons.favorite_border, color: liked ? Colors.red : null)),
-              IconButton.filledTonal(onPressed: () => Share.share('${p['name']}\\n${p['permalink'] ?? storeUrl}'), icon: const Icon(Icons.share_outlined)),
-            ])),
-          ])),
-          Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2), child: Text((p['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: Text(price(p), style: const TextStyle(fontWeight: FontWeight.w800, color: purple))),
-          Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 7), child: SizedBox(width: double.infinity, child: FilledButton.tonal(onPressed: () => _addToCart(p), child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))))),
         ]),
       ),
     );
@@ -2391,6 +2470,17 @@ class _StoreHomeState extends State<StoreHome> {
         ? Map<String, dynamic>.from(designerConfig['app_bar'] as Map)
         : <String, dynamic>{};
     rawAppBar['address_label'] = deliveryAddressLabel;
+    if (pageKey == 'product') {
+      final pages = designerConfig['pages'];
+      final productPage = pages is Map ? pages['product'] : null;
+      final sections = productPage is Map && productPage['sections'] is List ? productPage['sections'] as List : const [];
+      for (final section in sections.whereType<Map>()) {
+        final properties = section['properties'];
+        if (properties is Map && properties['show_wishlist'] is bool) {
+          rawAppBar['show_wishlist'] = properties['show_wishlist'];
+        }
+      }
+    }
     final config = DesignerAppBarConfig(json: rawAppBar);
     if (!config.enabled || !config.visibleOn(pageKey)) return null;
     final topInset = MediaQuery.paddingOf(context).top;
