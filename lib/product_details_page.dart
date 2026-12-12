@@ -311,7 +311,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
   Widget _description(Map<String, dynamic> config) {
     final text = _plainText(product['description']);
-    final maxChars = ((config['description_max_chars'] ?? 100) as num).toInt().clamp(20, 2000);
+    final maxChars = ((config['description_max_chars'] ?? 100) as num).toInt().clamp(20, 2000).toInt();
     final canExpand = text.length > maxChars;
     final shownText = canExpand && !_descriptionExpanded ? '${text.substring(0, maxChars).trimRight()}…' : text;
     final imagesInDescription = config['show_description_images'] == false ? <String>[] : _descriptionImages();
