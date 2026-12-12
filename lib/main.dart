@@ -1135,7 +1135,7 @@ class _StoreHomeState extends State<StoreHome> {
               : wishlist.add(product);
           }),
           appBar: _buildConfiguredAppBar('product'),
-            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(),
+            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData,
         )));
       },
     )));
@@ -1174,7 +1174,7 @@ class _StoreHomeState extends State<StoreHome> {
             onWishlist: () => setState(() {
               liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
             }),
-            appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(),
+            appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData,
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1974,7 +1974,7 @@ class _StoreHomeState extends State<StoreHome> {
       final cards = rows.map((product) => SizedBox(
         width: cardWidth * childWidthFactor,
         height: cardHeight,
-        child: productCard(product, radius: cardRadius, elevation: cardElevation),
+        child: productCard(product, radius: cardRadius, elevation: cardElevation, designerCardSettings: config),
       )).toList();
       return Container(
         width: (MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble(),
@@ -2036,7 +2036,7 @@ class _StoreHomeState extends State<StoreHome> {
                     child: SizedBox(
                       width: childWidth,
                       height: productRowExtent,
-                      child: productCard(rows[index], radius: cardRadius, elevation: cardElevation),
+                      child: productCard(rows[index], radius: cardRadius, elevation: cardElevation, designerCardSettings: config),
                     ),
                   );
                 },
@@ -2391,7 +2391,7 @@ class _StoreHomeState extends State<StoreHome> {
                   : wishlist.add(product);
             }),
             appBar: _buildConfiguredAppBar('product'),
-            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(),
+            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData,
           )));
         },
       ),
