@@ -37,6 +37,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   final PageController _galleryController = PageController();
   Timer? _galleryTimer;
   int _galleryIndex = 0;
+  bool _descriptionExpanded = false;
 
   late Map<String, dynamic> _productData;
   Map<String, dynamic> get product => _productData;
@@ -73,7 +74,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         oldWidget.designerSections != widget.designerSections) {
       _galleryTimer?.cancel();
       _galleryIndex = 0;
+      _descriptionExpanded = false;
       _startGallery();
+      if (oldWidget.product['id'] != widget.product['id'] && widget.loadNativeProductData != null) {
+        _productData = Map<String, dynamic>.from(widget.product);
+        unawaited(_loadNativeMetadata());
+      }
     }
   }
 
@@ -149,8 +155,43 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
   List<String> _descriptionImages() {
     final html = (product['description'] ?? '').toString();
-    return RegExp(r"""<img[^>]+src=['"]([^'"]+)['"]""", caseSensitive: false)
-        .allMatches(html).map((m) => m.group(1) ?? '').where((s) => s.startsWith('http')).toSet().toList();
+    final found = <String>{};
+    final imageTags = RegExp(r'<img\\b[^>]*>', caseSensitive: false).allMatches(html);
+    for (final tag in imageTags) {
+      final value = tag.group(0) ?? '';
+      final src = RegExp(r'''(?:data-lazy-src|data-src|src)=["']([^"']+)["']''', caseSensitive: false).firstMatch(value)?.group(1);
+      final srcset = RegExp(r'''srcset=["']([^"']+)["']''', caseSensitive: false).firstMatch(value)?.group(1);
+      String? selected = src;
+      if (srcset != null && srcset.trim().isNotEmpty) {
+        final candidates = srcset.split(',').map((part) {
+          final pieces = part.trim().split(RegExp(r'\\s+'));
+          final width = pieces.length > 1 ? int.tryParse(pieces.last.replaceAll('w', '')) ?? 0 : 0;
+          return (url: pieces.first, width: width);
+        }).where((entry) => entry.url.startsWith('http')).toList()
+          ..sort((a, b) => a.width.compareTo(b.width));
+        if (candidates.isNotEmpty) {
+          selected = candidates.firstWhere((entry) => entry.width >= 900, orElse: () => candidates.last).url;
+        }
+      }
+      if (selected != null && selected.startsWith('http')) found.add(selected);
+    }
+    return found.toList();
+  }
+
+  String _imageSource(Map<String, dynamic> image, {int targetWidth = 900}) {
+    final raw = (image['srcset'] ?? '').toString();
+    if (raw.isNotEmpty) {
+      final candidates = raw.split(',').map((part) {
+        final pieces = part.trim().split(RegExp(r'\\s+'));
+        final width = pieces.length > 1 ? int.tryParse(pieces.last.replaceAll('w', '')) ?? 0 : 0;
+        return (url: pieces.first, width: width);
+      }).where((entry) => entry.url.startsWith('http')).toList()
+        ..sort((a, b) => a.width.compareTo(b.width));
+      if (candidates.isNotEmpty) {
+        return candidates.firstWhere((entry) => entry.width >= targetWidth, orElse: () => candidates.last).url;
+      }
+    }
+    return (image['src'] ?? image['thumbnail'] ?? '').toString();
   }
 
   String _money(dynamic minorUnits, Map prices) {
@@ -196,7 +237,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           itemCount: images.length,
           onPageChanged: (index) => setState(() => _galleryIndex = index),
           itemBuilder: (context, index) {
-            final src = (images[index]['src'] ?? images[index]['thumbnail'] ?? '').toString();
+            final src = _imageSource(images[index]);
             return GestureDetector(
               onTap: allowZoom ? () => _openImage(index) : null,
               child: Container(
@@ -205,6 +246,10 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                 child: Stack(fit: StackFit.expand, children: [
                   ClipRRect(borderRadius: BorderRadius.circular(18),
                     child: Image.network(src, fit: fit,
+                      cacheWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(480, 1600).toInt(),
+                      gaplessPlayback: true,
+                      filterQuality: FilterQuality.medium,
+                      loadingBuilder: (context, child, progress) => progress == null ? child : const Center(child: CircularProgressIndicator(strokeWidth: 2)),
                       errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, size: 56))),
                   if (allowZoom)
                     const Positioned(right: 12, bottom: 12,
@@ -263,19 +308,38 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
   Widget _description(Map<String, dynamic> config) {
     final text = _plainText(product['description']);
+    final maxChars = ((config['description_max_chars'] ?? 100) as num).toInt().clamp(20, 2000);
+    final canExpand = text.length > maxChars;
+    final shownText = canExpand && !_descriptionExpanded ? '${text.substring(0, maxChars).trimRight()}…' : text;
     final imagesInDescription = config['show_description_images'] == false ? <String>[] : _descriptionImages();
+    final textColor = _color(config['text_color'], const Color(0xFF333333));
+    final imageWidth = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(360, 1440).toInt();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (config['show_description'] != false && text.isNotEmpty) ...[
         Text((config['section_title'] ?? 'Product description').toString(),
           style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
             color: _color(config['title_color'], const Color(0xFF24212B)))),
         const SizedBox(height: 8),
-        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55,
-          color: _color(config['text_color'], const Color(0xFF333333)))),
+        Text(shownText, style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55, color: textColor)),
+        if (canExpand)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _descriptionExpanded = !_descriptionExpanded),
+              style: TextButton.styleFrom(foregroundColor: _brandPurple, padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6)),
+              icon: Icon(_descriptionExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded),
+              label: Text((_descriptionExpanded
+                  ? (config['read_less_label'] ?? 'Read less')
+                  : (config['read_more_label'] ?? 'Read more')).toString(),
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
       ],
       for (final src in imagesInDescription) ...[
         const SizedBox(height: 12),
         ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(src, fit: BoxFit.contain,
+          width: double.infinity, cacheWidth: imageWidth, gaplessPlayback: true, filterQuality: FilterQuality.medium,
+          loadingBuilder: (context, child, progress) => progress == null ? child : const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
           errorBuilder: (_, __, ___) => const SizedBox.shrink())),
       ],
     ]);
