@@ -17,6 +17,8 @@ class ProductDetailsPage extends StatefulWidget {
     this.appBar,
     this.designerSections = const <Map<String, dynamic>>[],
     this.loadNativeProductData,
+    this.showWishlistAction = true,
+    this.showShareAction = true,
   });
 
   final Map<String, dynamic> product;
@@ -27,7 +29,9 @@ class ProductDetailsPage extends StatefulWidget {
   final Widget? floatingActionButton;
   final PreferredSizeWidget? appBar;
   final List<Map<String, dynamic>> designerSections;
-  final Future<Map<String, dynamic>> Function(int productId)? loadNativeProductData;\n  final bool showWishlistAction;\n  final bool showShareAction;
+  final Future<Map<String, dynamic>> Function(int productId)? loadNativeProductData;
+  final bool showWishlistAction;
+  final bool showShareAction;
 
   @override
   State<ProductDetailsPage> createState() => _ProductDetailsPageState();
@@ -373,8 +377,10 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       appBar: widget.appBar ?? AppBar(
         title: const Text('Product details'),
         actions: [
-          IconButton(onPressed: widget.onWishlist, icon: Icon(widget.isWishlisted ? Icons.favorite : Icons.favorite_border, color: widget.isWishlisted ? Colors.red : null)),
-          IconButton(onPressed: () => Share.share('$name\\n${product['permalink'] ?? ''}'), icon: const Icon(Icons.share_outlined)),
+          if (widget.showWishlistAction && _sectionConfig('product_details')['show_wishlist'] != false)
+            IconButton(onPressed: widget.onWishlist, icon: Icon(widget.isWishlisted ? Icons.favorite : Icons.favorite_border, color: widget.isWishlisted ? Colors.red : null)),
+          if (widget.showShareAction && _sectionConfig('product_details')['show_share'] != false)
+            IconButton(onPressed: () => Share.share('$name\\n${product['permalink'] ?? ''}'), icon: const Icon(Icons.share_outlined)),
         ],
       ),
       body: ListView(
