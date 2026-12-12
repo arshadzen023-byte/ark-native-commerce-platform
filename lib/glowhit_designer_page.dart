@@ -1738,7 +1738,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           : '${prices['currency_symbol'] ?? '₹'}${(rawPrice / divisor).toStringAsFixed(minor)}';
       final sampleName = (sample['name'] ?? 'Product title').toString();
       final description = (sample['description'] ?? sample['short_description'] ?? '')
-          .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\\s+'), ' ').trim();
+          .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
       final galleryFit = (properties['gallery_fit'] ?? 'contain').toString() == 'cover'
           ? BoxFit.cover : BoxFit.contain;
       final previewCard = Container(
