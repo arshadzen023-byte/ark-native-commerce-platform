@@ -140,6 +140,17 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           : <String, dynamic>{};
       if (properties['product_detail_component'] == true) return <String, dynamic>{...section, ...properties};
     }
+    // Compatibility with older stores that used one Product Grid/List as the
+    // combined Product Details component before the split page schema existed.
+    for (final section in widget.designerSections) {
+      final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+      if (type.startsWith('product') && !type.contains('gallery') && !type.contains('description') && !type.contains('attributes')) {
+        final properties = section['properties'] is Map
+            ? Map<String, dynamic>.from(section['properties'] as Map)
+            : <String, dynamic>{};
+        return <String, dynamic>{...section, ...properties};
+      }
+    }
     return <String, dynamic>{};
   }
 
