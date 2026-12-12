@@ -2355,7 +2355,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       return;
     }
     final layout = component.layout.toLowerCase();
-    final role = selectedPage == 'Home'
+    final role = selectedPage != 'Product'
         ? 'home_card'
         : layout.contains('gallery')
             ? 'gallery'
