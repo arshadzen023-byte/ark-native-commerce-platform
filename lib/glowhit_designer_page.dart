@@ -1049,12 +1049,16 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             'countdown_text_color', 'countdown_label_color',
             'product_detail_component', 'show_gallery', 'gallery_autoplay',
             'gallery_interval_seconds', 'auto_slide', 'auto_slide_interval_ms',
-            'gallery_height', 'gallery_fit', 'show_dots', 'allow_zoom',
-            'show_regular_price',
+            'gallery_height', 'gallery_fit', 'show_dots', 'show_image_count', 'allow_zoom',
+            'show_title', 'show_price', 'show_regular_price',
             'show_sale_price', 'show_discount', 'price_font_size',
             'show_description', 'show_description_images', 'text_font_size',
+            'description_font_size', 'description_max_chars', 'read_more_label', 'read_less_label',
             'section_title', 'show_sku', 'show_weight', 'show_vendor', 'show_category',
-            'show_gst', 'show_attributes',
+            'show_gst', 'show_stock', 'show_attributes',
+            'show_wishlist', 'show_share', 'show_add_to_cart', 'show_buy_now',
+            'show_product_image', 'product_image_height', 'show_product_title',
+            'show_product_price', 'show_product_discount',
           ];
           // Compatibility aliases (for example item_gap) may be normalized by
           // WordPress from their canonical field. Verify canonical design
