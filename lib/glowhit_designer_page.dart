@@ -904,8 +904,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             'gallery_interval_seconds', 'auto_slide', 'auto_slide_interval_ms',
             'gallery_height', 'gallery_fit', 'show_dots', 'allow_zoom',
             'show_regular_price',
-            'show_sale_price', 'show_discount', 'price_font_size',
-            'show_description', 'show_description_images', 'text_font_size',
+            'show_sale_price', 'show_discount', 'price_font_size', 'show_add_to_cart', 'show_buy_now', 'show_wishlist', 'show_share', 'show_image_count',
+            'show_description', 'show_description_images', 'text_font_size', 'description_max_chars', 'read_more_label', 'read_less_label',
+            'home_image_height', 'home_show_wishlist', 'home_show_share', 'home_show_add_to_cart', 'home_show_discount',
             'section_title', 'show_sku', 'show_weight', 'show_vendor', 'show_category',
             'show_gst', 'show_attributes',
           ];
