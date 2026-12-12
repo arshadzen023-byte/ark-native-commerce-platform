@@ -1716,9 +1716,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final divisor = minor == 0 ? 1 : (minor == 1 ? 10 : 100);
       final amount = prices.isEmpty ? (product['price_html'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), '') :
         '${prices['currency_symbol'] ?? '₹'}${(raw / divisor).toStringAsFixed(minor)}';
+      final tileHeight = (properties['product_image_height'] as num?)?.toDouble() ?? height;
+      final regular = double.tryParse((prices['regular_price'] ?? '').toString()) ?? 0;
+      final sale = double.tryParse((prices['sale_price'] ?? '').toString()) ?? 0;
+      final discount = regular > 0 && sale > 0 && sale < regular ? (((regular - sale) * 100) / regular).round() : 0;
       return SizedBox(
         width: tileWidth,
-        height: height.clamp(40, 500).toDouble(),
+        height: tileHeight.clamp(72, 700).toDouble(),
         child: Card(
           margin: EdgeInsets.zero,
           color: _designerSurface,
@@ -1738,15 +1742,22 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                           gaplessPlayback: true, filterQuality: FilterQuality.medium,
                           errorBuilder: (_, __, ___) => Container(color: _designerField, child: const Icon(Icons.broken_image_outlined))),
                   ),
-                  Positioned(
-                    right: 4, top: 4,
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (properties['show_wishlist'] != false)
-                        IconButton.filledTonal(onPressed: onEdit, icon: const Icon(Icons.favorite_border)),
-                      if (properties['show_share'] != false)
-                        IconButton.filledTonal(onPressed: onEdit, icon: const Icon(Icons.share_outlined)),
-                    ]),
-                  ),
+                  if (properties['show_wishlist'] != false || properties['show_share'] != false)
+                    Positioned(
+                      right: 4, top: 4,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (properties['show_wishlist'] != false)
+                          IconButton.filledTonal(onPressed: onEdit, icon: const Icon(Icons.favorite_border)),
+                        if (properties['show_share'] != false)
+                          IconButton.filledTonal(onPressed: onEdit, icon: const Icon(Icons.share_outlined)),
+                      ]),
+                    ),
+                  if (properties['show_product_discount'] != false && discount > 0)
+                    Positioned(left: 7, top: 7, child: DecoratedBox(
+                      decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(6)),
+                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                        child: Text('$discount% OFF', style: const TextStyle(color: Color(0xFF16734A), fontSize: 10, fontWeight: FontWeight.w800))),
+                    )),
                 ])),
               if (properties['show_product_title'] != false)
                 Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2),
@@ -3601,6 +3612,13 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               final suffix = value.toLowerCase().replaceFirst('${prefix} ', '').replaceAll(' ', '_');
               item.properties['designer_component_type'] = '${prefix}_${suffix}';
               item.properties['layout_variant'] = suffix;
+              if (item.type == 'Product') {
+                if (suffix == 'details') {
+                  item.properties['product_detail_component'] = true;
+                } else {
+                  item.properties.remove('product_detail_component');
+                }
+              }
               if (item.type == 'Banner') item.properties['type'] = item.properties['designer_component_type'];
               if (item.type == 'Category') item.properties['category_layout'] = suffix;
             });
