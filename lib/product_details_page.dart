@@ -169,6 +169,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final fit = (config['gallery_fit'] ?? 'contain').toString() == 'cover' ? BoxFit.cover : BoxFit.contain;
     final allowZoom = config['allow_zoom'] != false;
     final showDots = config['show_dots'] != false;
+    final showImageCount = config['show_image_count'] != false;
     if (images.isEmpty) {
       return Container(height: height, alignment: Alignment.center,
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
@@ -201,14 +202,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           },
         ),
       ),
-      if (images.length > 1 && showDots) ...[
+      if (images.length > 1 && (showDots || showImageCount)) ...[
         const SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(images.length, (index) =>
+        if (showDots) Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(images.length, (index) =>
           AnimatedContainer(duration: const Duration(milliseconds: 180), margin: const EdgeInsets.symmetric(horizontal: 3),
             width: _galleryIndex == index ? 18 : 7, height: 7,
             decoration: BoxDecoration(color: _galleryIndex == index ? _brandPurple : Colors.black26, borderRadius: BorderRadius.circular(8))))),
         const SizedBox(height: 5),
-        Text('${_galleryIndex + 1} / ${images.length}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+        if (showImageCount) Text('${_galleryIndex + 1} / ${images.length}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
       ],
     ]);
   }
@@ -256,7 +257,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
             color: _color(config['title_color'], const Color(0xFF24212B)))),
         const SizedBox(height: 8),
-        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? 15) as num).toDouble(), height: 1.55,
+        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55,
           color: _color(config['text_color'], const Color(0xFF333333)))),
       ],
       for (final src in imagesInDescription) ...[
@@ -282,6 +283,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
       if (config['show_vendor'] != false && vendor.trim().isNotEmpty) MapEntry('Vendor', vendor),
       if (config['show_category'] != false && categories.isNotEmpty) MapEntry('Category', categories),
+      if (config['show_stock'] != false && product['stock_status'] != null && (product['stock_status'] ?? '').toString().isNotEmpty)
+        MapEntry('Stock', product['is_in_stock'] == false || product['stock_status'] == 'outofstock' ? 'Out of stock' : ((product['stock_quantity'] != null && product['manage_stock'] == true) ? 'In stock · ${product['stock_quantity']} available' : 'In stock')),
     ];
     if (config['show_attributes'] != false && product['attributes'] is List) {
       for (final raw in (product['attributes'] as List).whereType<Map>()) {
