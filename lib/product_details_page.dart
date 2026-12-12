@@ -122,12 +122,19 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       final normalized = <String, dynamic>{...section, ...properties};
       if (type.contains(kind) || variant == kind.replaceFirst('product_', '')) return normalized;
     }
-    // A single Product Details component may control all the product fields.
+    // Legacy combined Product Details sections are accepted only when the
+    // section is not explicitly a Gallery, Description or Attributes role.
     for (final section in widget.designerSections) {
+      final role = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+      final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
-      if (properties['product_detail_component'] == true) return <String, dynamic>{...section, ...properties};
+      final isExplicitOtherRole = role.contains('gallery') || role.contains('description') ||
+          role.contains('attributes') || const ['gallery','description','attributes'].contains(variant);
+      if (!isExplicitOtherRole && properties['product_detail_component'] == true) {
+        return <String, dynamic>{...section, ...properties};
+      }
     }
     return <String, dynamic>{};
   }
