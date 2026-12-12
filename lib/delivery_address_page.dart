@@ -292,6 +292,24 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
     return '${rate['currency_symbol'] ?? '₹'}${(raw / divisor).toStringAsFixed(digits)}';
   }
 
+  Future<void> _completeAddress() async {
+    final chosen = <String, dynamic>{...address, 'label': addressLabel};
+    if (selectedSavedAddress >= 0 && selectedSavedAddress < savedAddresses.length) {
+      chosen['id'] = savedAddresses[selectedSavedAddress]['id'] ?? '';
+    }
+    final chosenCart = updatedCart.isNotEmpty ? updatedCart : await widget.api.getCart();
+    if (!mounted) return;
+    if (widget.embedded && widget.onAddressSaved != null) {
+      widget.onAddressSaved!(chosen, chosenCart);
+    } else {
+      Navigator.pop(context, {
+        'address': chosen,
+        'cart': chosenCart,
+        'shipping_selected': selectedRate != null,
+      });
+    }
+  }
+
   Widget field(String key, String label, {TextInputType type = TextInputType.text, bool required = true}) =>
     Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -441,6 +459,28 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
           const Padding(padding: EdgeInsets.symmetric(vertical: 28), child: Center(child: CircularProgressIndicator()))
         else if (!widget.formOnly && savedAddresses.isEmpty)
           const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Text('No saved addresses yet. Use the + icon above to add one.', textAlign: TextAlign.center)),
+        if (rates.isNotEmpty) ...[
+          Card(
+            margin: const EdgeInsets.only(bottom: 14),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Choose shipping method', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                for (final rate in rates)
+                  RadioListTile<String>(
+                    contentPadding: EdgeInsets.zero,
+                    value: (rate['rate_id'] ?? rate['id'] ?? '').toString(),
+                    groupValue: selectedRate,
+                    onChanged: busy ? null : (_) => selectRate(rate),
+                    title: Text((rate['name'] ?? rate['method_title'] ?? rate['rate_id'] ?? 'Delivery').toString()),
+                    subtitle: Text(ratePrice(rate)),
+                    activeColor: const Color(0xFF51408F),
+                  ),
+              ]),
+            ),
+          ),
+        ],
         if (formVisible) ...[
         DropdownButtonFormField<String>(
           value: addressLabel,
@@ -488,18 +528,20 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
             if (formVisible && !formKey.currentState!.validate()) return;
             try {
               await _saveCurrentAddress();
-              if (rates.isEmpty) { await calculateShipping(); return; }
-              final chosen = <String, dynamic>{...address, 'label': addressLabel};
-              if (selectedSavedAddress >= 0 && selectedSavedAddress < savedAddresses.length) {
-                chosen['id'] = savedAddresses[selectedSavedAddress]['id'] ?? '';
+              if (rates.isEmpty) {
+                await calculateShipping();
+                // If WooCommerce returned a preselected shipping rate, continue
+                // immediately instead of forcing the customer to tap twice.
+                if (rates.isNotEmpty && selectedRate != null && error == null) {
+                  await _completeAddress();
+                }
+                return;
               }
-              final chosenCart = updatedCart.isNotEmpty ? updatedCart : await widget.api.getCart();
-              if (!mounted) return;
-              if (widget.embedded && widget.onAddressSaved != null) {
-                widget.onAddressSaved!(chosen, chosenCart);
-              } else {
-                Navigator.pop(context, {'address': chosen, 'cart': chosenCart, 'shipping_selected': selectedRate != null || rates.isEmpty});
+              if (selectedRate == null) {
+                setState(() => error = 'Please choose a shipping method to continue.');
+                return;
               }
+              await _completeAddress();
             } catch (e) {
               if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
             }
