@@ -1811,7 +1811,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   style: const TextStyle(color: _designerPurple, fontWeight: FontWeight.w800)),
             ],
             if (properties['show_description_images'] != false)
-              for (final match in RegExp(r'<img[^>]+src=["\\']([^"\\']+)["\\']', caseSensitive: false).allMatches((sample['description'] ?? '').toString()))
+              for (final match in RegExp(r'''<img[^>]+src=["']([^"']+)["']''', caseSensitive: false).allMatches((sample['description'] ?? '').toString()))
                 if ((match.group(1) ?? '').startsWith('http'))
                   Padding(padding: const EdgeInsets.only(top: 8), child: Image.network(match.group(1)!,
                     height: 100, width: double.infinity, fit: BoxFit.contain, cacheWidth: imageCacheWidth,
