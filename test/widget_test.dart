@@ -831,4 +831,54 @@ void main() {
     expect(find.textContaining('18%'), findsOneWidget);
   });
 
+  testWidgets('legacy Product page does not repeat title and price for grid sections', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 88,
+        'name': 'Legacy product title',
+        'prices': {
+          'price': '12500',
+          'regular_price': '15000',
+          'sale_price': '12500',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+        'description': '<p>Legacy product description</p>',
+      },
+      designerSections: const [
+        {'type': 'product_grid', 'layout_variant': 'grid'},
+        {'type': 'product_grid', 'layout_variant': 'grid'},
+        {'type': 'product_grid', 'layout_variant': 'grid'},
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Legacy product title'), findsOneWidget);
+    expect(find.text('₹125.00'), findsOneWidget);
+  });
+
+  test('Product page layouts retain their own roles when legacy detail flag is enabled', () {
+    final layouts = <String, String>{
+      'Product Gallery': 'product_gallery',
+      'Product Details': 'product_details',
+      'Product Description': 'product_description',
+      'Product Attributes': 'product_attributes',
+    };
+    for (final entry in layouts.entries) {
+      final section = DesignerComponent(
+        id: entry.key,
+        type: 'Product',
+        title: entry.key,
+        layout: entry.key,
+        properties: const {'product_detail_component': true},
+      ).toPublishedSection();
+      expect(section['designer_component_type'], entry.value);
+    }
+  });
+
+
+
 }
