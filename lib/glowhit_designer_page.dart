@@ -1107,19 +1107,31 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'gallery_height': 360,
         'gallery_fit': 'contain',
         'show_dots': true,
+        'show_image_count': true,
         'allow_zoom': true,
         'show_title': true,
+        'show_price': true,
         'show_regular_price': true,
         'show_sale_price': true,
         'show_discount': true,
         'show_description': true,
         'show_description_images': true,
+        'description_font_size': 15,
+        'show_wishlist': true,
+        'show_share': true,
+        'show_add_to_cart': true,
+        'show_buy_now': true,
+        'show_stock': true,
         'show_sku': true,
         'show_weight': true,
         'show_vendor': true,
         'show_category': true,
         'show_gst': true,
         'show_attributes': true,
+        'show_product_image': true,
+        'show_product_title': true,
+        'show_product_price': true,
+        'show_product_discount': true,
         'title_font_size': 24,
         'price_font_size': 27,
         'background_color': '#FFFFFF',
@@ -2226,8 +2238,27 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     )));
   }
 
+  void _openProductSettingsFromMenu() {
+    setState(() => selectedPage = 'Product');
+    DesignerComponent? productComponent;
+    for (final component in currentComponents) {
+      if (component.type == 'Product' && component.properties['product_detail_component'] == true) {
+        productComponent = component;
+        break;
+      }
+    }
+    final selectedProductComponent = productComponent;
+    if (selectedProductComponent != null) {
+      setState(() => selectedId = selectedProductComponent.id);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Product page opened. Add a Product Details component to edit its settings.')));
+    }
+    Navigator.of(context).pop();
+  }
+
   Future<void> _openDesignerSettings() async {
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _DesignerSettingsPage(
+      onOpenProductSettings: _openProductSettingsFromMenu,
       saving: saving,
       publishing: publishing,
       navigationConfig: navigationConfig,
@@ -2325,6 +2356,7 @@ class _DesignerSettingsPage extends StatefulWidget {
     required this.onOpenAppBar,
     required this.onOpenFloatingActions,
     required this.onOpenNavigation,
+    required this.onOpenProductSettings,
     required this.onReorder,
     required this.onTemplates,
     required this.onMyTemplates,
@@ -2340,6 +2372,7 @@ class _DesignerSettingsPage extends StatefulWidget {
   final VoidCallback onOpenAppBar;
   final VoidCallback onOpenFloatingActions;
   final VoidCallback onOpenNavigation;
+  final VoidCallback onOpenProductSettings;
   final VoidCallback onReorder;
   final VoidCallback onTemplates;
   final VoidCallback onMyTemplates;
@@ -2429,6 +2462,18 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
                       onTap: working ? null : widget.onMyTemplates,
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  leading: const Icon(Icons.shopping_bag_outlined, color: _designerPurple),
+                  title: const Text('Product Settings', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Gallery, price, description, SKU, vendor, GST, stock and buttons'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: working ? null : widget.onOpenProductSettings,
                 ),
               ),
               const SizedBox(height: 12),
@@ -3305,6 +3350,18 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
           ),
         ],
         if (item.type == 'Product') ...[
+          if (item.properties['product_detail_component'] != true) ...[
+            _section('Home Product Card', [
+              _switch('Product image', 'show_product_image'),
+              _slider('Product image height', 'product_image_height', min: 72, max: 360),
+              _switch('Product title', 'show_product_title'),
+              _switch('Product price', 'show_product_price'),
+              _switch('Discount percentage', 'show_product_discount'),
+              _switch('Wishlist button', 'show_wishlist'),
+              _switch('Share button', 'show_share'),
+              _switch('Add to Cart button', 'show_add_to_cart'),
+            ]),
+          ],
           if (item.properties['product_detail_component'] == true) ...[
             _section('Product page fields', [
               _switch('Image gallery', 'show_gallery'),
@@ -3322,15 +3379,23 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                 onChanged: (value) { if (value != null) _change('gallery_fit', value); },
               ),
               _switch('Show image indicator dots', 'show_dots'),
+              _switch('Show image number (e.g. 3 / 4)', 'show_image_count'),
               _switch('Allow full-screen image zoom', 'allow_zoom'),
               _switch('Product title', 'show_title'),
               _slider('Title font size', 'title_font_size', min: 14, max: 42),
+              _switch('Product price', 'show_price'),
               _switch('Current / sale price', 'show_sale_price'),
               _switch('Regular price', 'show_regular_price'),
               _switch('Discount percentage', 'show_discount'),
               _slider('Price font size', 'price_font_size', min: 16, max: 40),
               _switch('Product description', 'show_description'),
+              _slider('Description text size', 'description_font_size', min: 10, max: 28),
               _switch('Images inside description', 'show_description_images'),
+              _switch('Wishlist button', 'show_wishlist'),
+              _switch('Share button', 'show_share'),
+              _switch('Add to Cart button', 'show_add_to_cart'),
+              _switch('Buy Now button', 'show_buy_now'),
+              _switch('Stock availability / quantity', 'show_stock'),
               _switch('SKU', 'show_sku'),
               _switch('Weight', 'show_weight'),
               _switch('Vendor', 'show_vendor'),

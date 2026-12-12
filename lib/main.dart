@@ -1145,9 +1145,20 @@ class _StoreHomeState extends State<StoreHome> {
     Map<String, dynamic> p, {
     double radius = 12,
     double elevation = 0.5,
+    Map<String, dynamic>? settings,
   }) {
     final id = (p['id'] as num?)?.toInt() ?? 0;
     final liked = wishlist.any((e) => e['id'] == id);
+    final cardSettings = settings ?? const <String, dynamic>{};
+    final showCardImage = cardSettings['show_product_image'] != false;
+    final showCardWishlist = cardSettings['show_wishlist'] != false;
+    final showCardShare = cardSettings['show_share'] != false;
+    final showCardAddToCart = cardSettings['show_add_to_cart'] != false;
+    final productImageHeight = ((cardSettings['product_image_height'] as num?)?.toDouble() ?? 160).clamp(72, 360).toDouble();
+    final cardPrices = p['prices'] is Map ? p['prices'] as Map : const {};
+    final regularMinor = int.tryParse((cardPrices['regular_price'] ?? p['regular_price'] ?? '').toString()) ?? 0;
+    final saleMinor = int.tryParse((cardPrices['sale_price'] ?? p['sale_price'] ?? '').toString()) ?? 0;
+    final cardDiscount = regularMinor > 0 && saleMinor > 0 && saleMinor < regularMinor ? (((regularMinor - saleMinor) * 100) / regularMinor).round() : 0;
     return Card(
       clipBehavior: Clip.antiAlias,
       elevation: elevation.clamp(0, 12).toDouble(),
@@ -1167,8 +1178,8 @@ class _StoreHomeState extends State<StoreHome> {
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Stack(fit: StackFit.expand, children: [
-            Container(
+          SizedBox(height: productImageHeight, child: Stack(fit: StackFit.expand, children: [
+            if (showCardImage) Container(
               color: Colors.white,
               child: imageUrl(p).isEmpty
                 ? const Icon(Icons.image_outlined, size: 44, color: Colors.black26)
@@ -1177,16 +1188,17 @@ class _StoreHomeState extends State<StoreHome> {
                     gaplessPlayback: true,
                     errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
             ),
-            Positioned(right: 4, top: 4, child: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton.filledTonal(onPressed: () => setState(() {
+            if (showCardWishlist || showCardShare) Positioned(right: 4, top: 4, child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (showCardWishlist) IconButton.filledTonal(onPressed: () => setState(() {
                 liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
               }), icon: Icon(liked ? Icons.favorite : Icons.favorite_border, color: liked ? Colors.red : null)),
-              IconButton.filledTonal(onPressed: () => Share.share('${p['name']}\\n${p['permalink'] ?? storeUrl}'), icon: const Icon(Icons.share_outlined)),
+              if (showCardShare) IconButton.filledTonal(onPressed: () => Share.share('${p['name']}\\n${p['permalink'] ?? storeUrl}'), icon: const Icon(Icons.share_outlined)),
             ])),
           ])),
-          Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2), child: Text((p['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: Text(price(p), style: const TextStyle(fontWeight: FontWeight.w800, color: purple))),
-          Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 7), child: SizedBox(width: double.infinity, child: FilledButton.tonal(onPressed: () => _addToCart(p), child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))))),
+          if (cardSettings['show_product_title'] != false) Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2), child: Text((p['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
+          if (cardSettings['show_product_price'] != false) Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: Text(price(p), style: const TextStyle(fontWeight: FontWeight.w800, color: purple))),
+          if (cardSettings['show_product_discount'] == true && cardDiscount > 0) Padding(padding: const EdgeInsets.fromLTRB(9, 2, 9, 2), child: Text('$cardDiscount% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w700, fontSize: 11))),
+          if (showCardAddToCart) Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 7), child: SizedBox(width: double.infinity, child: FilledButton.tonal(onPressed: () => _addToCart(p), child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))))),
         ]),
       ),
     );
@@ -2001,7 +2013,7 @@ class _StoreHomeState extends State<StoreHome> {
                 child: SizedBox(
                   width: cardWidth * childWidthFactor,
                   height: cardHeight,
-                  child: productCard(entry.value, radius: cardRadius, elevation: cardElevation),
+                  child: productCard(entry.value, radius: cardRadius, elevation: cardElevation, settings: config),
                 ),
               ),
             )).toList())

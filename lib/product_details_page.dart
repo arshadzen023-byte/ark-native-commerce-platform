@@ -169,6 +169,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final fit = (config['gallery_fit'] ?? 'contain').toString() == 'cover' ? BoxFit.cover : BoxFit.contain;
     final allowZoom = config['allow_zoom'] != false;
     final showDots = config['show_dots'] != false;
+    final showImageCount = config['show_image_count'] != false;
     if (images.isEmpty) {
       return Container(height: height, alignment: Alignment.center,
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
@@ -201,14 +202,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           },
         ),
       ),
-      if (images.length > 1 && showDots) ...[
+      if (images.length > 1 && (showDots || showImageCount)) ...[
         const SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(images.length, (index) =>
+        if (showDots) Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(images.length, (index) =>
           AnimatedContainer(duration: const Duration(milliseconds: 180), margin: const EdgeInsets.symmetric(horizontal: 3),
             width: _galleryIndex == index ? 18 : 7, height: 7,
             decoration: BoxDecoration(color: _galleryIndex == index ? _brandPurple : Colors.black26, borderRadius: BorderRadius.circular(8))))),
         const SizedBox(height: 5),
-        Text('${_galleryIndex + 1} / ${images.length}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+        if (showImageCount) Text('${_galleryIndex + 1} / ${images.length}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
       ],
     ]);
   }
@@ -228,18 +229,18 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           Text(name, style: TextStyle(fontSize: titleSize, height: 1.35, fontWeight: FontWeight.w700, color: titleColor)),
         const SizedBox(height: 10),
         Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 9, runSpacing: 5, children: [
-          if (config['show_sale_price'] != false && _salePrice.isNotEmpty)
+          if (config['show_price'] != false && config['show_sale_price'] != false && _salePrice.isNotEmpty)
             Text(_salePrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
-          if ((config['show_sale_price'] != false && _salePrice.isEmpty) || config['show_sale_price'] == false)
+          if (config['show_price'] != false && ((config['show_sale_price'] != false && _salePrice.isEmpty) || config['show_sale_price'] == false))
             Text(_currentPrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
-          if (config['show_regular_price'] != false && _regularPrice.isNotEmpty && _regularPrice != _currentPrice)
+          if (config['show_price'] != false && config['show_regular_price'] != false && _regularPrice.isNotEmpty && _regularPrice != _currentPrice)
             Text(_regularPrice, style: const TextStyle(fontSize: 16, color: Colors.black54, decoration: TextDecoration.lineThrough)),
-          if (config['show_discount'] != false && _discountPercent > 0)
+          if (config['show_price'] != false && config['show_discount'] != false && _discountPercent > 0)
             Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
               child: Text('$_discountPercent% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w800))),
         ]),
-        if ((product['short_description'] ?? '').toString().trim().isNotEmpty) ...[
+        if (config['show_short_description'] != false && (product['short_description'] ?? '').toString().trim().isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(_plainText(product['short_description']), style: TextStyle(color: textColor, height: 1.5)),
         ],
@@ -256,7 +257,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
             color: _color(config['title_color'], const Color(0xFF24212B)))),
         const SizedBox(height: 8),
-        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? 15) as num).toDouble(), height: 1.55,
+        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55,
           color: _color(config['text_color'], const Color(0xFF333333)))),
       ],
       for (final src in imagesInDescription) ...[
@@ -282,6 +283,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
       if (config['show_vendor'] != false && vendor.trim().isNotEmpty) MapEntry('Vendor', vendor),
       if (config['show_category'] != false && categories.isNotEmpty) MapEntry('Category', categories),
+      if (config['show_stock'] != false && product['stock_status'] != null && (product['stock_status'] ?? '').toString().isNotEmpty)
+        MapEntry('Stock', product['is_in_stock'] == false || product['stock_status'] == 'outofstock' ? 'Out of stock' : ((product['stock_quantity'] != null && product['manage_stock'] == true) ? 'In stock · ${product['stock_quantity']} available' : 'In stock')),
     ];
     if (config['show_attributes'] != false && product['attributes'] is List) {
       for (final raw in (product['attributes'] as List).whereType<Map>()) {
@@ -323,9 +326,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Widget _renderSection(Map<String, dynamic> section) {
     final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
     final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
+    // A single Product Details component is allowed to own the full page.
+    // In that case its published properties are inherited by the synthetic
+    // gallery, description and attributes sections added by build().
+    final inherited = _sectionConfig('product_details');
     final config = section['properties'] is Map
-      ? <String, dynamic>{...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
-      : section;
+      ? <String, dynamic>{...inherited, ...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
+      : <String, dynamic>{...inherited, ...section};
     if (section['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
     if (type.contains('gallery') || variant == 'gallery') return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
     if (type.contains('description') || variant == 'description') return _description(config);
@@ -343,12 +350,23 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Widget build(BuildContext context) {
     final name = (product['name'] ?? 'Product').toString();
     final sections = widget.designerSections.where((s) => s['visible'] != false).toList();
+    final gallerySettings = _sectionConfig('product_gallery');
+    final showAddToCart = gallerySettings['show_add_to_cart'] != false;
+    final showBuyNow = gallerySettings['show_buy_now'] != false;
     final effectiveSections = sections.isEmpty ? <Map<String, dynamic>>[
       {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
       {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
       {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
       {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
-    ] : sections;
+    ] : <Map<String, dynamic>>[
+      ...sections,
+      if (!sections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('gallery') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'gallery'))
+        {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
+      if (!sections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('description') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'description'))
+        {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
+      if (!sections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('attributes') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'attributes'))
+        {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
+    ];
     return Scaffold(
       appBar: widget.appBar ?? AppBar(
         title: const Text('Product details'),
@@ -367,16 +385,16 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         ],
       ),
       floatingActionButton: widget.floatingActionButton,
-      bottomNavigationBar: SafeArea(
+      bottomNavigationBar: (showAddToCart || showBuyNow) ? SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
           child: Row(children: [
-            Expanded(child: OutlinedButton.icon(onPressed: widget.onAddToCart, icon: const Icon(Icons.shopping_cart_outlined), label: const Text('ADD TO CART'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)))),
-            const SizedBox(width: 10),
-            Expanded(child: FilledButton(onPressed: widget.onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
+            if (showAddToCart) Expanded(child: OutlinedButton.icon(onPressed: widget.onAddToCart, icon: const Icon(Icons.shopping_cart_outlined), label: const Text('ADD TO CART'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)))),
+            if (showAddToCart && showBuyNow) const SizedBox(width: 10),
+            if (showBuyNow) Expanded(child: FilledButton(onPressed: widget.onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
           ]),
         ),
-      ),
+      ) : null,
     );
   }
 }
