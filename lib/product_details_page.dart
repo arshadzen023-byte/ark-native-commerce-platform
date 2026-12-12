@@ -350,17 +350,34 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Widget build(BuildContext context) {
     final name = (product['name'] ?? 'Product').toString();
     final sections = widget.designerSections.where((s) => s['visible'] != false).toList();
+    // Older published documents may contain several legacy product_grid
+    // entries without a native designer_component_type. On the Product page
+    // those entries all map to the combined details renderer; render only the
+    // first legacy block so title/price are not repeated as separate cards.
+    final normalizedSections = <Map<String, dynamic>>[];
+    var legacyDetailsRendered = false;
+    for (final section in sections) {
+      final role = (section['designer_component_type'] ?? '').toString().toLowerCase();
+      final legacyType = (section['type'] ?? '').toString().toLowerCase();
+      final isUnclassifiedLegacyProduct = role.isEmpty &&
+          const ['product_grid', 'product_carousel', 'product_list'].contains(legacyType);
+      if (isUnclassifiedLegacyProduct) {
+        if (legacyDetailsRendered) continue;
+        legacyDetailsRendered = true;
+      }
+      normalizedSections.add(section);
+    }
     final gallerySettings = _sectionConfig('product_gallery');
     final showAddToCart = gallerySettings['show_add_to_cart'] != false;
     final showBuyNow = gallerySettings['show_buy_now'] != false;
-    final effectiveSections = sections.isEmpty ? <Map<String, dynamic>>[
+    final effectiveSections = normalizedSections.isEmpty ? <Map<String, dynamic>>[
       {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
       {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
       {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
       {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
     ] : <Map<String, dynamic>>[
-      ...sections,
-      if (!sections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('gallery') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'gallery'))
+      ...normalizedSections,
+      if (!normalizedSections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('gallery') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'gallery'))
         {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
       if (!sections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('description') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'description'))
         {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
