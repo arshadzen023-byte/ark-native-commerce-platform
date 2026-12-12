@@ -326,9 +326,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Widget _renderSection(Map<String, dynamic> section) {
     final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
     final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
+    // A single Product Details component is allowed to own the full page.
+    // In that case its published properties are inherited by the synthetic
+    // gallery, description and attributes sections added by build().
+    final inherited = _sectionConfig('product_details');
     final config = section['properties'] is Map
-      ? <String, dynamic>{...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
-      : section;
+      ? <String, dynamic>{...inherited, ...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
+      : <String, dynamic>{...inherited, ...section};
     if (section['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
     if (type.contains('gallery') || variant == 'gallery') return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
     if (type.contains('description') || variant == 'description') return _description(config);
