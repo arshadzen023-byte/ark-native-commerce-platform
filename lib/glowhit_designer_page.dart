@@ -1704,6 +1704,97 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       );
     }
 
+    Widget productRolePreview() {
+      if (previewProducts.isEmpty) {
+        return SizedBox(
+          height: height.clamp(120, 500).toDouble(),
+          child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(
+              previewCatalogLoading ? 'Loading live product preview…' :
+                  (previewCatalogError ?? 'No WooCommerce product is available for preview.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: titleColor.withValues(alpha: .7), fontSize: 12),
+            ),
+            if (!previewCatalogLoading)
+              TextButton.icon(
+                onPressed: _loadPreviewCatalog,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Retry preview data'),
+              ),
+          ])),
+        );
+      }
+      final sample = previewProducts.first;
+      final sampleImages = sample['images'] is List ? sample['images'] as List : const [];
+      final imageUrls = sampleImages.whereType<Map>()
+          .map((image) => (image['src'] ?? image['thumbnail'] ?? '').toString())
+          .where((url) => url.isNotEmpty).toList();
+      final prices = sample['prices'] is Map ? sample['prices'] as Map : const {};
+      final minor = (prices['currency_minor_unit'] as num?)?.toInt() ?? 2;
+      final divisor = minor == 0 ? 1 : (minor == 1 ? 10 : 100);
+      final rawPrice = double.tryParse((prices['price'] ?? '').toString()) ?? 0;
+      final amount = prices.isEmpty
+          ? (sample['price_html'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), '')
+          : '${prices['currency_symbol'] ?? '₹'}${(rawPrice / divisor).toStringAsFixed(minor)}';
+      final sampleName = (sample['name'] ?? 'Product title').toString();
+      final description = (sample['description'] ?? sample['short_description'] ?? '')
+          .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\\s+'), ' ').trim();
+      final galleryFit = (properties['gallery_fit'] ?? 'contain').toString() == 'cover'
+          ? BoxFit.cover : BoxFit.contain;
+      final previewCard = Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: _designerSurface,
+          borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
+          border: Border.all(color: _designerBorder),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (layout.contains('gallery')) ...[
+            SizedBox(
+              height: (properties['gallery_height'] as num?)?.toDouble() ?? height.clamp(140, 360).toDouble(),
+              width: double.infinity,
+              child: imageUrls.isEmpty
+                  ? const Icon(Icons.image_outlined, size: 48)
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(radius.clamp(0, 24).toDouble()),
+                      child: Image.network(imageUrls.first, fit: galleryFit,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, size: 48)),
+                    ),
+            ),
+            if (properties['show_dots'] != false && imageUrls.length > 1)
+              Padding(padding: const EdgeInsets.only(top: 8), child: Center(
+                child: Text('●  ○  ○', style: TextStyle(color: _designerPurple.withValues(alpha: .8))),
+              )),
+          ] else if (layout.contains('description')) ...[
+            Text((properties['section_title'] ?? 'Product description').toString(),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 7),
+            if (properties['show_description'] != false)
+              Text(description.isEmpty ? 'Product description from WooCommerce' : description,
+                style: TextStyle(fontSize: (properties['text_font_size'] as num?)?.toDouble() ?? 14, height: 1.45)),
+          ] else if (layout.contains('attributes')) ...[
+            const Text('Product information', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            for (final entry in <String, dynamic>{
+              'SKU': sample['sku'],
+              'Category': (sample['categories'] as List? ?? const []).whereType<Map>().map((e) => e['name']).whereType<String>().join(', '),
+              'Weight': sample['weight'],
+              'Stock': sample['stock_status'],
+            }.entries)
+              if (entry.value != null && entry.value.toString().trim().isNotEmpty)
+                Padding(padding: const EdgeInsets.only(top: 7), child: Text('${entry.key}: ${entry.value}')),
+          ] else ...[
+            if (properties['show_title'] != false)
+              Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            if (properties['show_price'] != false)
+              Text(amount, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 24, fontWeight: FontWeight.w800)),
+          ],
+        ]),
+      );
+      return InkWell(onTap: onEdit, child: previewCard);
+    }
+
     Widget content;
     if (isBanner) {
       final slides = imageChildren.isEmpty ? <Map<String, dynamic>>[{'image_url': '', 'title': ''}] : imageChildren;
@@ -1793,6 +1884,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ),
         );
       }
+    } else if (isProduct && selectedPage == 'Product' &&
+        (layout.contains('gallery') || layout.contains('details') ||
+         layout.contains('description') || layout.contains('attributes'))) {
+      content = productRolePreview();
     } else if (isProduct || isCategory) {
       final count = isProduct ? visibleProductItems.length : categoryItems.length;
       final cardHeight = height.clamp(40, 500).toDouble();
