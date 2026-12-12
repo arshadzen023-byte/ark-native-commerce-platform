@@ -815,6 +815,7 @@ void main() {
     expect(find.text('₹1488.00'), findsOneWidget);
     expect(find.text('₹1999.00'), findsOneWidget);
     expect(find.text('26% OFF'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Soft cushioned footbed'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Soft cushioned footbed'), findsOneWidget);
     expect(find.text('ARK-SL-77'), findsOneWidget);
     expect(find.text('0.45 kg'), findsOneWidget);
@@ -847,6 +848,7 @@ void main() {
       onWishlist: () {},
     )));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Full product description from the store.'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Full product description from the store.'), findsOneWidget);
     expect(find.text('TENANT-901'), findsOneWidget);
     expect(find.text('0.50 kg'), findsOneWidget);
