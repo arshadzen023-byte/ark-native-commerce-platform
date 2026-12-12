@@ -1174,7 +1174,7 @@ class _StoreHomeState extends State<StoreHome> {
   }) {
     final id = (p['id'] as num?)?.toInt() ?? 0;
     final liked = wishlist.any((e) => e['id'] == id);
-    final cardSettings = _publishedHomeProductSettings();
+    final cardSettings = tab == 0 ? _publishedHomeProductSettings() : <String, dynamic>{};
     final showWishlist = cardSettings['home_show_wishlist'] != false;
     final showShare = cardSettings['home_show_share'] != false;
     final showAddToCart = cardSettings['home_show_add_to_cart'] != false;
