@@ -1171,10 +1171,11 @@ class _StoreHomeState extends State<StoreHome> {
     Map<String, dynamic> p, {
     double radius = 12,
     double elevation = 0.5,
+    Map<String, dynamic>? designerCardSettings,
   }) {
     final id = (p['id'] as num?)?.toInt() ?? 0;
     final liked = wishlist.any((e) => e['id'] == id);
-    final cardSettings = tab == 0 ? _publishedHomeProductSettings() : <String, dynamic>{};
+    final cardSettings = designerCardSettings ?? <String, dynamic>{};
     final showWishlist = cardSettings['home_show_wishlist'] != false;
     final showShare = cardSettings['home_show_share'] != false;
     final showAddToCart = cardSettings['home_show_add_to_cart'] != false;
@@ -2041,7 +2042,7 @@ class _StoreHomeState extends State<StoreHome> {
       final cards = rows.map((product) => SizedBox(
         width: cardWidth * childWidthFactor,
         height: cardHeight,
-        child: productCard(product, radius: cardRadius, elevation: cardElevation),
+        child: productCard(product, radius: cardRadius, elevation: cardElevation, designerCardSettings: config),
       )).toList();
       return Container(
         width: (MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble(),
@@ -2080,7 +2081,7 @@ class _StoreHomeState extends State<StoreHome> {
                 child: SizedBox(
                   width: cardWidth * childWidthFactor,
                   height: cardHeight,
-                  child: productCard(entry.value, radius: cardRadius, elevation: cardElevation),
+                  child: productCard(entry.value, radius: cardRadius, elevation: cardElevation, designerCardSettings: config),
                 ),
               ),
             )).toList())
@@ -2103,7 +2104,7 @@ class _StoreHomeState extends State<StoreHome> {
                     child: SizedBox(
                       width: childWidth,
                       height: productRowExtent,
-                      child: productCard(rows[index], radius: cardRadius, elevation: cardElevation),
+                      child: productCard(rows[index], radius: cardRadius, elevation: cardElevation, designerCardSettings: config),
                     ),
                   );
                 },
