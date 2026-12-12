@@ -185,7 +185,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final raw = (image['srcset'] ?? '').toString();
     if (raw.isNotEmpty) {
       final candidates = raw.split(',').map((part) {
-        final pieces = part.trim().split(RegExp(r'\\s+'));
+        final pieces = part.trim().split(RegExp(r'\s+'));
         final width = pieces.length > 1 ? int.tryParse(pieces.last.replaceAll('w', '')) ?? 0 : 0;
         return (url: pieces.first, width: width);
       }).where((entry) => entry.url.startsWith('http')).toList()
