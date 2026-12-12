@@ -17,6 +17,19 @@ import 'designer_app_bar.dart';
 
 import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
+// Decode the tenant-scoped local Designer snapshot used to recover edits when
+// WordPress rejects a draft/publish round-trip. Keep explicit false values intact.
+Map<String, dynamic>? decodeDesignerDraftSnapshot(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return null;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map || decoded['pages'] is! Map) return null;
+    return Map<String, dynamic>.from(decoded);
+  } catch (_) {
+    return null;
+  }
+}
+
 // Match the dark, purple-accented native Designer reference supplied by the user.
 const _designerPurple = Color(0xFF7650B8);
 const _designerBackground = Color(0xFFF7F7FA);
@@ -332,6 +345,8 @@ class GlowHitDesignerPage extends StatefulWidget {
 
 class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   static String get _storageKey => ArkTenantScope.key('designer_draft_v1');
+  // A server-rejected publish must not cause _loadDraft to discard the local edits.
+  static String get _pendingSyncKey => ArkTenantScope.key('designer_pending_server_sync_v1');
   static const _pages = ['Home', 'Search', 'Categories', 'Wishlist', 'Product', 'Account'];
   static const _layoutTypes = <String, List<String>>{
     'Banner': ['Banner Grid', 'Banner List', 'Banner Scroll', 'Banner Slider'],
@@ -581,8 +596,33 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     );
   }
 
+  void _restoreLocalDesignerDraft(Map<String, dynamic> decoded) {
+    final rawPages = Map<String, dynamic>.from(decoded['pages'] as Map);
+    pages = rawPages.map((key, value) => MapEntry(
+      key,
+      (value is List ? value : const <dynamic>[])
+          .whereType<Map>()
+          .map((item) => DesignerComponent.fromJson(Map<String, dynamic>.from(item)))
+          .toList(),
+    ));
+    if (decoded['templates'] is Map) {
+      templates = Map<String, dynamic>.from(decoded['templates'] as Map);
+    }
+    navigationConfig = DesignerNavigationConfig.fromJson(decoded['navigation_bar']);
+    appBarConfig = DesignerAppBarConfig(
+      json: decoded['app_bar'] is Map
+          ? Map<String, dynamic>.from(decoded['app_bar'] as Map)
+          : const {},
+    );
+    floatingActions = decoded['floating_actions'] is Map
+        ? Map<String, dynamic>.from(decoded['floating_actions'] as Map)
+        : <String, dynamic>{};
+  }
+
   Future<void> _loadDraft() async {
     final prefs = await SharedPreferences.getInstance();
+    final pendingLocalSync = prefs.getBool(_pendingSyncKey) == true;
+    final localDraft = decodeDesignerDraftSnapshot(prefs.getString(_storageKey));
     var loadedRemote = false;
     if (widget.loadRemoteConfig) {
       try {
@@ -704,32 +744,14 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       }
     }
 
-    // A device draft is a fallback only. It must never overwrite a newer
-    // WordPress configuration just because a local cache exists.
-    if (!loadedRemote) {
-      final raw = prefs.getString(_storageKey);
-      if (raw != null) {
-        try {
-          final decoded = jsonDecode(raw);
-          if (decoded is Map && decoded['pages'] is Map) {
-            pages = (decoded['pages'] as Map).map((key, value) => MapEntry(
-              key.toString(),
-              (value as List).whereType<Map>().map((item) =>
-                DesignerComponent.fromJson(Map<String, dynamic>.from(item))).toList(),
-            ));
-            if (decoded['templates'] is Map) {
-              templates = Map<String, dynamic>.from(decoded['templates'] as Map);
-            }
-            navigationConfig = DesignerNavigationConfig.fromJson(decoded['navigation_bar']);
-            appBarConfig = DesignerAppBarConfig(json: decoded['app_bar'] is Map ? Map<String, dynamic>.from(decoded['app_bar'] as Map) : const {});
-            floatingActions = decoded['floating_actions'] is Map
-                ? Map<String, dynamic>.from(decoded['floating_actions'] as Map)
-                : <String, dynamic>{};
-          }
-        } catch (_) {
-          error = 'Saved draft could not be read. A fresh draft was loaded.';
-        }
-      }
+    // A pending local snapshot takes priority over an older server document.
+    // The remote document above is still retained as wordpressConfig so the
+    // next Save/Publish can merge against the current server baseline.
+    if (pendingLocalSync && localDraft != null) {
+      _restoreLocalDesignerDraft(localDraft);
+      error = 'Unconfirmed local Designer changes restored. Publish again to sync with WordPress.';
+    } else if (!loadedRemote && localDraft != null) {
+      _restoreLocalDesignerDraft(localDraft);
     }
 
     for (final page in _pages) {
@@ -923,6 +945,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       }
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, localJson);
+      // Set this before the network request. If WordPress rejects/changes any
+      // field, the next Designer launch restores this exact local snapshot.
+      await prefs.setBool(_pendingSyncKey, true);
       try {
         final response = await ArkCustomerApi(widget.token).request('designer/config', method: 'POST', body: {
           'config': publishedConfig,
@@ -1169,6 +1194,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         }
         wordpressConfig = acceptedConfig;
         await prefs.setString(ArkTenantScope.key('designer_last_server_sync'), DateTime.now().toUtc().toIso8601String());
+        await prefs.remove(_pendingSyncKey);
       } catch (e) {
         // The device draft remains recoverable, but do not claim that the server saved it.
         if (mounted) {
