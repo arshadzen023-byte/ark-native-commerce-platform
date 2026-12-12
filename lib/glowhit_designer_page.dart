@@ -681,19 +681,35 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           type: item['type'] as String,
           title: item['title'] as String,
           layout: item['layout'] as String,
-          properties: page == 'Product' ? <String, dynamic>{
-            'product_detail_component': true,
-            'show_gallery': true, 'gallery_autoplay': true,
-            'gallery_interval_seconds': 3, 'gallery_height': 360,
-            'gallery_fit': 'contain', 'show_dots': true, 'allow_zoom': true,
-            'show_title': true, 'show_regular_price': true,
-            'show_sale_price': true, 'show_discount': true,
-            'show_description': true, 'show_description_images': true,
-            'show_sku': true, 'show_weight': true,
-            'show_vendor': true, 'show_category': true,
-            'show_gst': true, 'show_attributes': true,
-            'title_font_size': 24, 'price_font_size': 27,
-          } : <String, dynamic>{},
+          properties: page == 'Product'
+              ? switch ((item['layout'] as String).toLowerCase()) {
+                  'product gallery' => <String, dynamic>{
+                    'show_gallery': true, 'gallery_autoplay': true,
+                    'gallery_interval_seconds': 3, 'gallery_height': 360,
+                    'gallery_fit': 'contain', 'show_dots': true,
+                    'show_image_count': true, 'allow_zoom': true,
+                  },
+                  'product description' => <String, dynamic>{
+                    'show_description': true, 'show_description_images': true,
+                    'description_font_size': 15, 'description_max_chars': 100,
+                    'read_more_label': 'Read more', 'read_less_label': 'Read less',
+                    'section_title': 'Product description',
+                  },
+                  'product attributes' => <String, dynamic>{
+                    'show_sku': true, 'show_weight': true, 'show_vendor': true,
+                    'show_category': true, 'show_gst': true, 'show_stock': true,
+                    'show_attributes': true, 'section_title': 'Product specifications',
+                  },
+                  _ => <String, dynamic>{
+                    'product_detail_component': true,
+                    'show_title': true, 'show_price': true, 'show_regular_price': true,
+                    'show_sale_price': true, 'show_discount': true,
+                    'show_wishlist': true, 'show_share': true,
+                    'show_add_to_cart': true, 'show_buy_now': true,
+                    'title_font_size': 24, 'price_font_size': 27,
+                  },
+                }
+              : <String, dynamic>{},
         )).toList());
     }
     if (pages[selectedPage]?.isNotEmpty == true) selectedId = pages[selectedPage]!.first.id;
