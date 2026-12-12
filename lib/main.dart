@@ -1154,6 +1154,11 @@ class _StoreHomeState extends State<StoreHome> {
     final showCardWishlist = cardSettings['show_wishlist'] != false;
     final showCardShare = cardSettings['show_share'] != false;
     final showCardAddToCart = cardSettings['show_add_to_cart'] != false;
+    final productImageHeight = ((cardSettings['product_image_height'] as num?)?.toDouble() ?? 160).clamp(72, 360).toDouble();
+    final cardPrices = p['prices'] is Map ? p['prices'] as Map : const {};
+    final regularMinor = int.tryParse((cardPrices['regular_price'] ?? p['regular_price'] ?? '').toString()) ?? 0;
+    final saleMinor = int.tryParse((cardPrices['sale_price'] ?? p['sale_price'] ?? '').toString()) ?? 0;
+    final cardDiscount = regularMinor > 0 && saleMinor > 0 && saleMinor < regularMinor ? (((regularMinor - saleMinor) * 100) / regularMinor).round() : 0;
     return Card(
       clipBehavior: Clip.antiAlias,
       elevation: elevation.clamp(0, 12).toDouble(),
@@ -1173,7 +1178,7 @@ class _StoreHomeState extends State<StoreHome> {
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Stack(fit: StackFit.expand, children: [
+          SizedBox(height: productImageHeight, child: Stack(fit: StackFit.expand, children: [
             if (showCardImage) Container(
               color: Colors.white,
               child: imageUrl(p).isEmpty
