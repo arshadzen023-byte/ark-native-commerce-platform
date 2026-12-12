@@ -3327,7 +3327,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     final isGallery = layout.contains('gallery');
     final isDescription = layout.contains('description');
     final isAttributes = layout.contains('attributes');
-    final isDetails = layout.contains('details') || item.properties['product_detail_component'] == true;
+    final isDetails = layout.contains('details') || (item.properties['product_detail_component'] == true && !isGallery && !isDescription && !isAttributes);
     final isHomeCard = !isGallery && !isDescription && !isAttributes && !isDetails;
     return ListView(
       padding: const EdgeInsets.all(14),
