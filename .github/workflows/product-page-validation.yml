@@ -55,7 +55,7 @@ jobs:
           kotlin = gradle.suffix == ".kts"
           text = gradle.read_text(encoding="utf-8")
           enabled = "isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true"
-          match = re.search(r"(?m)^\\s*compileOptions\\s*\\{", text)
+          match = re.search(r"(?m)^\s*compileOptions\s*\{", text)
           if match:
               opening = text.find("{", match.start())
               depth = 0
@@ -69,12 +69,12 @@ jobs:
                           break
               if closing < 0: raise SystemExit("Could not parse compileOptions block.")
               if "coreLibraryDesugaringEnabled" not in text[opening:closing]:
-                  text = text[:closing] + "\\n        " + enabled + "\\n" + text[closing:]
+                  text = text[:closing] + "\n        " + enabled + "\n" + text[closing:]
           else:
-              text += "\\nandroid { compileOptions { " + enabled + " } }\\n"
+              text += "\nandroid { compileOptions { " + enabled + " } }\n"
           dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' if kotlin else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'"
           if "desugar_jdk_libs" not in text:
-              text += "\\ndependencies { " + dependency + " }\\n"
+              text += "\ndependencies { " + dependency + " }\n"
           gradle.write_text(text, encoding="utf-8")
           PY
       - name: Compile Android release APK
