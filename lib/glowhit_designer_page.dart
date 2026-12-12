@@ -1848,7 +1848,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ? (((regularRaw - saleRaw) * 100) / regularRaw).round() : 0;
       final description = (sample['description'] ?? sample['short_description'] ?? '')
           .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-      final descriptionLimit = ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000);
+      final descriptionLimit = ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000).toInt();
       final galleryFit = (properties['gallery_fit'] ?? 'contain').toString() == 'cover'
           ? BoxFit.cover : BoxFit.contain;
       final previewCard = Container(
