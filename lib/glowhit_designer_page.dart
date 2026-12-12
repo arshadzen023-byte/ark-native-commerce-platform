@@ -2240,7 +2240,18 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
   void _openProductSettingsFromMenu() {
     setState(() => selectedPage = 'Product');
-    final productComponent = currentComponents.where((component) => component.type == 'Product').cast<DesignerComponent?>().firstWhere((component) => component != null && component.properties['product_detail_component'] == true, orElse: () => currentComponents.where((component) => component.type == 'Product').cast<DesignerComponent?>().firstOrNull);
+    DesignerComponent? productComponent;
+    for (final component in currentComponents) {
+      if (component.type == 'Product' && component.properties['product_detail_component'] == true) {
+        productComponent = component;
+        break;
+      }
+    }
+    if (productComponent == null) {
+      for (final component in currentComponents) {
+        if (component.type == 'Product') { productComponent = component; break; }
+      }
+    }
     if (productComponent != null) {
       setState(() => selectedId = productComponent.id);
     } else if (mounted) {
