@@ -2247,8 +2247,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         break;
       }
     }
-    if (productComponent != null) {
-      setState(() => selectedId = productComponent.id);
+    final selectedProductComponent = productComponent;
+    if (selectedProductComponent != null) {
+      setState(() => selectedId = selectedProductComponent.id);
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Product page opened. Add a Product Details component to edit its settings.')));
     }
