@@ -1174,6 +1174,12 @@ class _StoreHomeState extends State<StoreHome> {
   }) {
     final id = (p['id'] as num?)?.toInt() ?? 0;
     final liked = wishlist.any((e) => e['id'] == id);
+    final cardSettings = _publishedHomeProductSettings();
+    final showWishlist = cardSettings['home_show_wishlist'] != false;
+    final showShare = cardSettings['home_show_share'] != false;
+    final showAddToCart = cardSettings['home_show_add_to_cart'] != false;
+    final showDiscount = cardSettings['home_show_discount'] != false;
+    final imageHeight = (cardSettings['home_image_height'] as num?)?.toDouble() ?? 190;
     return Card(
       clipBehavior: Clip.antiAlias,
       elevation: elevation.clamp(0, 12).toDouble(),
@@ -1204,12 +1210,20 @@ class _StoreHomeState extends State<StoreHome> {
                     errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
             ),
             if (showWishlist || showShare)
+              if (showWishlist || showShare)
               Positioned(right: 4, top: 4, child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (showWishlist) IconButton.filledTonal(onPressed: () => setState(() {
                   liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
                 }), icon: Icon(liked ? Icons.favorite : Icons.favorite_border, color: liked ? Colors.red : null)),
                 if (showShare) IconButton.filledTonal(onPressed: () => Share.share('${p['name']}\\n${p['permalink'] ?? storeUrl}'), icon: const Icon(Icons.share_outlined)),
               ])),
+            if (showDiscount && _productDiscountPercent(p) > 0)
+              Positioned(left: 7, top: 7, child: DecoratedBox(
+                decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  child: Text('${_productDiscountPercent(p)}% OFF', style: const TextStyle(color: Color(0xFF16734A), fontSize: 10, fontWeight: FontWeight.w800))),
+              )),
+          ])),
             if (showDiscount && _productDiscountPercent(p) > 0)
               Positioned(left: 7, top: 7, child: DecoratedBox(
                 decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
