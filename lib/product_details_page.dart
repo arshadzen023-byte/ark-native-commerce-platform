@@ -218,7 +218,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
             width: _galleryIndex == index ? 18 : 7, height: 7,
             decoration: BoxDecoration(color: _galleryIndex == index ? _brandPurple : Colors.black26, borderRadius: BorderRadius.circular(8))))),
         const SizedBox(height: 5),
-        Text('${_galleryIndex + 1} / ${images.length}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+        if (config['show_image_count'] != false) Text('${_galleryIndex + 1} / ${images.length}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
       ],
     ]);
   }
