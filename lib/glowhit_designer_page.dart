@@ -681,19 +681,53 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           type: item['type'] as String,
           title: item['title'] as String,
           layout: item['layout'] as String,
-          properties: page == 'Product' ? <String, dynamic>{
-            'product_detail_component': true,
-            'show_gallery': true, 'gallery_autoplay': true,
-            'gallery_interval_seconds': 3, 'gallery_height': 360,
-            'gallery_fit': 'contain', 'show_dots': true, 'allow_zoom': true,
-            'show_title': true, 'show_regular_price': true,
-            'show_sale_price': true, 'show_discount': true,
-            'show_description': true, 'show_description_images': true,
-            'show_sku': true, 'show_weight': true,
-            'show_vendor': true, 'show_category': true,
-            'show_gst': true, 'show_attributes': true,
-            'title_font_size': 24, 'price_font_size': 27,
-          } : <String, dynamic>{},
+          properties: page == 'Product'
+              ? switch ((item['layout'] as String).toLowerCase()) {
+                  'product gallery' => <String, dynamic>{
+                    'designer_component_type': 'product_gallery', 'layout_variant': 'gallery',
+                    'show_gallery': true, 'gallery_autoplay': false,
+                    'gallery_interval_seconds': 3, 'gallery_height': 360,
+                    'gallery_fit': 'contain', 'show_dots': true,
+                    'show_image_count': true, 'allow_zoom': true,
+                  },
+                  'product details' => <String, dynamic>{
+                    'designer_component_type': 'product_details', 'layout_variant': 'details',
+                    'product_detail_component': true, 'show_title': true,
+                    'show_price': true, 'show_sale_price': true,
+                    'show_regular_price': true, 'show_discount': true,
+                    'title_font_size': 24, 'price_font_size': 27,
+                    'show_wishlist': true, 'show_share': true,
+                    'show_add_to_cart': true, 'show_buy_now': true,
+                  },
+                  'product description' => <String, dynamic>{
+                    'designer_component_type': 'product_description', 'layout_variant': 'description',
+                    'show_description': true, 'show_description_images': true,
+                    'description_font_size': 15, 'description_max_chars': 100,
+                    'read_more_label': 'Read more', 'read_less_label': 'Read less',
+                    'section_title': 'Product description',
+                  },
+                  'product attributes' => <String, dynamic>{
+                    'designer_component_type': 'product_attributes', 'layout_variant': 'attributes',
+                    'show_sku': true, 'show_weight': true, 'show_vendor': true,
+                    'show_category': true, 'show_gst': true, 'show_stock': true,
+                    'show_attributes': true, 'section_title': 'Product information',
+                  },
+                  _ => <String, dynamic>{
+                    'show_product_image': true, 'product_image_height': 190,
+                    'show_product_title': true, 'show_product_price': true,
+                    'show_product_discount': true, 'show_wishlist': true,
+                    'show_share': true, 'show_add_to_cart': true,
+                    'source': 'latest',
+                  },
+                }
+              : item['type'] == 'Product'
+                  ? <String, dynamic>{
+                      'show_product_image': true, 'product_image_height': 190,
+                      'show_product_title': true, 'show_product_price': true,
+                      'show_product_discount': true, 'show_wishlist': true,
+                      'show_share': true, 'show_add_to_cart': true, 'source': 'latest',
+                    }
+                  : <String, dynamic>{},
         )).toList());
     }
     if (pages[selectedPage]?.isNotEmpty == true) selectedId = pages[selectedPage]!.first.id;
@@ -3512,97 +3546,100 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
           ),
         ],
         if (item.type == 'Product') ...[
-          if (item.properties['product_detail_component'] != true) ...[
-            _section('Home Product Card', [
-              _switch('Product image', 'show_product_image'),
-              _slider('Product image height', 'product_image_height', min: 72, max: 360),
-              _switch('Product title', 'show_product_title'),
-              _switch('Product price', 'show_product_price'),
-              _switch('Discount percentage', 'show_product_discount'),
-              _switch('Wishlist button', 'show_wishlist'),
-              _switch('Share button', 'show_share'),
-              _switch('Add to Cart button', 'show_add_to_cart'),
-            ]),
-          ],
-          if (item.properties['product_detail_component'] == true) ...[
-            _section('Product page fields', [
-              _switch('Image gallery', 'show_gallery'),
+          if (item.layout.toLowerCase().contains('gallery')) ...[
+            _section('Product Gallery Settings', [
+              _switch('Show image gallery', 'show_gallery'),
               _switch('Automatic image slider', 'gallery_autoplay'),
-              _slider('Image slider interval (seconds)', 'gallery_interval_seconds', min: 1, max: 15),
-              _slider('Gallery height', 'gallery_height', min: 180, max: 700),
+              if (item.properties['gallery_autoplay'] == true)
+                _slider('Image slider interval (seconds)', 'gallery_interval_seconds', min: 1, max: 15),
+              _slider('Gallery image height', 'gallery_height', min: 180, max: 700),
               DropdownButtonFormField<String>(
-                initialValue: ['contain', 'cover'].contains((item.properties['gallery_fit'] ?? 'contain').toString())
-                    ? (item.properties['gallery_fit'] ?? 'contain').toString() : 'contain',
+                initialValue: ['contain', 'cover'].contains((item.properties['gallery_fit'] ?? 'contain').toString()) ? (item.properties['gallery_fit'] ?? 'contain').toString() : 'contain',
                 decoration: const InputDecoration(labelText: 'Gallery image fit'),
-                items: const [
-                  DropdownMenuItem(value: 'contain', child: Text('Contain · show full image')),
-                  DropdownMenuItem(value: 'cover', child: Text('Cover · fill gallery area')),
-                ],
+                items: const [DropdownMenuItem(value: 'contain', child: Text('Contain · full image')), DropdownMenuItem(value: 'cover', child: Text('Cover · fill area'))],
                 onChanged: (value) { if (value != null) _change('gallery_fit', value); },
               ),
-              _switch('Show image indicator dots', 'show_dots'),
-              _switch('Show image number (e.g. 3 / 4)', 'show_image_count'),
-              _switch('Allow full-screen image zoom', 'allow_zoom'),
-              _switch('Product title', 'show_title'),
-              _slider('Title font size', 'title_font_size', min: 14, max: 42),
-              _switch('Product price', 'show_price'),
-              _switch('Current / sale price', 'show_sale_price'),
-              _switch('Regular price', 'show_regular_price'),
-              _switch('Discount percentage', 'show_discount'),
-              _slider('Price font size', 'price_font_size', min: 16, max: 40),
-              _switch('Product description', 'show_description'),
-              _slider('Description text size', 'description_font_size', min: 10, max: 28),
-              _switch('Images inside description', 'show_description_images'),
-              _switch('Wishlist button', 'show_wishlist'),
-              _switch('Share button', 'show_share'),
-              _switch('Add to Cart button', 'show_add_to_cart'),
-              _switch('Buy Now button', 'show_buy_now'),
-              _switch('Stock availability / quantity', 'show_stock'),
-              _switch('SKU', 'show_sku'),
-              _switch('Weight', 'show_weight'),
-              _switch('Vendor', 'show_vendor'),
-              _switch('Category', 'show_category'),
-              _switch('GST / tax details', 'show_gst'),
-              _switch('Product attributes', 'show_attributes'),
-              _colorChoice('Product title colour', 'title_color', const ['#24212B', '#51408F', '#FFFFFF', '#B23B32']),
-              _colorChoice('Product text colour', 'text_color', const ['#24212B', '#51408F', '#FFFFFF', '#16734A']),
-              _colorChoice('Section background', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#202033']),
+              _switch('Show image dots', 'show_dots'),
+              _switch('Show image number', 'show_image_count'),
+              _switch('Allow full-screen zoom', 'allow_zoom'),
             ]),
           ],
-          DropdownButtonFormField<String>(
-            initialValue: (item.properties['source'] ?? 'featured').toString(),
-            decoration: const InputDecoration(labelText: 'Product source'),
-            items: const [
-              DropdownMenuItem(value: 'latest', child: Text('Latest / New Arrival')),
-              DropdownMenuItem(value: 'featured', child: Text('Featured')),
-              DropdownMenuItem(value: 'category', child: Text('Category')),
-              DropdownMenuItem(value: 'tag', child: Text('Product Tag')),
-              DropdownMenuItem(value: 'on_sale', child: Text('On Sale')),
-              DropdownMenuItem(value: 'wishlist', child: Text('Wishlist')),
-              DropdownMenuItem(value: 'best_selling', child: Text('Best Selling')),
-              DropdownMenuItem(value: 'top_rated', child: Text('Top Rated')),
-            ],
-            onChanged: (value) {
-              if (value == null) return;
-              setState(() {
-                item.properties['source'] = value;
-                item.properties['source_id'] = 0;
-                if (value == 'category') {
-                  item.properties['category_id'] = 0;
-                } else if (value == 'tag') {
-                  item.properties['tag_id'] = 0;
-                }
-              });
-              widget.onChanged();
-            },
-          ),
-          if (['category','tag'].contains(item.properties['source']))
-            TextFormField(
-              initialValue: (item.properties['source_id'] ?? 0).toString(),
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: '${item.properties['source'] == 'tag' ? 'Tag' : 'Category'} ID'),
-              onChanged: (value) => _change('source_id', int.tryParse(value) ?? 0),
+          if (item.layout.toLowerCase().contains('details')) ...[
+            _section('Product Title & Price', [
+              _switch('Show product title', 'show_title'),
+              _slider('Title font size', 'title_font_size', min: 14, max: 42),
+              _switch('Show price', 'show_price'),
+              _switch('Show sale price', 'show_sale_price'),
+              _switch('Show regular price', 'show_regular_price'),
+              _switch('Show discount percentage', 'show_discount'),
+              _slider('Price font size', 'price_font_size', min: 16, max: 40),
+            ]),
+            _section('Product Actions', [
+              _switch('Show Wishlist', 'show_wishlist'),
+              _switch('Show Share', 'show_share'),
+              _switch('Show Add to Cart', 'show_add_to_cart'),
+              _switch('Show Buy Now', 'show_buy_now'),
+            ]),
+          ],
+          if (item.layout.toLowerCase().contains('description')) ...[
+            _section('Description Settings', [
+              _switch('Show description', 'show_description'),
+              _slider('Description text size', 'description_font_size', min: 10, max: 28),
+              _slider('Characters before Read more', 'description_max_chars', min: 20, max: 500),
+              _switch('Show images inside description', 'show_description_images'),
+              TextFormField(initialValue: (item.properties['read_more_label'] ?? 'Read more').toString(), decoration: const InputDecoration(labelText: 'Read more button label'), onChanged: (value) => _change('read_more_label', value)),
+              TextFormField(initialValue: (item.properties['read_less_label'] ?? 'Read less').toString(), decoration: const InputDecoration(labelText: 'Read less button label'), onChanged: (value) => _change('read_less_label', value)),
+            ]),
+          ],
+          if (item.layout.toLowerCase().contains('attributes')) ...[
+            _section('Product Information Fields', [
+              _switch('Show SKU', 'show_sku'),
+              _switch('Show Category', 'show_category'),
+              _switch('Show Vendor', 'show_vendor'),
+              _switch('Show GST / Tax', 'show_gst'),
+              _switch('Show Weight', 'show_weight'),
+              _switch('Show Stock status and quantity', 'show_stock'),
+              _switch('Show product attributes', 'show_attributes'),
+            ]),
+          ],
+          if (!item.layout.toLowerCase().contains('gallery') &&
+              !item.layout.toLowerCase().contains('details') &&
+              !item.layout.toLowerCase().contains('description') &&
+              !item.layout.toLowerCase().contains('attributes')) ...[
+            _section('Home Product Card Settings', [
+              _switch('Show product image', 'show_product_image'),
+              _slider('Product image height', 'product_image_height', min: 72, max: 360),
+              _switch('Show product title', 'show_product_title'),
+              _switch('Show product price', 'show_product_price'),
+              _switch('Show discount percentage', 'show_product_discount'),
+              _switch('Show Wishlist button', 'show_wishlist'),
+              _switch('Show Share button', 'show_share'),
+              _switch('Show Add to Cart button', 'show_add_to_cart'),
+            ]),
+            DropdownButtonFormField<String>(
+              initialValue: (item.properties['source'] ?? 'latest').toString(),
+              decoration: const InputDecoration(labelText: 'Product source'),
+              items: const [
+                DropdownMenuItem(value: 'latest', child: Text('Latest / New Arrival')),
+                DropdownMenuItem(value: 'featured', child: Text('Featured')),
+                DropdownMenuItem(value: 'category', child: Text('Category')),
+                DropdownMenuItem(value: 'tag', child: Text('Product Tag')),
+                DropdownMenuItem(value: 'on_sale', child: Text('On Sale')),
+                DropdownMenuItem(value: 'wishlist', child: Text('Wishlist')),
+                DropdownMenuItem(value: 'best_selling', child: Text('Best Selling')),
+                DropdownMenuItem(value: 'top_rated', child: Text('Top Rated')),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() { item.properties['source'] = value; item.properties['source_id'] = 0; });
+                widget.onChanged();
+              },
             ),
+            if (['category','tag'].contains(item.properties['source']))
+              TextFormField(initialValue: (item.properties['source_id'] ?? 0).toString(), keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: '${item.properties['source'] == 'tag' ? 'Tag' : 'Category'} ID'),
+                onChanged: (value) => _change('source_id', int.tryParse(value) ?? 0)),
+          ],
         ],
       ]),
       _childrenPanel(),
