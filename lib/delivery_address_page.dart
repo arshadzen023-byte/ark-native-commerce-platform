@@ -262,7 +262,7 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
         updatedCart = cart;
         rates = found;
         selectedRate = found.where((r) => r['selected'] == true).map((r) => (r['rate_id'] ?? r['id'] ?? '').toString()).firstOrNull;
-        if (found.isEmpty && cart['needs_shipping'] != false) error = 'No shipping method is available for this PIN code. Check the WooCommerce shipping zone and methods.';
+        if (found.isEmpty) error = 'No shipping method is available for this PIN code. Check the WooCommerce shipping zone and methods.';
       });
     } catch (e) {
       setState(() => error = e.toString().replaceFirst('Exception: ', ''));
@@ -530,29 +530,12 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
               await _saveCurrentAddress();
               if (rates.isEmpty) {
                 await calculateShipping();
-                if (!mounted) return;
-                // Virtual/downloadable carts do not require a shipping method.
-                if (updatedCart['needs_shipping'] == false) {
-                  setState(() => error = null);
-                  await _completeAddress();
-                  return;
-                }
-                // If WooCommerce exposes exactly one method, select it and
-                // proceed in this same tap. Multiple methods require a choice.
-                if (rates.length == 1) {
-                  if (selectedRate == null) await selectRate(rates.single);
-                  if (!mounted || busy || error != null || selectedRate == null) return;
-                  await _completeAddress();
-                  return;
-                }
-                if (selectedRate != null && error == null) {
+                // If WooCommerce returned a preselected shipping rate, continue
+                // immediately instead of forcing the customer to tap twice.
+                if (rates.isNotEmpty && selectedRate != null && error == null) {
                   await _completeAddress();
                 }
                 return;
-              }
-              if (rates.length == 1 && selectedRate == null) {
-                await selectRate(rates.single);
-                if (!mounted || busy || error != null || selectedRate == null) return;
               }
               if (selectedRate == null) {
                 setState(() => error = 'Please choose a shipping method to continue.');
