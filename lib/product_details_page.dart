@@ -98,9 +98,22 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     });
   }
 
+  String _sectionRole(Map<String, dynamic> section) {
+    final role = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+    if (role != 'product_details') return role;
+    // Migrate Product pages published by older Companion builds that marked
+    // every Product component as product_details. Their component titles are
+    // retained in WordPress JSON, so restore the intended native role.
+    final title = (section['title'] ?? '').toString().toLowerCase();
+    if (title.contains('gallery') || title.contains('product image')) return 'product_gallery';
+    if (title.contains('description')) return 'product_description';
+    if (title.contains('specification') || title.contains('attribute')) return 'product_attributes';
+    return role;
+  }
+
   Map<String, dynamic> _sectionConfig(String kind) {
     for (final section in widget.designerSections) {
-      final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+      final type = _sectionRole(section);
       final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
@@ -324,7 +337,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Widget _renderSection(Map<String, dynamic> section) {
-    final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+    final type = _sectionRole(section);
     final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
     // A single Product Details component is allowed to own the full page.
     // In that case its published properties are inherited by the synthetic
@@ -357,15 +370,18 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final normalizedSections = <Map<String, dynamic>>[];
     var legacyDetailsRendered = false;
     for (final section in sections) {
-      final role = (section['designer_component_type'] ?? '').toString().toLowerCase();
+      final normalized = Map<String, dynamic>.from(section);
+      final originalRole = (section['designer_component_type'] ?? '').toString().toLowerCase();
+      final role = _sectionRole(section);
+      if (role.isNotEmpty) normalized['designer_component_type'] = role;
       final legacyType = (section['type'] ?? '').toString().toLowerCase();
-      final isUnclassifiedLegacyProduct = role.isEmpty &&
+      final isUnclassifiedLegacyProduct = originalRole.isEmpty &&
           const ['product_grid', 'product_carousel', 'product_list'].contains(legacyType);
       if (isUnclassifiedLegacyProduct) {
         if (legacyDetailsRendered) continue;
         legacyDetailsRendered = true;
       }
-      normalizedSections.add(section);
+      normalizedSections.add(normalized);
     }
     final gallerySettings = _sectionConfig('product_gallery');
     final showAddToCart = gallerySettings['show_add_to_cart'] != false;
