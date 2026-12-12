@@ -2,33 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glowhit_shopping/designer_product_settings.dart';
 
-Future<Map<String, dynamic>?> openSettings(
-  WidgetTester tester, {
-  required String role,
-  required String title,
-}) async {
-  Map<String, dynamic>? saved;
-  await tester.pumpWidget(MaterialApp(
-    home: Builder(builder: (context) => Scaffold(
-      body: Center(child: ElevatedButton(
-        onPressed: () async {
-          saved = await Navigator.push<Map<String, dynamic>>(context,
-            MaterialPageRoute(builder: (_) => DesignerProductSettingsPage(
-              initialConfig: const {},
-              componentRole: role,
-              componentTitle: title,
-            )));
-        },
-        child: const Text('Open settings'),
-      )),
-    )),
-  ));
-  await tester.tap(find.text('Open settings'));
-  await tester.pumpAndSettle();
-  expect(find.text(title), findsOneWidget);
-  return saved;
-}
-
 void main() {
   testWidgets('Gallery has independent image controls', (tester) async {
     Map<String, dynamic>? saved;
