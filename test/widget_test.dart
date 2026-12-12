@@ -786,6 +786,11 @@ void main() {
           {'name': 'Material', 'options': ['Synthetic']},
         ],
         'gst_rate': 18.0,
+        'stock_status': 'instock',
+        'stock_label': 'In stock',
+        'stock_quantity': 5,
+        'manage_stock': true,
+        'is_in_stock': true,
         'tax_rates': [
           {'label': 'CGST', 'rate': 9.0},
           {'label': 'SGST', 'rate': 9.0},
@@ -820,6 +825,7 @@ void main() {
     expect(find.text('0.45 kg'), findsOneWidget);
     expect(find.text('ARK Footwear'), findsOneWidget);
     expect(find.text('Men Sandals'), findsOneWidget);
+    expect(find.text('In stock · 5 available'), findsOneWidget);
     expect(find.text('Cloudy Grey'), findsOneWidget);
     expect(find.text('Synthetic'), findsOneWidget);
     expect(find.textContaining('18%'), findsOneWidget);
