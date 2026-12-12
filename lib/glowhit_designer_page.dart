@@ -2228,33 +2228,37 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   }
 
   Future<void> _openProductSettings() async {
-    final initial = <String, dynamic>{};
-    for (final component in pages['Product'] ?? <DesignerComponent>[]) {
-      initial.addAll(component.properties);
+    final component = selectedComponent;
+    if (component == null || component.type.toLowerCase() != 'product') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select a Product component first, then open Product Settings.')),
+      );
+      return;
     }
-    for (final component in pages['Home'] ?? <DesignerComponent>[]) {
-      if (component.type.toLowerCase() == 'product') {
-        for (final entry in component.properties.entries) {
-          if (entry.key.startsWith('home_')) initial[entry.key] = entry.value;
-        }
-      }
-    }
+    final layout = component.layout.toLowerCase();
+    final role = selectedPage == 'Home'
+        ? 'home_card'
+        : layout.contains('gallery')
+            ? 'gallery'
+            : layout.contains('description')
+                ? 'description'
+                : layout.contains('attributes')
+                    ? 'attributes'
+                    : 'details';
     final result = await Navigator.push<Map<String, dynamic>>(
       context,
-      MaterialPageRoute(builder: (_) => DesignerProductSettingsPage(initialConfig: initial)),
+      MaterialPageRoute(builder: (_) => DesignerProductSettingsPage(
+        initialConfig: Map<String, dynamic>.from(component.properties),
+        componentRole: role,
+        componentTitle: '${component.title} Settings',
+      )),
     );
-    if (result == null) return;
-    for (final component in pages['Product'] ?? <DesignerComponent>[]) {
-      component.properties.addAll(result);
-    }
-    for (final component in pages['Home'] ?? <DesignerComponent>[]) {
-      if (component.type.toLowerCase() == 'product') {
-        for (final entry in result.entries) {
-          if (entry.key.startsWith('home_')) component.properties[entry.key] = entry.value;
-        }
-      }
-    }
+    if (result == null || !mounted) return;
+    // Settings are written only to the selected component. Never fan one
+    // component's properties out to every Product section on the page.
+    component.properties.addAll(result);
     await _persist();
+    if (mounted) setState(() {});
   }
 
   Future<void> _openDesignerSettings() async {
