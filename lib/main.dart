@@ -1974,7 +1974,7 @@ class _StoreHomeState extends State<StoreHome> {
       final cards = rows.map((product) => SizedBox(
         width: cardWidth * childWidthFactor,
         height: cardHeight,
-        child: productCard(product, radius: cardRadius, elevation: cardElevation, designerCardSettings: config),
+        child: productCard(product, radius: cardRadius, elevation: cardElevation, settings: config),
       )).toList();
       return Container(
         width: (MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble(),
@@ -2036,7 +2036,7 @@ class _StoreHomeState extends State<StoreHome> {
                     child: SizedBox(
                       width: childWidth,
                       height: productRowExtent,
-                      child: productCard(rows[index], radius: cardRadius, elevation: cardElevation, designerCardSettings: config),
+                      child: productCard(rows[index], radius: cardRadius, elevation: cardElevation, settings: config),
                     ),
                   );
                 },
