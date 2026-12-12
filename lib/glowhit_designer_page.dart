@@ -1825,7 +1825,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final sample = <String, dynamic>{...previewProducts.first, ...previewProductMetadata};
       final sampleImages = sample['images'] is List ? sample['images'] as List : const [];
       final imageUrls = sampleImages.whereType<Map>()
-          .map((image) => (image['src'] ?? image['thumbnail'] ?? '').toString())
+          .map((image) => (image['thumbnail'] ?? image['src'] ?? '').toString())
           .where((url) => url.isNotEmpty).toList();
       final prices = sample['prices'] is Map ? sample['prices'] as Map : const {};
       final minor = (prices['currency_minor_unit'] as num?)?.toInt() ?? 2;
@@ -1858,6 +1858,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   : ClipRRect(
                       borderRadius: BorderRadius.circular(radius.clamp(0, 24).toDouble()),
                       child: Image.network(imageUrls.first, fit: galleryFit,
+                        cacheWidth: imageCacheWidth, gaplessPlayback: true,
+                        filterQuality: FilterQuality.medium,
+                        loadingBuilder: (context, child, progress) => progress == null ? child : const Center(child: CircularProgressIndicator(strokeWidth: 2)),
                         errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, size: 48)),
                     ),
             ),
