@@ -831,4 +831,34 @@ void main() {
     expect(find.textContaining('18%'), findsOneWidget);
   });
 
+  testWidgets('legacy Product page does not repeat title and price for grid sections', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 88,
+        'name': 'Legacy product title',
+        'prices': {
+          'price': '12500',
+          'regular_price': '15000',
+          'sale_price': '12500',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+        'description': '<p>Legacy product description</p>',
+      },
+      designerSections: const [
+        {'type': 'product_grid', 'layout_variant': 'grid'},
+        {'type': 'product_grid', 'layout_variant': 'grid'},
+        {'type': 'product_grid', 'layout_variant': 'grid'},
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Legacy product title'), findsOneWidget);
+    expect(find.text('₹125.00'), findsOneWidget);
+    expect(find.text('Legacy product description'), findsOneWidget);
+  });
+
 }
