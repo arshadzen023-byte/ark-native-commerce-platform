@@ -395,9 +395,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       ...normalizedSections,
       if (!normalizedSections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('gallery') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'gallery'))
         {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
-      if (!sections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('description') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'description'))
+      if (!normalizedSections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('description') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'description'))
         {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
-      if (!sections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('attributes') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'attributes'))
+      if (!normalizedSections.any((s) => (s['designer_component_type'] ?? s['type'] ?? '').toString().toLowerCase().contains('attributes') || (s['layout_variant'] ?? '').toString().toLowerCase() == 'attributes'))
         {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
     ];
     return Scaffold(
