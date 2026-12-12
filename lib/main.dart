@@ -1195,44 +1195,77 @@ class _StoreHomeState extends State<StoreHome> {
             onWishlist: () => setState(() {
               liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
             }),
-            appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(),
+            appBar: _buildConfiguredAppBar('product'),
+            floatingActionButton: _buildDesignerFloatingAction('product'),
+            designerSections: _publishedProductSections(),
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(flex: (imageHeight / 60).round().clamp(1, 6).toInt(), child: Stack(fit: StackFit.expand, children: [
-            Container(
-              color: Colors.white,
-              child: imageUrl(p).isEmpty
-                ? const Icon(Icons.image_outlined, size: 44, color: Colors.black26)
-                : Image.network(imageUrl(p), fit: BoxFit.contain,
-                    cacheWidth: (MediaQuery.of(context).size.width * MediaQuery.of(context).devicePixelRatio / 2).round().clamp(200, 1200),
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
+          Expanded(
+            flex: (imageHeight / 60).round().clamp(1, 6).toInt(),
+            child: Stack(fit: StackFit.expand, children: [
+              Container(
+                color: Colors.white,
+                child: imageUrl(p).isEmpty
+                    ? const Icon(Icons.image_outlined, size: 44, color: Colors.black26)
+                    : Image.network(
+                        imageUrl(p),
+                        fit: BoxFit.contain,
+                        cacheWidth: (MediaQuery.of(context).size.width * MediaQuery.of(context).devicePixelRatio / 2).round().clamp(200, 1200),
+                        gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
+                      ),
+              ),
+              if (showWishlist || showShare)
+                Positioned(
+                  right: 4,
+                  top: 4,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (showWishlist)
+                      IconButton.filledTonal(
+                        onPressed: () => setState(() {
+                          liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
+                        }),
+                        icon: Icon(liked ? Icons.favorite : Icons.favorite_border, color: liked ? Colors.red : null),
+                      ),
+                    if (showShare)
+                      IconButton.filledTonal(
+                        onPressed: () => Share.share('${p['name']}\\n${p['permalink'] ?? storeUrl}'),
+                        icon: const Icon(Icons.share_outlined),
+                      ),
+                  ]),
+                ),
+              if (showDiscount && _productDiscountPercent(p) > 0)
+                Positioned(
+                  left: 7,
+                  top: 7,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                      child: Text('${_productDiscountPercent(p)}% OFF', style: const TextStyle(color: Color(0xFF16734A), fontSize: 10, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(9, 7, 9, 2),
+            child: Text((p['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            child: Text(price(p), style: const TextStyle(fontWeight: FontWeight.w800, color: purple)),
+          ),
+          if (showAddToCart)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(7, 2, 7, 7),
+              child: SizedBox(width: double.infinity, child: FilledButton.tonal(
+                onPressed: () => _addToCart(p),
+                child: const Text('ADD TO CART', style: TextStyle(fontSize: 10)),
+              )),
             ),
-            if (showWishlist || showShare)
-              Positioned(right: 4, top: 4, child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (showWishlist) IconButton.filledTonal(onPressed: () => setState(() {
-                  liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
-                }), icon: Icon(liked ? Icons.favorite : Icons.favorite_border, color: liked ? Colors.red : null)),
-                if (showShare) IconButton.filledTonal(onPressed: () => Share.share('${p['name']}\\n${p['permalink'] ?? storeUrl}'), icon: const Icon(Icons.share_outlined)),
-              ])),
-            if (showDiscount && _productDiscountPercent(p) > 0)
-              Positioned(left: 7, top: 7, child: DecoratedBox(
-                decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                  child: Text('${_productDiscountPercent(p)}% OFF', style: const TextStyle(color: Color(0xFF16734A), fontSize: 10, fontWeight: FontWeight.w800))),
-              )),
-          ])),
-            if (showDiscount && _productDiscountPercent(p) > 0)
-              Positioned(left: 7, top: 7, child: DecoratedBox(
-                decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                  child: Text('${_productDiscountPercent(p)}% OFF', style: const TextStyle(color: Color(0xFF16734A), fontSize: 10, fontWeight: FontWeight.w800))),
-              )),
-          ])),
-          Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2), child: Text((p['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: Text(price(p), style: const TextStyle(fontWeight: FontWeight.w800, color: purple))),
-          if (showAddToCart) Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 7), child: SizedBox(width: double.infinity, child: FilledButton.tonal(onPressed: () => _addToCart(p), child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))))),
         ]),
       ),
     );
