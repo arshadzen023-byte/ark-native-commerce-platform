@@ -497,6 +497,59 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     properties['countdown_time'] = normalized['countdown_time'] ?? '';
     properties['children'] = normalized['children'] ?? normalized['slides'] ?? <dynamic>[];
 
+    if (type == 'Product') {
+      final role = layout.toLowerCase();
+      if (role == 'product gallery') {
+        properties.remove('product_detail_component');
+        properties['designer_component_type'] = 'product_gallery';
+        properties['layout_variant'] = 'gallery';
+        properties.putIfAbsent('show_gallery', () => true);
+        properties.putIfAbsent('gallery_height', () => 360);
+        properties.putIfAbsent('gallery_fit', () => 'contain');
+        properties.putIfAbsent('show_dots', () => true);
+        properties.putIfAbsent('show_image_count', () => true);
+        properties.putIfAbsent('allow_zoom', () => true);
+        properties.putIfAbsent('gallery_autoplay', () => false);
+      } else if (role == 'product details') {
+        properties['product_detail_component'] = true;
+        properties['designer_component_type'] = 'product_details';
+        properties['layout_variant'] = 'details';
+        for (final entry in <String, dynamic>{
+          'show_title': true, 'show_price': true, 'show_sale_price': true,
+          'show_regular_price': true, 'show_discount': true,
+          'show_wishlist': true, 'show_share': true,
+          'show_add_to_cart': true, 'show_buy_now': true,
+        }.entries) { properties.putIfAbsent(entry.key, () => entry.value); }
+      } else if (role == 'product description') {
+        properties.remove('product_detail_component');
+        properties['designer_component_type'] = 'product_description';
+        properties['layout_variant'] = 'description';
+        for (final entry in <String, dynamic>{
+          'show_description': true, 'show_description_images': true,
+          'description_font_size': 15, 'description_max_chars': 100,
+          'read_more_label': 'Read more', 'read_less_label': 'Read less',
+          'section_title': 'Product description',
+        }.entries) { properties.putIfAbsent(entry.key, () => entry.value); }
+      } else if (role == 'product attributes') {
+        properties.remove('product_detail_component');
+        properties['designer_component_type'] = 'product_attributes';
+        properties['layout_variant'] = 'attributes';
+        for (final entry in <String, dynamic>{
+          'show_sku': true, 'show_weight': true, 'show_vendor': true,
+          'show_category': true, 'show_gst': true, 'show_stock': true,
+          'show_attributes': true, 'section_title': 'Product information',
+        }.entries) { properties.putIfAbsent(entry.key, () => entry.value); }
+      } else {
+        properties.remove('product_detail_component');
+        for (final entry in <String, dynamic>{
+          'show_product_image': true, 'product_image_height': 190,
+          'show_product_title': true, 'show_product_price': true,
+          'show_product_discount': true, 'show_wishlist': true,
+          'show_share': true, 'show_add_to_cart': true,
+        }.entries) { properties.putIfAbsent(entry.key, () => entry.value); }
+      }
+    }
+
     final sliderKey = (section['slider_key'] ?? '').toString();
     final hasInlineChildren = properties['children'] is List &&
         (properties['children'] as List).isNotEmpty;
@@ -603,26 +656,30 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                     'layout_variant': (item['layout'] as String).toLowerCase().replaceFirst('product ', '').replaceAll(' ', '_'),
                     'title': item['title'],
                     'visible': true,
-                    'properties': <String, dynamic>{
-                      'product_detail_component': true,
-                      'show_gallery': true,
-                      'gallery_autoplay': true,
-                      'gallery_interval_seconds': 3,
-                      'gallery_fit': 'contain',
-                      'show_dots': true,
-                      'allow_zoom': true,
-                      'show_title': true,
-                      'show_regular_price': true,
-                      'show_sale_price': true,
-                      'show_discount': true,
-                      'show_description': true,
-                      'show_description_images': true,
-                      'show_sku': true,
-                      'show_weight': true,
-                      'show_vendor': true,
-                      'show_category': true,
-                      'show_gst': true,
-                      'show_attributes': true,
+                    'properties': switch ((item['layout'] as String).toLowerCase()) {
+                      'product gallery' => <String, dynamic>{
+                        'show_gallery': true, 'gallery_autoplay': false,
+                        'gallery_height': 360, 'gallery_fit': 'contain',
+                        'show_dots': true, 'show_image_count': true, 'allow_zoom': true,
+                      },
+                      'product details' => <String, dynamic>{
+                        'product_detail_component': true, 'show_title': true,
+                        'show_price': true, 'show_sale_price': true,
+                        'show_regular_price': true, 'show_discount': true,
+                        'show_wishlist': true, 'show_share': true,
+                        'show_add_to_cart': true, 'show_buy_now': true,
+                      },
+                      'product description' => <String, dynamic>{
+                        'show_description': true, 'show_description_images': true,
+                        'description_font_size': 15, 'description_max_chars': 100,
+                        'read_more_label': 'Read more', 'read_less_label': 'Read less',
+                      },
+                      'product attributes' => <String, dynamic>{
+                        'show_sku': true, 'show_weight': true, 'show_vendor': true,
+                        'show_category': true, 'show_gst': true, 'show_stock': true,
+                        'show_attributes': true,
+                      },
+                      _ => <String, dynamic>{},
                     },
                   }).toList();
             }
