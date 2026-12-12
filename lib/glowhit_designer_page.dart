@@ -364,6 +364,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   bool publishing = false;
   List<Map<String, dynamic>> previewProducts = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> previewCategories = <Map<String, dynamic>>[];
+  bool previewCatalogLoading = false;
+  String? previewCatalogError;
   String? error;
   Map<String, List<DesignerComponent>> pages = {};
   Map<String, dynamic> templates = {};
@@ -684,20 +686,42 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   }
 
   Future<void> _loadPreviewCatalog() async {
+    if (previewCatalogLoading) return;
+    if (mounted) setState(() { previewCatalogLoading = true; previewCatalogError = null; });
     try {
       final responses = await Future.wait([
-        http.get(ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'per_page':'40'})).timeout(const Duration(seconds: 8)),
-        http.get(ArkTenantScope.storeUri('wp-json/wc/store/v1/products/categories', query: {'per_page':'40','hide_empty':'true'})).timeout(const Duration(seconds: 8)),
+        http.get(
+          ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'per_page':'40'}),
+          headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+        ).timeout(const Duration(seconds: 20)),
+        http.get(
+          ArkTenantScope.storeUri('wp-json/wc/store/v1/products/categories', query: {'per_page':'40','hide_empty':'true'}),
+          headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+        ).timeout(const Duration(seconds: 20)),
       ]);
-      final products = responses[0].statusCode == 200 ? jsonDecode(responses[0].body) : const [];
-      final categories = responses[1].statusCode == 200 ? jsonDecode(responses[1].body) : const [];
+      if (responses[0].statusCode != 200) {
+        throw Exception('Products API returned HTTP ${responses[0].statusCode}.');
+      }
+      if (responses[1].statusCode != 200) {
+        throw Exception('Categories API returned HTTP ${responses[1].statusCode}.');
+      }
+      final products = jsonDecode(responses[0].body);
+      final categories = jsonDecode(responses[1].body);
+      if (products is! List || categories is! List) {
+        throw Exception('WooCommerce returned an invalid preview catalogue.');
+      }
       if (!mounted) return;
       setState(() {
-        if (products is List) previewProducts = products.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-        if (categories is List) previewCategories = categories.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        previewProducts = products.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        previewCategories = categories.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        previewCatalogError = previewProducts.isEmpty && previewCategories.isEmpty
+            ? 'WooCommerce returned no products or categories for preview.'
+            : null;
       });
-    } catch (_) {
-      // Keep the last loaded local/remote component data visible if the store is offline.
+    } catch (e) {
+      if (mounted) setState(() => previewCatalogError = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => previewCatalogLoading = false);
     }
   }
 
@@ -1777,9 +1801,25 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         },
       );
       if (count == 0) {
-        content = SizedBox(height: cardHeight, child: Center(child: Text(
-          isProduct ? 'Loading live products…' : 'Loading live categories…',
-          style: TextStyle(color: titleColor.withValues(alpha: .7), fontSize: 12))));
+        final emptyMessage = previewCatalogLoading
+            ? (isProduct ? 'Loading live products…' : 'Loading live categories…')
+            : previewCatalogError ??
+                (isProduct ? 'No products match this component source.' : 'No categories match this component.');
+        content = SizedBox(
+          height: cardHeight,
+          child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(emptyMessage, textAlign: TextAlign.center,
+                style: TextStyle(color: titleColor.withValues(alpha: .7), fontSize: 12)),
+              if (!previewCatalogLoading)
+                TextButton.icon(
+                  onPressed: _loadPreviewCatalog,
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('Retry preview data'),
+                ),
+            ]),
+          ),
+        );
       } else if (isScroll) {
         content = SizedBox(height: cardHeight, child: ListView.separated(
           scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
