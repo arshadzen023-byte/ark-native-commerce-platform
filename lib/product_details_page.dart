@@ -137,7 +137,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     // Legacy combined Product Details sections are accepted only when the
     // section is not explicitly a Gallery, Description or Attributes role.
     for (final section in widget.designerSections) {
-      final role = _sectionRole(section);
+      final role = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
       final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
