@@ -42,5 +42,40 @@ jobs:
         run: flutter test --reporter expanded
       - name: Generate Android project files for validation
         run: flutter create --platforms=android .
+      - name: Enable Android core library desugaring
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          gradle = next((p for p in [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")] if p.is_file()), None)
+          if gradle is None:
+              raise SystemExit("Android app Gradle file missing.")
+          kotlin = gradle.suffix == ".kts"
+          text = gradle.read_text(encoding="utf-8")
+          enabled = "isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true"
+          match = re.search(r"(?m)^\\s*compileOptions\\s*\\{", text)
+          if match:
+              opening = text.find("{", match.start())
+              depth = 0
+              closing = -1
+              for index in range(opening, len(text)):
+                  if text[index] == "{": depth += 1
+                  elif text[index] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          closing = index
+                          break
+              if closing < 0: raise SystemExit("Could not parse compileOptions block.")
+              if "coreLibraryDesugaringEnabled" not in text[opening:closing]:
+                  text = text[:closing] + "\\n        " + enabled + "\\n" + text[closing:]
+          else:
+              text += "\\nandroid { compileOptions { " + enabled + " } }\\n"
+          dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' if kotlin else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'"
+          if "desugar_jdk_libs" not in text:
+              text += "\\ndependencies { " + dependency + " }\\n"
+          gradle.write_text(text, encoding="utf-8")
+          PY
       - name: Compile Android release APK
         run: flutter build apk --release --split-per-abi
