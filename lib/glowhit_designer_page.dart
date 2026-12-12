@@ -1127,6 +1127,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'show_category': true,
         'show_gst': true,
         'show_attributes': true,
+        'show_product_image': true,
+        'show_product_title': true,
+        'show_product_price': true,
+        'show_product_discount': true,
         'title_font_size': 24,
         'price_font_size': 27,
         'background_color': '#FFFFFF',
@@ -3312,6 +3316,18 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
           ),
         ],
         if (item.type == 'Product') ...[
+          if (item.properties['product_detail_component'] != true) ...[
+            _section('Home Product Card', [
+              _switch('Product image', 'show_product_image'),
+              _slider('Product image height', 'product_image_height', min: 72, max: 360),
+              _switch('Product title', 'show_product_title'),
+              _switch('Product price', 'show_product_price'),
+              _switch('Discount percentage', 'show_product_discount'),
+              _switch('Wishlist button', 'show_wishlist'),
+              _switch('Share button', 'show_share'),
+              _switch('Add to Cart button', 'show_add_to_cart'),
+            ]),
+          ],
           if (item.properties['product_detail_component'] == true) ...[
             _section('Product page fields', [
               _switch('Image gallery', 'show_gallery'),
