@@ -43,7 +43,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   List<Map<String, dynamic>> get images =>
       (product['images'] as List? ?? const []).whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e)).where((e) =>
-            (e['src'] ?? e['thumbnail'] ?? '').toString().trim().isNotEmpty).toList();
+            (e['src'] ?? e['thumbnail'] ?? '').toString().trim().startsWith('https://'))
+          .fold<List<Map<String, dynamic>>>(<Map<String, dynamic>>[], (items, image) {
+            final src = (image['src'] ?? image['thumbnail']).toString();
+            if (!items.any((item) => (item['src'] ?? item['thumbnail']).toString() == src)) items.add(image);
+            return items;
+          });
 
   @override
   void initState() {
@@ -190,8 +195,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
                 child: Stack(fit: StackFit.expand, children: [
                   ClipRRect(borderRadius: BorderRadius.circular(18),
-                    child: Image.network(src, fit: fit,
-                      errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, size: 56))),
+                    child: Image.network(src, fit: fit, gaplessPlayback: true,
+                      cacheWidth: 1200,
+                      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                        if (wasSynchronouslyLoaded || frame != null) return child;
+                        return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+                      },
+                      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined, size: 56)))),
                   if (allowZoom)
                     const Positioned(right: 12, bottom: 12,
                       child: CircleAvatar(backgroundColor: Colors.black45, child: Icon(Icons.zoom_in, color: Colors.white))),
@@ -256,7 +266,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
             color: _color(config['title_color'], const Color(0xFF24212B)))),
         const SizedBox(height: 8),
-        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? 15) as num).toDouble(), height: 1.55,
+        Text(text, style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55,
           color: _color(config['text_color'], const Color(0xFF333333)))),
       ],
       for (final src in imagesInDescription) ...[
@@ -343,12 +353,19 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Widget build(BuildContext context) {
     final name = (product['name'] ?? 'Product').toString();
     final sections = widget.designerSections.where((s) => s['visible'] != false).toList();
-    final effectiveSections = sections.isEmpty ? <Map<String, dynamic>>[
-      {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}},
-      {'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}},
-    ] : sections;
+    final effectiveSections = List<Map<String, dynamic>>.from(sections);
+    bool hasSection(String token) => effectiveSections.any((section) {
+      final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+      final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
+      return type.contains(token) || variant == token.replaceFirst('product_', '');
+    });
+    // A legacy Product page may contain only one Product component. Preserve it,
+    // but append the missing native detail blocks so description/specifications
+    // are not silently lost when the document predates the split sections.
+    if (!hasSection('product_gallery')) effectiveSections.insert(0, {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}});
+    if (!hasSection('product_details')) effectiveSections.add({'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}});
+    if (!hasSection('product_description')) effectiveSections.add({'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}});
+    if (!hasSection('product_attributes')) effectiveSections.add({'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}});
     return Scaffold(
       appBar: widget.appBar ?? AppBar(
         title: const Text('Product details'),
@@ -371,9 +388,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
           child: Row(children: [
-            Expanded(child: OutlinedButton.icon(onPressed: widget.onAddToCart, icon: const Icon(Icons.shopping_cart_outlined), label: const Text('ADD TO CART'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)))),
-            const SizedBox(width: 10),
-            Expanded(child: FilledButton(onPressed: widget.onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
+            if (_sectionConfig('product_details')['show_add_to_cart'] != false)
+              Expanded(child: OutlinedButton.icon(onPressed: widget.onAddToCart, icon: const Icon(Icons.shopping_cart_outlined), label: const Text('ADD TO CART'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)))),
+            if (_sectionConfig('product_details')['show_add_to_cart'] != false && _sectionConfig('product_details')['show_buy_now'] != false) const SizedBox(width: 10),
+            if (_sectionConfig('product_details')['show_buy_now'] != false)
+              Expanded(child: FilledButton(onPressed: widget.onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
           ]),
         ),
       ),
