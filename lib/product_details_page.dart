@@ -346,6 +346,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Widget build(BuildContext context) {
     final name = (product['name'] ?? 'Product').toString();
     final sections = widget.designerSections.where((s) => s['visible'] != false).toList();
+    final gallerySettings = _sectionConfig('product_gallery');
+    final showAddToCart = gallerySettings['show_add_to_cart'] != false;
+    final showBuyNow = gallerySettings['show_buy_now'] != false;
     final effectiveSections = sections.isEmpty ? <Map<String, dynamic>>[
       {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
       {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
@@ -370,16 +373,16 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         ],
       ),
       floatingActionButton: widget.floatingActionButton,
-      bottomNavigationBar: SafeArea(
+      bottomNavigationBar: (showAddToCart || showBuyNow) ? SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
           child: Row(children: [
-            Expanded(child: OutlinedButton.icon(onPressed: widget.onAddToCart, icon: const Icon(Icons.shopping_cart_outlined), label: const Text('ADD TO CART'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)))),
-            const SizedBox(width: 10),
-            Expanded(child: FilledButton(onPressed: widget.onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
+            if (showAddToCart) Expanded(child: OutlinedButton.icon(onPressed: widget.onAddToCart, icon: const Icon(Icons.shopping_cart_outlined), label: const Text('ADD TO CART'), style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)))),
+            if (showAddToCart && showBuyNow) const SizedBox(width: 10),
+            if (showBuyNow) Expanded(child: FilledButton(onPressed: widget.onBuyNow, style: FilledButton.styleFrom(backgroundColor: _brandPurple, minimumSize: const Size(0, 54)), child: const Text('BUY NOW'))),
           ]),
         ),
-      ),
+      ) : null,
     );
   }
 }
