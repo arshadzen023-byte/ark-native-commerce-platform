@@ -3874,7 +3874,8 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
         child: Scaffold(
           backgroundColor: _designerBackground,
           appBar: AppBar(
-            title: Text('${item.type} Layout'),
+            title: Text(item.type, maxLines: 1, overflow: TextOverflow.ellipsis),
+            titleSpacing: 12,
             actions: [
               IconButton(
                 tooltip: 'View live component JSON',

@@ -640,7 +640,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ark-designer-banner-preview-page-view')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Banner Layout'), findsOneWidget);
+    expect(find.text('Banner'), findsOneWidget);
     expect(find.text('Color'), findsWidgets);
     expect(find.text('Dimension'), findsWidgets);
   });
