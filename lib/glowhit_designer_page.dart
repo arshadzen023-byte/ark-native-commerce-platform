@@ -1837,6 +1837,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final sampleName = (sample['name'] ?? 'Product title').toString();
       final description = (sample['description'] ?? sample['short_description'] ?? '')
           .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+      final descriptionLimit = ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000);
       final galleryFit = (properties['gallery_fit'] ?? 'contain').toString() == 'cover'
           ? BoxFit.cover : BoxFit.contain;
       final previewCard = Container(
@@ -1870,8 +1871,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             const SizedBox(height: 7),
             if (properties['show_description'] != false) ...[
               Text(description.isEmpty ? 'Product description from WooCommerce' :
-                  (description.length > ((properties['description_max_chars'] as num?)?.toInt() ?? 100)
-                      ? '${description.substring(0, ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000))}…'
+                  (description.length > descriptionLimit
+                      ? '${description.substring(0, descriptionLimit)}…'
                       : description),
                 style: TextStyle(fontSize: (properties['description_font_size'] as num?)?.toDouble() ?? 14, height: 1.45)),
               if (description.length > ((properties['description_max_chars'] as num?)?.toInt() ?? 100))
