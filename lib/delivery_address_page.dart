@@ -488,7 +488,47 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
             if (formVisible && !formKey.currentState!.validate()) return;
             try {
               await _saveCurrentAddress();
-              if (rates.isEmpty) { await calculateShipping(); return; }
+              if (rates.isEmpty) {
+                await calculateShipping();
+                if (!mounted || busy) return;
+                // Virtual/downloadable-only carts do not require a shipping rate.
+                if (updatedCart['needs_shipping'] == false) {
+                  final chosen = <String, dynamic>{...address, 'label': addressLabel};
+                  if (selectedSavedAddress >= 0 && selectedSavedAddress < savedAddresses.length) {
+                    chosen['id'] = savedAddresses[selectedSavedAddress]['id'] ?? '';
+                  }
+                  if (widget.embedded && widget.onAddressSaved != null) {
+                    widget.onAddressSaved!(chosen, updatedCart);
+                  } else {
+                    Navigator.pop(context, {'address': chosen, 'cart': updatedCart, 'shipping_selected': true});
+                  }
+                  return;
+                }
+                // One available shipping method is unambiguous: select it and
+                // continue without requiring a second tap.
+                if (rates.length == 1) {
+                  if (selectedRate == null) await selectRate(rates.single);
+                  if (!mounted || busy || error != null || selectedRate == null) return;
+                  final chosen = <String, dynamic>{...address, 'label': addressLabel};
+                  if (selectedSavedAddress >= 0 && selectedSavedAddress < savedAddresses.length) {
+                    chosen['id'] = savedAddresses[selectedSavedAddress]['id'] ?? '';
+                  }
+                  if (widget.embedded && widget.onAddressSaved != null) {
+                    widget.onAddressSaved!(chosen, updatedCart);
+                  } else {
+                    Navigator.pop(context, {'address': chosen, 'cart': updatedCart, 'shipping_selected': true});
+                  }
+                }
+                return;
+              }
+              if (selectedRate == null && rates.length == 1) {
+                await selectRate(rates.single);
+                if (!mounted || busy || error != null || selectedRate == null) return;
+              }
+              if (selectedRate == null) {
+                setState(() => error = 'Please choose a shipping method to continue.');
+                return;
+              }
               final chosen = <String, dynamic>{...address, 'label': addressLabel};
               if (selectedSavedAddress >= 0 && selectedSavedAddress < savedAddresses.length) {
                 chosen['id'] = savedAddresses[selectedSavedAddress]['id'] ?? '';
