@@ -186,9 +186,15 @@ class DesignerComponent {
       // Product Details is a distinct published role, not a Home product grid.
       // Keep its identity so WordPress sanitization and ProductDetailsPage can
       // read the gallery, description, pricing, actions and metadata settings.
-      if (values['product_detail_component'] == true) {
+      // The shared product_detail_component flag is enabled on legacy
+      // Product page sections for backwards compatibility. It must not turn
+      // Gallery, Description and Attributes into Product Details. The selected
+      // layout is the authoritative native role.
+      if (variant == 'details' ||
+          (values['product_detail_component'] == true &&
+              !const ['gallery', 'description', 'attributes'].contains(variant))) {
         designerType = 'product_details';
-        storedType = 'product_details';
+        storedType = 'product_grid';
         storedVariant = 'details';
       } else {
         designerType = 'product_${variant}';
