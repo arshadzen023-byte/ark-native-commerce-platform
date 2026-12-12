@@ -2420,11 +2420,22 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     setState(() => selectedPage = 'Product');
     DesignerComponent? productComponent;
     for (final component in currentComponents) {
-      if (component.type == 'Product' && component.properties['product_detail_component'] == true) {
+      if (component.type == 'Product' && component.layout.toLowerCase().contains('details')) {
         productComponent = component;
         break;
       }
     }
+    // Backward compatibility: only accept the legacy combined component when
+    // it is not explicitly a Gallery, Description or Attributes component.
+    productComponent ??= currentComponents.cast<DesignerComponent?>().firstWhere(
+      (component) => component != null &&
+          component.type == 'Product' &&
+          component.properties['product_detail_component'] == true &&
+          !component.layout.toLowerCase().contains('gallery') &&
+          !component.layout.toLowerCase().contains('description') &&
+          !component.layout.toLowerCase().contains('attributes'),
+      orElse: () => null,
+    );
     final selectedProductComponent = productComponent;
     if (selectedProductComponent != null) {
       setState(() => selectedId = selectedProductComponent.id);
