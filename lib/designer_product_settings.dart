@@ -26,7 +26,7 @@ class _DesignerProductSettingsPageState extends State<DesignerProductSettingsPag
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Row(children: [Expanded(child: Text(title)), Text('${_number(key, fallback).round()}$suffix')]),
-      Slider(value: _number(key, fallback).clamp(min, max), min: min, max: max, divisions: (max - min).round(),
+      Slider(value: _number(key, fallback).clamp(min, max).toDouble(), min: min, max: max, divisions: (max - min).round(),
         onChanged: (value) => setState(() => config[key] = value)),
     ],
   );
