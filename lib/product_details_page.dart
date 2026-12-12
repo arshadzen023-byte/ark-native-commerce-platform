@@ -344,6 +344,10 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         rows.add(MapEntry('GST$included', '${_formatTaxRate(gstRate)}%${breakdown.isEmpty ? '' : ' · ${breakdown.join(' + ')}'}'));
       } else {
         for (final t in rates) { final label = (t['label'] ?? 'Tax').toString().trim(); final rate = (t['rate'] as num?) ?? 0; if (label.isNotEmpty && rate > 0) rows.add(MapEntry(label, '${_formatTaxRate(rate)}%')); }
+        if (rates.isEmpty && (product['tax_status'] ?? '').toString().isNotEmpty) {
+          final taxable = product['tax_status'] == 'taxable';
+          rows.add(MapEntry('GST', taxable ? 'Taxable · rate not configured' : 'Not taxable'));
+        }
       }
     }
     if (rows.isEmpty) return const SizedBox.shrink();
