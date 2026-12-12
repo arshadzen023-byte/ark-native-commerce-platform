@@ -69,7 +69,20 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     try {
       final metadata = await loader(productId);
       if (!mounted || metadata.isEmpty) return;
-      setState(() => _productData = <String, dynamic>{..._productData, ...metadata});
+      final merged = <String, dynamic>{..._productData, ...metadata};
+      // An optional metadata route must never erase valid Store API media or
+      // copy when a legacy product has no corresponding WooCommerce value.
+      for (final key in ['images', 'categories', 'attributes']) {
+        if (metadata[key] is List && (metadata[key] as List).isEmpty && _productData[key] is List) {
+          merged[key] = _productData[key];
+        }
+      }
+      for (final key in ['description', 'short_description']) {
+        if ((metadata[key] ?? '').toString().trim().isEmpty && (product[key] ?? '').toString().trim().isNotEmpty) {
+          merged[key] = product[key];
+        }
+      }
+      setState(() => _productData = merged);
       _galleryTimer?.cancel();
       _galleryIndex = 0;
       _startGallery();
