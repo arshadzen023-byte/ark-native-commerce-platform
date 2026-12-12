@@ -1110,6 +1110,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'show_image_count': true,
         'allow_zoom': true,
         'show_title': true,
+        'show_price': true,
         'show_regular_price': true,
         'show_sale_price': true,
         'show_discount': true,
