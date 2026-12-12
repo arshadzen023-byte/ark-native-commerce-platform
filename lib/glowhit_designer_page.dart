@@ -1835,6 +1835,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ? (sample['price_html'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), '')
           : '${prices['currency_symbol'] ?? '₹'}${(rawPrice / divisor).toStringAsFixed(minor)}';
       final sampleName = (sample['name'] ?? 'Product title').toString();
+      final regularRaw = double.tryParse((prices['regular_price'] ?? '').toString()) ?? 0;
+      final saleRaw = double.tryParse((prices['sale_price'] ?? '').toString()) ?? rawPrice;
+      final regularAmount = regularRaw > 0
+          ? '${prices['currency_symbol'] ?? '₹'}${(regularRaw / divisor).toStringAsFixed(minor)}'
+          : '';
+      final discountPercent = regularRaw > saleRaw && regularRaw > 0
+          ? (((regularRaw - saleRaw) * 100) / regularRaw).round() : 0;
       final description = (sample['description'] ?? sample['short_description'] ?? '')
           .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
       final descriptionLimit = ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000);
@@ -1866,8 +1873,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             ),
             if (properties['show_dots'] != false && imageUrls.length > 1)
               Padding(padding: const EdgeInsets.only(top: 8), child: Center(
-                child: Text('●  ○  ○', style: TextStyle(color: _designerPurple.withValues(alpha: .8))),
+                child: Text(List.generate(imageUrls.length, (index) => index == 0 ? '●' : '○').join('  '),
+                  style: TextStyle(color: _designerPurple.withValues(alpha: .8))),
               )),
+            if (properties['show_image_count'] != false && imageUrls.length > 1)
+              Padding(padding: const EdgeInsets.only(top: 4), child: Center(child: Text('1 / ${imageUrls.length}', style: const TextStyle(color: _designerMuted, fontSize: 11)))),
           ] else if (layout.contains('description')) ...[
             Text((properties['section_title'] ?? 'Product description').toString(),
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -1908,7 +1918,25 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             if (properties['show_price'] != false)
-              Text(amount, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 24, fontWeight: FontWeight.w800)),
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                if (properties['show_sale_price'] != false)
+                  Text(amount, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 24, fontWeight: FontWeight.w800)),
+                if (properties['show_regular_price'] != false && regularAmount.isNotEmpty && regularAmount != amount)
+                  Text(regularAmount, style: const TextStyle(color: _designerMuted, decoration: TextDecoration.lineThrough)),
+                if (properties['show_discount'] != false && discountPercent > 0)
+                  Text('$discountPercent% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w800)),
+              ]),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (properties['show_wishlist'] != false)
+                OutlinedButton.icon(onPressed: onEdit, icon: const Icon(Icons.favorite_border, size: 16), label: const Text('Wishlist')),
+              if (properties['show_share'] != false)
+                OutlinedButton.icon(onPressed: onEdit, icon: const Icon(Icons.share_outlined, size: 16), label: const Text('Share')),
+              if (properties['show_add_to_cart'] != false)
+                FilledButton.tonal(onPressed: onEdit, child: const Text('ADD TO CART')),
+              if (properties['show_buy_now'] != false)
+                FilledButton(onPressed: onEdit, child: const Text('BUY NOW')),
+            ]),
           ],
         ]),
       );
