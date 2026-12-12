@@ -1743,7 +1743,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final samplePrice = samplePrices.isEmpty ? '₹1,488.00' :
           '${samplePrices['currency_symbol'] ?? '₹'}${(rawPrice / divisor).toStringAsFixed(minor)}';
       final plainDescription = (sample['description'] ?? sample['short_description'] ?? 'Product description will appear here from WooCommerce.')
-          .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\\s+'), ' ').trim();
+          .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
       final role = layout.contains('gallery') ? 'gallery'
           : layout.contains('description') ? 'description'
           : layout.contains('attributes') ? 'attributes' : 'details';
