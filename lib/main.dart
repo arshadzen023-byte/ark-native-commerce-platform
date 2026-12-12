@@ -2470,6 +2470,17 @@ class _StoreHomeState extends State<StoreHome> {
         ? Map<String, dynamic>.from(designerConfig['app_bar'] as Map)
         : <String, dynamic>{};
     rawAppBar['address_label'] = deliveryAddressLabel;
+    if (pageKey == 'product') {
+      final pages = designerConfig['pages'];
+      final productPage = pages is Map ? pages['product'] : null;
+      final sections = productPage is Map && productPage['sections'] is List ? productPage['sections'] as List : const [];
+      for (final section in sections.whereType<Map>()) {
+        final properties = section['properties'];
+        if (properties is Map && properties['show_wishlist'] is bool) {
+          rawAppBar['show_wishlist'] = properties['show_wishlist'];
+        }
+      }
+    }
     final config = DesignerAppBarConfig(json: rawAppBar);
     if (!config.enabled || !config.visibleOn(pageKey)) return null;
     final topInset = MediaQuery.paddingOf(context).top;
