@@ -1904,6 +1904,108 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         (layout.contains('gallery') || layout.contains('details') ||
          layout.contains('description') || layout.contains('attributes'))) {
       content = productRolePreview();
+    } else if (isProduct && selectedPage == 'Product') {
+      final sample = previewProducts.isNotEmpty ? previewProducts.first : <String, dynamic>{};
+      final sampleImages = (sample['images'] as List? ?? const []).whereType<Map>()
+          .map((entry) => Map<String, dynamic>.from(entry)).toList();
+      final sampleName = (sample['name'] ?? 'Sample product title').toString();
+      final samplePrices = sample['prices'] is Map ? sample['prices'] as Map : const {};
+      final minor = (samplePrices['currency_minor_unit'] as num?)?.toInt() ?? 2;
+      final rawPrice = double.tryParse((samplePrices['price'] ?? '').toString()) ?? 0;
+      final divisor = minor == 0 ? 1 : minor == 1 ? 10 : 100;
+      final samplePrice = samplePrices.isEmpty ? '₹1,488.00' :
+          '${samplePrices['currency_symbol'] ?? '₹'}${(rawPrice / divisor).toStringAsFixed(minor)}';
+      final plainDescription = (sample['description'] ?? sample['short_description'] ?? 'Product description will appear here from WooCommerce.')
+          .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+      final role = layout.contains('gallery') ? 'gallery'
+          : layout.contains('description') ? 'description'
+          : layout.contains('attributes') ? 'attributes' : 'details';
+      if (role == 'gallery') {
+        content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            height: ((properties['gallery_height'] as num?)?.toDouble() ?? 300).clamp(140, 600).toDouble(),
+            child: sampleImages.isEmpty
+                ? Container(color: _designerField, child: const Icon(Icons.image_outlined, size: 48))
+                : PageView(children: sampleImages.map((entry) {
+                    final url = (entry['src'] ?? entry['thumbnail'] ?? '').toString();
+                    return url.isEmpty ? const Icon(Icons.image_outlined) : Image.network(
+                      url, fit: (properties['gallery_fit'] ?? 'contain') == 'cover' ? BoxFit.cover : BoxFit.contain,
+                      cacheWidth: imageCacheWidth, gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
+                    );
+                  }).toList()),
+          ),
+          if (properties['show_dots'] != false) const Center(child: Text('●  ○  ○', style: TextStyle(color: _designerPurple))),
+          if (properties['show_image_count'] == true) const Center(child: Text('1 / 3', style: TextStyle(fontSize: 11, color: _designerMuted))),
+        ]);
+      } else if (role == 'description') {
+        final limit = ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 500);
+        final text = plainDescription.runes.length > limit
+            ? '${String.fromCharCodes(plainDescription.runes.take(limit))}…'
+            : plainDescription;
+        content = Card(color: _designerSurface, child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text((properties['section_title'] ?? 'Product description').toString(),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 18)),
+            const SizedBox(height: 8),
+            if (properties['show_description'] != false)
+              Text(text, style: TextStyle(fontSize: (properties['description_font_size'] as num?)?.toDouble() ?? 15, height: 1.5)),
+            if (plainDescription.length > limit)
+              Text((properties['read_more_label'] ?? 'Read more').toString(),
+                style: const TextStyle(color: _designerPurple, fontWeight: FontWeight.w700)),
+            if (properties['show_description_images'] != false && sampleImages.length > 1)
+              Padding(padding: const EdgeInsets.only(top: 10), child: Text('${sampleImages.length} product images available',
+                style: const TextStyle(color: _designerMuted, fontSize: 11))),
+          ]),
+        ));
+      } else if (role == 'attributes') {
+        final categoryNames = (sample['categories'] as List? ?? const []).whereType<Map>()
+            .map((entry) => (entry['name'] ?? '').toString()).where((name) => name.isNotEmpty).join(', ');
+        final rows = <MapEntry<String, String>>[
+          if (properties['show_sku'] != false) MapEntry('SKU', (sample['sku'] ?? '—').toString()),
+          if (properties['show_category'] != false) MapEntry('Category', categoryNames.isEmpty ? '—' : categoryNames),
+          if (properties['show_vendor'] != false) MapEntry('Vendor', (sample['vendor'] ?? '—').toString()),
+          if (properties['show_gst'] != false) MapEntry('GST', (sample['gst_rate'] ?? '—').toString()),
+          if (properties['show_weight'] != false) MapEntry('Weight', (sample['weight'] ?? '—').toString()),
+          if (properties['show_stock'] != false) MapEntry('Stock', (sample['stock_label'] ?? '—').toString()),
+        ];
+        content = Card(color: _designerSurface, child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text((properties['section_title'] ?? 'Product specifications').toString(),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+            const SizedBox(height: 8),
+            for (final row in rows) Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                SizedBox(width: 90, child: Text(row.key, style: const TextStyle(color: _designerMuted))),
+                Expanded(child: Text(row.value, style: const TextStyle(fontWeight: FontWeight.w600))),
+              ]),
+            ),
+          ]),
+        ));
+      } else {
+        content = Card(color: _designerSurface, child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (properties['show_title'] != false)
+              Text(sampleName, style: TextStyle(fontWeight: FontWeight.w800,
+                fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 24)),
+            const SizedBox(height: 8),
+            if (properties['show_sale_price'] != false)
+              Text(samplePrice, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 27, fontWeight: FontWeight.w800)),
+            if (properties['show_discount'] != false)
+              const Text('45% OFF', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w700)),
+            if (properties['show_add_to_cart'] != false || properties['show_buy_now'] != false)
+              Row(children: [
+                if (properties['show_add_to_cart'] != false) const Expanded(child: OutlinedButton(onPressed: null, child: Text('ADD TO CART'))),
+                if (properties['show_add_to_cart'] != false && properties['show_buy_now'] != false) const SizedBox(width: 8),
+                if (properties['show_buy_now'] != false) const Expanded(child: FilledButton(onPressed: null, child: Text('BUY NOW'))),
+              ]),
+          ]),
+        ));
+      }
     } else if (isProduct || isCategory) {
       final count = isProduct ? visibleProductItems.length : categoryItems.length;
       final cardHeight = height.clamp(40, 500).toDouble();
