@@ -127,8 +127,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       final normalized = <String, dynamic>{...section, ...properties};
       if (type.contains(kind) || variant == kind.replaceFirst('product_', '')) return normalized;
     }
-    // A single Product Details component may control all the product fields.
-    for (final section in widget.designerSections) {
+    // Only a genuinely single-component legacy Product page may use one
+    // shared Product Details configuration. Multi-component pages must keep
+    // Gallery, Details, Description and Attributes settings independent.
+    if (widget.designerSections.length == 1) {
+      final section = widget.designerSections.single;
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
@@ -406,7 +409,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     // A single Product Details component is allowed to own the full page.
     // In that case its published properties are inherited by the synthetic
     // gallery, description and attributes sections added by build().
-    final inherited = _sectionConfig('product_details');
+    final inherited = widget.designerSections.length == 1 ? _sectionConfig('product_details') : <String, dynamic>{};
     final config = section['properties'] is Map
       ? <String, dynamic>{...inherited, ...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
       : <String, dynamic>{...inherited, ...section};
