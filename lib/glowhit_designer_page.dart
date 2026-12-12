@@ -194,7 +194,7 @@ class DesignerComponent {
           (values['product_detail_component'] == true &&
               !const ['gallery', 'description', 'attributes'].contains(variant))) {
         designerType = 'product_details';
-        storedType = 'product_grid';
+        storedType = 'product_details';
         storedVariant = 'details';
       } else {
         designerType = 'product_${variant}';
