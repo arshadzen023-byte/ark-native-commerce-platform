@@ -530,12 +530,24 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
               await _saveCurrentAddress();
               if (rates.isEmpty) {
                 await calculateShipping();
-                // If WooCommerce returned a preselected shipping rate, continue
-                // immediately instead of forcing the customer to tap twice.
-                if (rates.isNotEmpty && selectedRate != null && error == null) {
+                if (!mounted || busy) return;
+                // Virtual/downloadable-only carts do not require a shipping rate.
+                if (updatedCart['needs_shipping'] == false) {
+                  await _completeAddress();
+                  return;
+                }
+                // If WooCommerce offers one rate, select and apply it in this
+                // same action so customers are not left tapping Continue twice.
+                if (rates.length == 1) {
+                  if (selectedRate == null) await selectRate(rates.single);
+                  if (!mounted || busy || error != null || selectedRate == null) return;
                   await _completeAddress();
                 }
                 return;
+              }
+              if (selectedRate == null && rates.length == 1) {
+                await selectRate(rates.single);
+                if (!mounted || busy || error != null || selectedRate == null) return;
               }
               if (selectedRate == null) {
                 setState(() => error = 'Please choose a shipping method to continue.');
@@ -547,7 +559,13 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
             }
           },
           style: FilledButton.styleFrom(backgroundColor: const Color(0xFF51408F), elevation: 2, padding: const EdgeInsets.symmetric(vertical: 15), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-          child: Text(widget.formOnly ? ((widget.initialAddress['id'] ?? '').toString().isEmpty ? 'SAVE ADDRESS' : 'UPDATE ADDRESS') : 'CONTINUE TO CONFIRM DETAILS', style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: .2)),
+          child: busy
+              ? const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                  SizedBox(width: 10),
+                  Text('CHECKING DELIVERY…', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .2)),
+                ])
+              : Text(widget.formOnly ? ((widget.initialAddress['id'] ?? '').toString().isEmpty ? 'SAVE ADDRESS' : 'UPDATE ADDRESS') : 'CONTINUE TO CONFIRM DETAILS', style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: .2)),
         )),
       ]),
     ),
