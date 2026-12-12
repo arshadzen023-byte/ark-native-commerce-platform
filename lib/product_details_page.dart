@@ -290,7 +290,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Widget _description(Map<String, dynamic> config) {
-    final text = _plainText(product['description']).replaceAll(RegExp(r'\\n{3,}'), '\\n\\n');
+    final text = _plainText(product['description']).replaceAll(RegExp(r'\n{3,}'), '\n\n');
     final imagesInDescription = config['show_description_images'] == false ? <String>[] : _descriptionImages();
     final maxChars = ((config['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000);
     final isLong = text.runes.length > maxChars;
