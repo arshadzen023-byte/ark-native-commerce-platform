@@ -299,6 +299,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
       if (config['show_vendor'] != false && vendor.trim().isNotEmpty) MapEntry('Vendor', vendor),
       if (config['show_category'] != false && categories.isNotEmpty) MapEntry('Category', categories),
+      if (config['show_stock'] != false && (product['stock_label'] ?? '').toString().trim().isNotEmpty) MapEntry('Stock', product['stock_label'].toString()),
     ];
     if (config['show_attributes'] != false && product['attributes'] is List) {
       for (final raw in (product['attributes'] as List).whereType<Map>()) {
@@ -370,7 +371,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     // but append the missing native detail blocks so description/specifications
     // are not silently lost when the document predates the split sections.
     if (!hasSection('product_gallery')) effectiveSections.insert(0, {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}});
-    if (!hasSection('product_details')) effectiveSections.add({'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}});
+    final hasDetailBlock = effectiveSections.any((section) {
+      final type = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+      final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
+      final properties = section['properties'] is Map ? section['properties'] as Map : const {};
+      return type.contains('details') || variant == 'details' || properties['product_detail_component'] == true ||
+          (type.startsWith('product') && !type.contains('gallery') && !type.contains('description') && !type.contains('attributes'));
+    });
+    if (!hasDetailBlock) effectiveSections.add({'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}});
     if (!hasSection('product_description')) effectiveSections.add({'designer_component_type': 'product_description', 'layout_variant': 'description', 'properties': <String, dynamic>{}});
     if (!hasSection('product_attributes')) effectiveSections.add({'designer_component_type': 'product_attributes', 'layout_variant': 'attributes', 'properties': <String, dynamic>{}});
     return Scaffold(
