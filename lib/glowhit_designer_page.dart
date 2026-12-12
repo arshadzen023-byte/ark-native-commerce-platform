@@ -183,13 +183,22 @@ class DesignerComponent {
       storedType = 'category_grid';
       storedVariant = variant;
     } else if (type == 'Product') {
-      designerType = 'product_${variant}';
-      storedType = switch (variant) {
-        'slider' => 'product_carousel',
-        'list' => 'product_list',
-        _ => 'product_grid',
-      };
-      storedVariant = variant;
+      // Product Details is a distinct published role, not a Home product grid.
+      // Keep its identity so WordPress sanitization and ProductDetailsPage can
+      // read the gallery, description, pricing, actions and metadata settings.
+      if (values['product_detail_component'] == true) {
+        designerType = 'product_details';
+        storedType = 'product_details';
+        storedVariant = 'details';
+      } else {
+        designerType = 'product_${variant}';
+        storedType = switch (variant) {
+          'slider' => 'product_carousel',
+          'list' => 'product_list',
+          _ => 'product_grid',
+        };
+        storedVariant = variant;
+      }
     } else {
       storedType = (values['original_section_type'] ?? values['type'] ?? designerType).toString();
     }

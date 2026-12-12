@@ -765,7 +765,7 @@ void main() {
     );
     final section = component.toPublishedSection();
     expect(section['designer_component_type'], 'product_details');
-    expect(section['type'], 'product_grid');
+    expect(section['type'], 'product_details');
     expect(section['show_sale_price'], true);
     expect(section['show_discount'], true);
     expect(section['product_detail_component'], true);
