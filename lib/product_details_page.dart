@@ -299,7 +299,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
       if (config['show_vendor'] != false && vendor.trim().isNotEmpty) MapEntry('Vendor', vendor),
       if (config['show_category'] != false && categories.isNotEmpty) MapEntry('Category', categories),
-      if (config['show_stock'] != false && (product['stock_label'] ?? '').toString().trim().isNotEmpty) MapEntry('Stock', product['stock_label'].toString()),
+      if (config['show_stock'] != false && (product['stock_label'] ?? '').toString().trim().isNotEmpty) MapEntry('Stock', '${product['stock_label']}${product['manage_stock'] == true && product['stock_quantity'] != null ? ' · ${product['stock_quantity']} available' : ''}'),
     ];
     if (config['show_attributes'] != false && product['attributes'] is List) {
       for (final raw in (product['attributes'] as List).whereType<Map>()) {
