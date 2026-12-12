@@ -261,7 +261,7 @@ class _DeliveryAddressPageState extends State<DeliveryAddressPage> {
       setState(() {
         updatedCart = cart;
         rates = found;
-        selectedRate = found.where((r) => r['selected'] == true).map((r) => (r['rate_id'] ?? '').toString()).firstOrNull;
+        selectedRate = found.where((r) => r['selected'] == true).map((r) => (r['rate_id'] ?? r['id'] ?? '').toString()).firstOrNull;
         if (found.isEmpty) error = 'No shipping method is available for this PIN code. Check the WooCommerce shipping zone and methods.';
       });
     } catch (e) {
