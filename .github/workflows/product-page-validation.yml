@@ -40,5 +40,7 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Run full Flutter tests
         run: flutter test --reporter expanded
+      - name: Generate Android project files for validation
+        run: flutter create --platforms=android .
       - name: Compile Android release APK
         run: flutter build apk --release --split-per-abi
