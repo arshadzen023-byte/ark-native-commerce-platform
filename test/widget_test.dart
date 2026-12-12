@@ -825,4 +825,34 @@ void main() {
     expect(find.textContaining('18%'), findsOneWidget);
   });
 
+  testWidgets('Legacy Product page section still renders description and metadata blocks', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 901,
+        'name': 'Tenant product',
+        'sku': 'TENANT-901',
+        'weight': '0.50',
+        'weight_unit': 'kg',
+        'vendor': 'Store Vendor',
+        'stock_label': 'In stock',
+        'categories': [{'id': 2, 'name': 'Footwear'}],
+        'description': '<p>Full product description from the store.</p>',
+      },
+      designerSections: const [
+        {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': {'product_detail_component': true}},
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Full product description from the store.'), findsOneWidget);
+    expect(find.text('TENANT-901'), findsOneWidget);
+    expect(find.text('0.50 kg'), findsOneWidget);
+    expect(find.text('Store Vendor'), findsOneWidget);
+    expect(find.text('Footwear'), findsOneWidget);
+    expect(find.text('In stock'), findsOneWidget);
+  });
+
 }
