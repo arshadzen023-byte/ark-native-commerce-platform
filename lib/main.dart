@@ -1199,7 +1199,7 @@ class _StoreHomeState extends State<StoreHome> {
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(height: imageHeight.clamp(100, 360), child: Stack(fit: StackFit.expand, children: [
+          Expanded(flex: (imageHeight / 60).round().clamp(1, 6).toInt(), child: Stack(fit: StackFit.expand, children: [
             Container(
               color: Colors.white,
               child: imageUrl(p).isEmpty
@@ -1210,7 +1210,6 @@ class _StoreHomeState extends State<StoreHome> {
                     errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
             ),
             if (showWishlist || showShare)
-              if (showWishlist || showShare)
               Positioned(right: 4, top: 4, child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (showWishlist) IconButton.filledTonal(onPressed: () => setState(() {
                   liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
