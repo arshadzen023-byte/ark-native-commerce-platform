@@ -2238,8 +2238,20 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     )));
   }
 
+  void _openProductSettingsFromMenu() {
+    setState(() => selectedPage = 'Product');
+    final productComponent = currentComponents.where((component) => component.type == 'Product').cast<DesignerComponent?>().firstWhere((component) => component != null && component.properties['product_detail_component'] == true, orElse: () => currentComponents.where((component) => component.type == 'Product').cast<DesignerComponent?>().firstOrNull);
+    if (productComponent != null) {
+      setState(() => selectedId = productComponent.id);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Product page opened. Add a Product Details component to edit its settings.')));
+    }
+    Navigator.of(context).pop();
+  }
+
   Future<void> _openDesignerSettings() async {
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _DesignerSettingsPage(
+      onOpenProductSettings: _openProductSettingsFromMenu,
       saving: saving,
       publishing: publishing,
       navigationConfig: navigationConfig,
@@ -2337,6 +2349,7 @@ class _DesignerSettingsPage extends StatefulWidget {
     required this.onOpenAppBar,
     required this.onOpenFloatingActions,
     required this.onOpenNavigation,
+    required this.onOpenProductSettings,
     required this.onReorder,
     required this.onTemplates,
     required this.onMyTemplates,
@@ -2352,6 +2365,7 @@ class _DesignerSettingsPage extends StatefulWidget {
   final VoidCallback onOpenAppBar;
   final VoidCallback onOpenFloatingActions;
   final VoidCallback onOpenNavigation;
+  final VoidCallback onOpenProductSettings;
   final VoidCallback onReorder;
   final VoidCallback onTemplates;
   final VoidCallback onMyTemplates;
@@ -2441,6 +2455,18 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
                       onTap: working ? null : widget.onMyTemplates,
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  leading: const Icon(Icons.shopping_bag_outlined, color: _designerPurple),
+                  title: const Text('Product Settings', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Gallery, price, description, SKU, vendor, GST, stock and buttons'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: working ? null : widget.onOpenProductSettings,
                 ),
               ),
               const SizedBox(height: 12),
