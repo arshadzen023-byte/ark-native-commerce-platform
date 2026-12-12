@@ -159,7 +159,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   List<String> _descriptionImages() {
     final html = (product['description'] ?? '').toString();
     final found = <String>{};
-    final imageTags = RegExp(r'<img\\b[^>]*>', caseSensitive: false).allMatches(html);
+    final imageTags = RegExp(r'<img\b[^>]*>', caseSensitive: false).allMatches(html);
     for (final tag in imageTags) {
       final value = tag.group(0) ?? '';
       final src = RegExp(r'''(?:data-lazy-src|data-src|src)=["']([^"']+)["']''', caseSensitive: false).firstMatch(value)?.group(1);
@@ -167,7 +167,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       String? selected = src;
       if (srcset != null && srcset.trim().isNotEmpty) {
         final candidates = srcset.split(',').map((part) {
-          final pieces = part.trim().split(RegExp(r'\\s+'));
+          final pieces = part.trim().split(RegExp(r'\s+'));
           final width = pieces.length > 1 ? int.tryParse(pieces.last.replaceAll('w', '')) ?? 0 : 0;
           return (url: pieces.first, width: width);
         }).where((entry) => entry.url.startsWith('http')).toList()
