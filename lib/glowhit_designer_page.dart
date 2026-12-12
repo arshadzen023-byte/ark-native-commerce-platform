@@ -3349,6 +3349,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               _switch('Allow full-screen image zoom', 'allow_zoom'),
               _switch('Product title', 'show_title'),
               _slider('Title font size', 'title_font_size', min: 14, max: 42),
+              _switch('Product price', 'show_price'),
               _switch('Current / sale price', 'show_sale_price'),
               _switch('Regular price', 'show_regular_price'),
               _switch('Discount percentage', 'show_discount'),
