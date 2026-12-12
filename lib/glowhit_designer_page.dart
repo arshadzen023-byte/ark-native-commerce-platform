@@ -2247,11 +2247,6 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         break;
       }
     }
-    if (productComponent == null) {
-      for (final component in currentComponents) {
-        if (component.type == 'Product') { productComponent = component; break; }
-      }
-    }
     if (productComponent != null) {
       setState(() => selectedId = productComponent.id);
     } else if (mounted) {
