@@ -14,6 +14,7 @@ import 'designer_countdown.dart';
 import 'designer_navigation_bar.dart';
 import 'designer_floating_action.dart';
 import 'designer_app_bar.dart';
+import 'designer_product_settings.dart';
 
 import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
@@ -2226,6 +2227,36 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     )));
   }
 
+  Future<void> _openProductSettings() async {
+    final initial = <String, dynamic>{};
+    for (final component in pages['Product'] ?? <DesignerComponent>[]) {
+      initial.addAll(component.properties);
+    }
+    for (final component in pages['Home'] ?? <DesignerComponent>[]) {
+      if (component.type.toLowerCase() == 'product') {
+        for (final entry in component.properties.entries) {
+          if (entry.key.startsWith('home_')) initial[entry.key] = entry.value;
+        }
+      }
+    }
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(builder: (_) => DesignerProductSettingsPage(initialConfig: initial)),
+    );
+    if (result == null) return;
+    for (final component in pages['Product'] ?? <DesignerComponent>[]) {
+      component.properties.addAll(result);
+    }
+    for (final component in pages['Home'] ?? <DesignerComponent>[]) {
+      if (component.type.toLowerCase() == 'product') {
+        for (final entry in result.entries) {
+          if (entry.key.startsWith('home_')) component.properties[entry.key] = entry.value;
+        }
+      }
+    }
+    await _persist();
+  }
+
   Future<void> _openDesignerSettings() async {
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _DesignerSettingsPage(
       saving: saving,
@@ -2234,6 +2265,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       appBarConfig: appBarConfig,
       floatingActions: floatingActions,
       onOpenAppBar: _openAppBarBuilder,
+      onOpenProductSettings: _openProductSettings,
       onOpenFloatingActions: _openFloatingActionPages,
       onOpenNavigation: _openNavigationBar,
       onReorder: _openReorder,
@@ -2323,6 +2355,7 @@ class _DesignerSettingsPage extends StatefulWidget {
     required this.appBarConfig,
     required this.floatingActions,
     required this.onOpenAppBar,
+    required this.onOpenProductSettings,
     required this.onOpenFloatingActions,
     required this.onOpenNavigation,
     required this.onReorder,
@@ -2338,6 +2371,7 @@ class _DesignerSettingsPage extends StatefulWidget {
   final DesignerAppBarConfig appBarConfig;
   final Map<String, dynamic> floatingActions;
   final VoidCallback onOpenAppBar;
+  final VoidCallback onOpenProductSettings;
   final VoidCallback onOpenFloatingActions;
   final VoidCallback onOpenNavigation;
   final VoidCallback onReorder;
@@ -2429,6 +2463,18 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
                       onTap: working ? null : widget.onMyTemplates,
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  leading: const Icon(Icons.shopping_bag_outlined, color: _designerPurple),
+                  title: const Text('Product Settings', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Product page, gallery, description, SKU, GST, stock and home product cards'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: working ? null : widget.onOpenProductSettings,
                 ),
               ),
               const SizedBox(height: 12),
