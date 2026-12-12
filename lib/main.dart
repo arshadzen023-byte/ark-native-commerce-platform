@@ -119,7 +119,7 @@ class StoreApi {
       'orderby': order,
       'order': 'desc',
       'catalog_visibility': 'visible',
-      '_fields': 'id,name,slug,permalink,images,prices,on_sale,is_featured,average_rating,review_count,categories,tags,stock_status,date_created,total_sales',
+      '_fields': 'id,name,slug,permalink,description,short_description,images,prices,on_sale,is_featured,average_rating,review_count,categories,tags,stock_status,date_created,total_sales',
     };
     if (search.trim().isNotEmpty) params['search'] = search.trim();
     if (sale) params['on_sale'] = 'true';
