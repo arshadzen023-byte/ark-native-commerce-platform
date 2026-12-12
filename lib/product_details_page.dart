@@ -226,7 +226,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           itemCount: images.length,
           onPageChanged: (index) => setState(() => _galleryIndex = index),
           itemBuilder: (context, index) {
-            final src = (images[index]['src'] ?? images[index]['thumbnail'] ?? '').toString();
+            final src = (images[index]['thumbnail'] ?? images[index]['src'] ?? '').toString();
             return GestureDetector(
               onTap: allowZoom ? () => _openImage(index) : null,
               child: Container(
