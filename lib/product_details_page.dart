@@ -350,11 +350,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           if (config['show_price'] != false && hasDistinctSale && showSalePrice)
             Text(_currentPrice, style: _componentTextStyle(config, colorKey: 'price_color', fallback: priceColor, fontSize: priceSize, fontWeight: FontWeight.w800, applyItalic: false)),
           if (config['show_price'] != false && hasDistinctSale && showRegularPrice)
-            Text(_regularPrice, style: TextStyle(
+            Text(_regularPrice, style: _componentTextStyle(
+              config,
+              fallback: Colors.black54,
               fontSize: 16,
-              color: Colors.black54,
-              decoration: showSalePrice ? TextDecoration.lineThrough : TextDecoration.none,
-            )),
+              fontWeight: FontWeight.w500,
+              applyItalic: false,
+            ).copyWith(decoration: showSalePrice ? TextDecoration.lineThrough : TextDecoration.none)),
           if (config['show_price'] != false && !hasDistinctSale &&
               (showSalePrice || showRegularPrice))
             Text(
@@ -364,7 +366,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           if (config['show_price'] != false && config['show_discount'] != false && _discountPercent > 0)
             Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
-              child: Text('$_discountPercent% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w800))),
+              child: Text('$_discountPercent% OFF', style: _componentTextStyle(config,
+                colorKey: 'discount_text_color',
+                fallback: const Color(0xFF16734A),
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                applyItalic: false))),
         ]),
         if (config['show_short_description'] != false && (product['short_description'] ?? '').toString().trim().isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -385,8 +392,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (config['show_description'] != false) ...[
         Text((config['section_title'] ?? 'Product description').toString(),
-          style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
-            color: _color(config['title_color'], const Color(0xFF24212B)))),
+          style: _componentTextStyle(config, colorKey: 'title_color',
+            fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(),
+            fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         Text(text.isEmpty ? 'Product description is not available.' : shownText,
           style: _font((config['font_family'] ?? 'Roboto').toString(), TextStyle(
@@ -503,16 +511,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         borderRadius: BorderRadius.circular(((config['border_radius'] ?? 12) as num).toDouble()),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: TextStyle(
+        Text(title, style: _componentTextStyle(config, colorKey: 'title_color',
           fontSize: ((config['title_font_size'] ?? 17) as num).toDouble(),
-          fontWeight: FontWeight.w700,
-          color: _color(config['title_color'], const Color(0xFF24212B)),
-        )),
+          fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
-        Text(message, style: TextStyle(
+        Text(message, style: _componentTextStyle(config,
           fontSize: ((config['text_font_size'] ?? 14) as num).toDouble(),
-          color: _color(config['text_color'], const Color(0xFF55515B)),
-        )),
+          fallback: const Color(0xFF55515B),
+          fontWeight: FontWeight.normal)),
       ]),
     );
   }
@@ -530,11 +536,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         borderRadius: BorderRadius.circular(((config['border_radius'] ?? 12) as num).toDouble()),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: TextStyle(
+        Text(title, style: _componentTextStyle(config, colorKey: 'title_color',
           fontSize: ((config['title_font_size'] ?? 17) as num).toDouble(),
-          fontWeight: FontWeight.w700,
-          color: _color(config['title_color'], const Color(0xFF24212B)),
-        )),
+          fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         Text(
           rating == null || reviewCount == 0
@@ -566,15 +570,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           hasOffer && config['show_discount'] != false
               ? '$_discountPercent% OFF · $_currentPrice'
               : (hasOffer ? 'Offer price: $_currentPrice' : 'No active offer on this product.'),
-          style: TextStyle(
-            color: _color(config['text_color'], const Color(0xFF55515B)),
-            fontWeight: FontWeight.w700,
-          ),
+          style: _componentTextStyle(config,
+            fallback: const Color(0xFF55515B),
+            fontWeight: FontWeight.w700),
         ),
         if (hasOffer && _regularPrice.isNotEmpty && config['show_regular_price'] != false)
-          Text(_regularPrice, style: const TextStyle(
-            color: Colors.black54, decoration: TextDecoration.lineThrough,
-          )),
+          Text(_regularPrice, style: _componentTextStyle(config,
+            fallback: Colors.black54, fontSize: 13, fontWeight: FontWeight.w500,
+            applyItalic: false).copyWith(decoration: TextDecoration.lineThrough)),
       ]),
     );
   }
@@ -591,11 +594,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text((config['section_title'] ?? 'Recommended products').toString(),
-          style: TextStyle(
+          style: _componentTextStyle(config, colorKey: 'title_color',
             fontSize: ((config['title_font_size'] ?? 17) as num).toDouble(),
-            fontWeight: FontWeight.w700,
-            color: _color(config['title_color'], const Color(0xFF24212B)),
-          )),
+            fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         if (products.isEmpty)
           const Text('No recommended products are available for this item.')
@@ -614,11 +615,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     if (config['show_title'] == false) return const SizedBox.shrink();
     return Text(
       (product['name'] ?? 'Product').toString(),
-      style: TextStyle(
+      style: _componentTextStyle(config, colorKey: 'title_color',
         fontSize: ((config['title_font_size'] ?? 24) as num).toDouble(),
-        fontWeight: FontWeight.w700,
-        color: _color(config['title_color'], const Color(0xFF24212B)),
-      ),
+        fontWeight: FontWeight.w700),
     );
   }
 
@@ -626,11 +625,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     if (config['show_price'] == false) return const SizedBox.shrink();
     final children = <Widget>[];
     if (_currentPrice.isNotEmpty && config['show_sale_price'] != false) {
-      children.add(Text(_currentPrice, style: TextStyle(
-        color: _color(config['price_color'], _brandPurple),
+      children.add(Text(_currentPrice, style: _componentTextStyle(config,
+        colorKey: 'price_color',
         fontSize: ((config['price_font_size'] ?? 27) as num).toDouble(),
         fontWeight: FontWeight.w800,
-      )));
+        applyItalic: false)));
     }
     if (_regularPrice.isNotEmpty && _regularPrice != _currentPrice &&
         config['show_regular_price'] != false) {
@@ -684,10 +683,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         border: Border.all(color: Colors.black12),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: TextStyle(
-          fontWeight: FontWeight.w700,
-          color: _color(config['title_color'], const Color(0xFF24212B)),
-        )),
+        Text(title, style: _componentTextStyle(config, colorKey: 'title_color',
+          fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
         Text(message, style: const TextStyle(color: Colors.black54, fontSize: 12)),
       ]),
