@@ -406,8 +406,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         final breakdown = rates.where((t) => RegExp(r'gst', caseSensitive: false).hasMatch((t['label'] ?? '').toString())).map((t) => '${t['label']} ${_formatTaxRate((t['rate'] as num?) ?? 0)}%').toList();
         final included = product['prices_include_tax'] == true ? ' (included)' : '';
         rows.add(MapEntry('GST$included', '${_formatTaxRate(gstRate)}%${breakdown.isEmpty ? '' : ' · ${breakdown.join(' + ')}'}'));
-      } else {
+      } else if (rates.isNotEmpty) {
         for (final t in rates) { final label = (t['label'] ?? 'Tax').toString().trim(); final rate = (t['rate'] as num?) ?? 0; if (label.isNotEmpty && rate > 0) rows.add(MapEntry(label, '${_formatTaxRate(rate)}%')); }
+      } else {
+        // Make a missing store tax configuration explicit instead of silently
+        // hiding the field when the Product Information toggle is enabled.
+        rows.add(const MapEntry('GST', 'Not configured'));
       }
     }
     if (rows.isEmpty) return const SizedBox.shrink();
@@ -515,9 +519,16 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       }
       normalizedSections.add(normalized);
     }
+    final detailsSettings = _sectionConfig('product_details');
     final gallerySettings = _sectionConfig('product_gallery');
-    final showAddToCart = gallerySettings['show_add_to_cart'] != false;
-    final showBuyNow = gallerySettings['show_buy_now'] != false;
+    // Product Details owns the fixed bottom action bar. Gallery flags remain a
+    // fallback for legacy single-component Product page documents only.
+    final showAddToCart = detailsSettings.containsKey('show_add_to_cart')
+        ? detailsSettings['show_add_to_cart'] != false
+        : gallerySettings['show_add_to_cart'] != false;
+    final showBuyNow = detailsSettings.containsKey('show_buy_now')
+        ? detailsSettings['show_buy_now'] != false
+        : gallerySettings['show_buy_now'] != false;
     final effectiveSections = normalizedSections.isEmpty ? <Map<String, dynamic>>[
       {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
       {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
