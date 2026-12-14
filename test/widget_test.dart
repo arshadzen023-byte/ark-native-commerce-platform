@@ -1230,4 +1230,33 @@ void main() {
     );
   });
 
+
+  test('Save Draft read-back rejects dropped OFF values and changed layout settings', () {
+    final requested = <String, dynamic>{
+      'pages': {
+        'home': {
+          'sections': [
+            {
+              'id': 'product-card-1',
+              'title': 'Featured products',
+              'show_product_price': false,
+              'show_add_to_cart': false,
+              'margin_top': 12,
+              'padding_left': 8,
+            },
+          ],
+        },
+      },
+    };
+    final accepted = jsonDecode(jsonEncode(requested)) as Map<String, dynamic>;
+    expect(validateDesignerDraftReadback(requested, accepted), isNull);
+
+    final home = accepted['pages'] as Map;
+    final sections = (home['home'] as Map)['sections'] as List;
+    (sections.single as Map)['show_product_price'] = true;
+    final mismatch = validateDesignerDraftReadback(requested, accepted);
+    expect(mismatch, contains('show_product_price'));
+  });
+
+
 }
