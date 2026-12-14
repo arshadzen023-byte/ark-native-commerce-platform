@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'designer_layout_contract.dart';
 
 const _brandPurple = Color(0xFF51408F);
 
@@ -51,6 +52,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     super.initState();
     _productData = Map<String, dynamic>.from(widget.product);
     _startGallery();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_precacheGalleryImages());
+    });
     if (widget.loadNativeProductData != null) unawaited(_loadNativeMetadata());
   }
 
@@ -76,6 +80,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       _galleryIndex = 0;
       _descriptionExpanded = false;
       _startGallery();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_precacheGalleryImages());
+      });
       if (oldWidget.product['id'] != widget.product['id'] && widget.loadNativeProductData != null) {
         _productData = Map<String, dynamic>.from(widget.product);
         unawaited(_loadNativeMetadata());
@@ -88,6 +95,28 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     _galleryTimer?.cancel();
     _galleryController.dispose();
     super.dispose();
+  }
+
+  Future<void> _precacheGalleryImages() async {
+    if (!mounted || images.isEmpty) return;
+    final targetWidth = (MediaQuery.sizeOf(context).width *
+            MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(480, 1200)
+        .toInt();
+    // Warm a bounded set of gallery images in parallel and decode them at
+    // phone-viewport size to avoid retaining huge original bitmaps.
+    final providers = images.take(6).map((image) {
+      final url = _imageSource(image, targetWidth: 900);
+      return ResizeImage(NetworkImage(url), width: targetWidth);
+    });
+    await Future.wait(providers.map((provider) async {
+      try {
+        await precacheImage(provider, context);
+      } catch (_) {
+        // One unavailable image must not block the rest of the gallery.
+      }
+    }));
   }
 
   void _startGallery() {
@@ -105,7 +134,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   String _sectionRole(Map<String, dynamic> section) {
-    final role = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+    final nested = section['properties'] is Map
+        ? Map<String, dynamic>.from(section['properties'] as Map)
+        : <String, dynamic>{};
+    final role = (section['designer_component_type'] ?? section['type'] ??
+        nested['designer_component_type'] ?? nested['type'] ?? '').toString().toLowerCase();
     if (role != 'product_details') return role;
     // Migrate Product pages published by older Companion builds that marked
     // every Product component as product_details. Their component titles are
@@ -119,12 +152,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
   Map<String, dynamic> _sectionConfig(String kind) {
     for (final section in widget.designerSections) {
-      final type = _sectionRole(section);
-      final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
-      final normalized = <String, dynamic>{...section, ...properties};
+      final normalized = <String, dynamic>{...properties, ...section};
+      final type = _sectionRole(normalized);
+      final variant = (normalized['layout_variant'] ?? '').toString().toLowerCase();
       if (type.contains(kind) || variant == kind.replaceFirst('product_', '')) return normalized;
     }
     // Only a genuinely single-component legacy Product page may use one
@@ -135,7 +168,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
-      if (properties['product_detail_component'] == true) return <String, dynamic>{...section, ...properties};
+      final legacyConfig = <String, dynamic>{...properties, ...section};
+      if (legacyConfig['product_detail_component'] == true) return legacyConfig;
     }
     return <String, dynamic>{};
   }
@@ -145,16 +179,32 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           ? _sectionConfig('product_details')[key] as bool
           : fallback;
 
-  String _plainText(dynamic value) => (value ?? '')
-      .toString()
-      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n\n')
-      .replaceAll(RegExp(r'<[^>]*>'), '')
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&#8217;', '’')
-      .trim();
+  String _plainText(dynamic value) {
+    final plain = (value ?? '')
+        .toString()
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n\n')
+        .replaceAll(RegExp(r'<[^>]*>'), '');
+    return plain.replaceAllMapped(
+      RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp|rsquo|lsquo|ldquo|rdquo|ndash|mdash);', caseSensitive: false),
+      (match) {
+        final entity = (match.group(1) ?? '').toLowerCase();
+        const named = <String, String>{
+          'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'",
+          'nbsp': ' ', 'rsquo': '’', 'lsquo': '‘', 'ldquo': '“',
+          'rdquo': '”', 'ndash': '–', 'mdash': '—',
+        };
+        if (named.containsKey(entity)) return named[entity]!;
+        final hexadecimal = entity.startsWith('#x');
+        final digits = entity.substring(hexadecimal ? 2 : 1);
+        final codePoint = int.tryParse(digits, radix: hexadecimal ? 16 : 10);
+        if (codePoint == null || codePoint < 0 || codePoint > 0x10FFFF) {
+          return match.group(0) ?? '';
+        }
+        return String.fromCharCode(codePoint);
+      },
+    ).trim();
+  }
 
   List<String> _descriptionImages() {
     final html = (product['description'] ?? '').toString();
@@ -249,7 +299,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                 child: Stack(fit: StackFit.expand, children: [
                   ClipRRect(borderRadius: BorderRadius.circular(18),
                     child: Image.network(src, fit: fit,
-                      cacheWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(480, 1600).toInt(),
+                      cacheWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(480, 1200).toInt(),
                       gaplessPlayback: true,
                       filterQuality: FilterQuality.medium,
                       loadingBuilder: (context, child, progress) => progress == null ? child : const Center(child: CircularProgressIndicator(strokeWidth: 2)),
@@ -281,6 +331,10 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final priceSize = ((config['price_font_size'] ?? 27) as num).toDouble();
     final titleColor = _color(config['title_color'], const Color(0xFF24212B));
     final textColor = _color(config['text_color'], const Color(0xFF24212B));
+    final hasDistinctSale = _salePrice.isNotEmpty &&
+        _regularPrice.isNotEmpty && _salePrice != _regularPrice;
+    final showSalePrice = config['show_sale_price'] != false;
+    final showRegularPrice = config['show_regular_price'] != false;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: _color(config['background_color'], Colors.transparent),
@@ -290,12 +344,20 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           Text(name, style: TextStyle(fontSize: titleSize, height: 1.35, fontWeight: FontWeight.w700, color: titleColor)),
         const SizedBox(height: 10),
         Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 9, runSpacing: 5, children: [
-          if (config['show_price'] != false && config['show_sale_price'] != false && _salePrice.isNotEmpty)
-            Text(_salePrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
-          if (config['show_price'] != false && ((config['show_sale_price'] != false && _salePrice.isEmpty) || config['show_sale_price'] == false))
+          if (config['show_price'] != false && hasDistinctSale && showSalePrice)
             Text(_currentPrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
-          if (config['show_price'] != false && config['show_regular_price'] != false && _regularPrice.isNotEmpty && _regularPrice != _currentPrice)
-            Text(_regularPrice, style: const TextStyle(fontSize: 16, color: Colors.black54, decoration: TextDecoration.lineThrough)),
+          if (config['show_price'] != false && hasDistinctSale && showRegularPrice)
+            Text(_regularPrice, style: TextStyle(
+              fontSize: 16,
+              color: Colors.black54,
+              decoration: showSalePrice ? TextDecoration.lineThrough : TextDecoration.none,
+            )),
+          if (config['show_price'] != false && !hasDistinctSale &&
+              (showSalePrice || showRegularPrice))
+            Text(
+              !showSalePrice && _regularPrice.isNotEmpty ? _regularPrice : _currentPrice,
+              style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple),
+            ),
           if (config['show_price'] != false && config['show_discount'] != false && _discountPercent > 0)
             Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
@@ -357,7 +419,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Widget _attributes(Map<String, dynamic> config) {
     final categories = (product['categories'] as List? ?? const []).whereType<Map>().map((e) => (e['name'] ?? '').toString()).where((e) => e.isNotEmpty).join(', ');
     final store = product['store'];
-    final vendor = (product['vendor'] ?? product['vendor_name'] ?? product['store_name'] ?? (store is Map ? store['name'] : '') ?? '').toString();
+    final vendor = <dynamic>[
+      product['vendor'],
+      product['vendor_name'],
+      product['store_name'],
+      if (store is Map) store['name'],
+    ].map((value) => (value ?? '').toString().trim())
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
     final rows = <MapEntry<String, String>>[
       if (config['show_sku'] != false && (product['sku'] ?? '').toString().isNotEmpty) MapEntry('SKU', product['sku'].toString()),
       if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
@@ -383,8 +451,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         final breakdown = rates.where((t) => RegExp(r'gst', caseSensitive: false).hasMatch((t['label'] ?? '').toString())).map((t) => '${t['label']} ${_formatTaxRate((t['rate'] as num?) ?? 0)}%').toList();
         final included = product['prices_include_tax'] == true ? ' (included)' : '';
         rows.add(MapEntry('GST$included', '${_formatTaxRate(gstRate)}%${breakdown.isEmpty ? '' : ' · ${breakdown.join(' + ')}'}'));
-      } else {
+      } else if (rates.isNotEmpty) {
         for (final t in rates) { final label = (t['label'] ?? 'Tax').toString().trim(); final rate = (t['rate'] as num?) ?? 0; if (label.isNotEmpty && rate > 0) rows.add(MapEntry(label, '${_formatTaxRate(rate)}%')); }
+      } else {
+        // Make a missing store tax configuration explicit instead of silently
+        // hiding the field when the Product Information toggle is enabled.
+        rows.add(const MapEntry('GST', 'Not configured'));
       }
     }
     if (rows.isEmpty) return const SizedBox.shrink();
@@ -404,16 +476,20 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Widget _renderSection(Map<String, dynamic> section) {
-    final type = _sectionRole(section);
-    final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
+    final nested = section['properties'] is Map
+        ? Map<String, dynamic>.from(section['properties'] as Map)
+        : <String, dynamic>{};
+    // Product page root fields are the normalized server values. The nested
+    // properties map is only a fallback for legacy documents.
+    final normalized = <String, dynamic>{...nested, ...section};
+    final type = _sectionRole(normalized);
+    final variant = (normalized['layout_variant'] ?? '').toString().toLowerCase();
     // A single Product Details component is allowed to own the full page.
     // In that case its published properties are inherited by the synthetic
     // gallery, description and attributes sections added by build().
     final inherited = widget.designerSections.length == 1 ? _sectionConfig('product_details') : <String, dynamic>{};
-    final config = section['properties'] is Map
-      ? <String, dynamic>{...inherited, ...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
-      : <String, dynamic>{...inherited, ...section};
-    if (section['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
+    final config = <String, dynamic>{...inherited, ...nested, ...section};
+    if (config['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
     if (type.contains('gallery') || variant == 'gallery') return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
     if (type.contains('description') || variant == 'description') return _description(config);
     if (type.contains('attributes') || variant == 'attributes') return _attributes(config);
@@ -424,6 +500,48 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       return _productDetails(config);
     }
     return const SizedBox.shrink();
+  }
+
+  Widget _sectionWithLayout(Map<String, dynamic> section, int index) {
+    final nested = section['properties'] is Map
+        ? Map<String, dynamic>.from(section['properties'] as Map)
+        : <String, dynamic>{};
+    final config = <String, dynamic>{...nested, ...section};
+    final spec = DesignerLayoutSpec.fromMap(config);
+    const marginKeys = ['margin_top', 'margin_right', 'margin_bottom', 'margin_left'];
+    const paddingKeys = ['padding_top', 'padding_right', 'padding_bottom', 'padding_left'];
+    final hasMargin = marginKeys.any(config.containsKey);
+    final hasPadding = paddingKeys.any(config.containsKey);
+    final hasWidth = config.containsKey('width') ||
+        config.containsKey('width_pct') ||
+        config.containsKey('max_width_px') ||
+        config.containsKey('max_cross_axis_extent');
+    final rawHeight = config['height_px'] ?? config['height'];
+    final minHeight = rawHeight is num ? rawHeight.toDouble() : 0.0;
+    final alignment = switch ((config['alignment'] ?? 'stretch').toString()) {
+      'left' => Alignment.centerLeft,
+      'right' => Alignment.centerRight,
+      'center' => Alignment.center,
+      _ => Alignment.centerLeft,
+    };
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = hasWidth ? spec.childWidthFor(constraints.maxWidth) : null;
+      Widget child = _renderSection(section);
+      if (minHeight > 0) {
+        child = ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: child,
+        );
+      }
+      child = Container(
+        key: ValueKey('product-designer-section-${section['id'] ?? index}'),
+        width: width,
+        margin: hasMargin ? spec.margin : const EdgeInsets.only(bottom: 14),
+        padding: hasPadding ? spec.padding : null,
+        child: child,
+      );
+      return hasWidth ? Align(alignment: alignment, child: child) : child;
+    });
   }
 
   @override
@@ -450,9 +568,16 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       }
       normalizedSections.add(normalized);
     }
+    final detailsSettings = _sectionConfig('product_details');
     final gallerySettings = _sectionConfig('product_gallery');
-    final showAddToCart = gallerySettings['show_add_to_cart'] != false;
-    final showBuyNow = gallerySettings['show_buy_now'] != false;
+    // Product Details owns the fixed bottom action bar. Gallery flags remain a
+    // fallback for legacy single-component Product page documents only.
+    final showAddToCart = detailsSettings.containsKey('show_add_to_cart')
+        ? detailsSettings['show_add_to_cart'] != false
+        : gallerySettings['show_add_to_cart'] != false;
+    final showBuyNow = detailsSettings.containsKey('show_buy_now')
+        ? detailsSettings['show_buy_now'] != false
+        : gallerySettings['show_buy_now'] != false;
     final effectiveSections = normalizedSections.isEmpty ? <Map<String, dynamic>>[
       {'designer_component_type': 'product_gallery', 'layout_variant': 'gallery', 'properties': <String, dynamic>{}},
       {'designer_component_type': 'product_details', 'layout_variant': 'details', 'properties': <String, dynamic>{}},
@@ -478,10 +603,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
         children: [
-          for (final section in effectiveSections) Padding(
-            padding: EdgeInsets.only(bottom: ((section['properties'] is Map ? (section['properties'] as Map)['margin_bottom'] : null) as num?)?.toDouble() ?? 14),
-            child: _renderSection(section),
-          ),
+          for (var index = 0; index < effectiveSections.length; index++)
+            _sectionWithLayout(effectiveSections[index], index),
         ],
       ),
       floatingActionButton: widget.floatingActionButton,

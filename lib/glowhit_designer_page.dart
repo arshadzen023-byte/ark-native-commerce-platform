@@ -17,6 +17,136 @@ import 'designer_app_bar.dart';
 
 import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
+Map<String, dynamic> resolveDesignerSectionProperties(Map<String, dynamic> section) {
+  final nested = section['properties'] is Map
+      ? Map<String, dynamic>.from(section['properties'] as Map)
+      : <String, dynamic>{};
+  // WordPress returns normalized root fields and may retain a nested legacy
+  // properties map. The normalized root is canonical; nested values only fill
+  // fields that are absent at the root.
+  return <String, dynamic>{...nested, ...section}..remove('properties');
+}
+
+String decodeDesignerHtmlEntities(String value) {
+  return value.replaceAllMapped(
+    RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp|rsquo|lsquo|ldquo|rdquo|ndash|mdash);', caseSensitive: false),
+    (match) {
+      final entity = (match.group(1) ?? '').toLowerCase();
+      const named = <String, String>{
+        'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'",
+        'nbsp': ' ', 'rsquo': '’', 'lsquo': '‘', 'ldquo': '“',
+        'rdquo': '”', 'ndash': '–', 'mdash': '—',
+      };
+      if (named.containsKey(entity)) return named[entity]!;
+      final hexadecimal = entity.startsWith('#x');
+      final digits = entity.substring(hexadecimal ? 2 : 1);
+      final codePoint = int.tryParse(digits, radix: hexadecimal ? 16 : 10);
+      if (codePoint == null || codePoint < 0 || codePoint > 0x10FFFF) {
+        return match.group(0) ?? '';
+      }
+      return String.fromCharCode(codePoint);
+    },
+  );
+}
+
+// Decode the tenant-scoped local Designer snapshot used to recover edits when
+// WordPress rejects a draft/publish round-trip. Keep explicit false values intact.
+Map<String, dynamic>? decodeDesignerDraftSnapshot(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return null;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map || decoded['pages'] is! Map) return null;
+    return Map<String, dynamic>.from(decoded);
+  } catch (_) {
+    return null;
+  }
+}
+
+
+/// Compare a Save Draft response with the exact Designer snapshot sent to
+/// WordPress. A successful HTTP response alone is not enough: sanitizers can
+/// silently drop explicit OFF values or component layout properties.
+String? validateDesignerDraftReadback(
+  Map<String, dynamic> requestedConfig,
+  Map<String, dynamic> savedConfig,
+) {
+  final requestedPages = requestedConfig['pages'] is Map
+      ? Map<String, dynamic>.from(requestedConfig['pages'] as Map)
+      : <String, dynamic>{};
+  final savedPages = savedConfig['pages'] is Map
+      ? Map<String, dynamic>.from(savedConfig['pages'] as Map)
+      : <String, dynamic>{};
+  const checkedKeys = <String>[
+    'visible', 'show_product_image', 'show_product_title',
+    'show_product_price', 'show_product_discount', 'show_discount',
+    'show_wishlist', 'show_share', 'show_add_to_cart', 'show_buy_now',
+    'show_title', 'show_price', 'show_sale_price', 'show_regular_price',
+    'show_gallery', 'gallery_autoplay', 'gallery_height', 'gallery_fit',
+    'show_dots', 'show_image_count', 'allow_zoom',
+    'show_description', 'show_description_images', 'description_font_size',
+    'description_max_chars', 'show_sku', 'show_weight', 'show_vendor',
+    'show_category', 'show_gst', 'show_stock', 'show_attributes',
+    'width', 'width_pct', 'height', 'height_px', 'min_height_px',
+    'max_width_px', 'margin_top', 'margin_right', 'margin_bottom',
+    'margin_left', 'padding_top', 'padding_right', 'padding_bottom',
+    'padding_left', 'corner_radius', 'border_radius', 'columns',
+    'cross_axis_count', 'cross_axis_spacing', 'main_axis_spacing',
+    'title_font_size', 'title_font_weight', 'price_font_size',
+    'font_family', 'text_color', 'title_color', 'section_background',
+    'card_background', 'card_aspect_ratio', 'card_depth', 'elevation',
+  ];
+
+  for (final pageEntry in requestedPages.entries) {
+    final requestedPage = pageEntry.value;
+    if (requestedPage is! Map) continue;
+    final requestedSections = requestedPage['sections'] is List
+        ? requestedPage['sections'] as List
+        : const <dynamic>[];
+    final savedPage = savedPages[pageEntry.key];
+    final savedSections = savedPage is Map && savedPage['sections'] is List
+        ? savedPage['sections'] as List
+        : const <dynamic>[];
+    final savedById = <String, Map<String, dynamic>>{};
+    for (final raw in savedSections.whereType<Map>()) {
+      final section = Map<String, dynamic>.from(raw);
+      savedById[(section['id'] ?? '').toString()] = section;
+    }
+
+    for (final raw in requestedSections.whereType<Map>()) {
+      final requested = Map<String, dynamic>.from(raw);
+      final id = (requested['id'] ?? '').toString();
+      final saved = savedById[id];
+      if (id.isNotEmpty && saved == null) {
+        return 'WordPress did not preserve component "$id" on page "${pageEntry.key}" while saving the draft.';
+      }
+      if (saved == null) continue;
+      final requestedProperties = requested['properties'] is Map
+          ? Map<String, dynamic>.from(requested['properties'] as Map)
+          : <String, dynamic>{};
+      final savedProperties = saved['properties'] is Map
+          ? Map<String, dynamic>.from(saved['properties'] as Map)
+          : <String, dynamic>{};
+      final beforeValues = <String, dynamic>{...requestedProperties, ...requested};
+      final afterValues = <String, dynamic>{...savedProperties, ...saved};
+      for (final key in checkedKeys) {
+        if (!beforeValues.containsKey(key)) continue;
+        if (!afterValues.containsKey(key)) {
+          return 'WordPress dropped "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the draft.';
+        }
+        final before = beforeValues[key];
+        final after = afterValues[key];
+        final equal = before is num && after is num
+            ? (before.toDouble() - after.toDouble()).abs() < 0.01
+            : jsonEncode(before) == jsonEncode(after);
+        if (!equal) {
+          return 'WordPress changed "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the draft.';
+        }
+      }
+    }
+  }
+  return null;
+}
+
 // Match the dark, purple-accented native Designer reference supplied by the user.
 const _designerPurple = Color(0xFF7650B8);
 const _designerBackground = Color(0xFFF7F7FA);
@@ -332,6 +462,8 @@ class GlowHitDesignerPage extends StatefulWidget {
 
 class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   static String get _storageKey => ArkTenantScope.key('designer_draft_v1');
+  // A server-rejected publish must not cause _loadDraft to discard the local edits.
+  static String get _pendingSyncKey => ArkTenantScope.key('designer_pending_server_sync_v1');
   static const _pages = ['Home', 'Search', 'Categories', 'Wishlist', 'Product', 'Account'];
   static const _layoutTypes = <String, List<String>>{
     'Banner': ['Banner Grid', 'Banner List', 'Banner Scroll', 'Banner Slider'],
@@ -410,10 +542,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   };
 
   Future<DesignerComponent> _fromWordPressSection(Map<String, dynamic> section) async {
-    final nested = section['properties'] is Map
-        ? Map<String, dynamic>.from(section['properties'] as Map)
-        : <String, dynamic>{};
-    final normalized = <String, dynamic>{...section, ...nested}..remove('properties');
+    final normalized = resolveDesignerSectionProperties(section);
     var rawType = (normalized['designer_component_type'] ?? normalized['type'] ?? '').toString().toLowerCase();
     // Repair older published Product pages where a shared legacy flag caused
     // Gallery, Description and Attributes to be saved as Product Details.
@@ -581,8 +710,33 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     );
   }
 
+  void _restoreLocalDesignerDraft(Map<String, dynamic> decoded) {
+    final rawPages = Map<String, dynamic>.from(decoded['pages'] as Map);
+    pages = rawPages.map((key, value) => MapEntry(
+      key,
+      (value is List ? value : const <dynamic>[])
+          .whereType<Map>()
+          .map((item) => DesignerComponent.fromJson(Map<String, dynamic>.from(item)))
+          .toList(),
+    ));
+    if (decoded['templates'] is Map) {
+      templates = Map<String, dynamic>.from(decoded['templates'] as Map);
+    }
+    navigationConfig = DesignerNavigationConfig.fromJson(decoded['navigation_bar']);
+    appBarConfig = DesignerAppBarConfig(
+      json: decoded['app_bar'] is Map
+          ? Map<String, dynamic>.from(decoded['app_bar'] as Map)
+          : const {},
+    );
+    floatingActions = decoded['floating_actions'] is Map
+        ? Map<String, dynamic>.from(decoded['floating_actions'] as Map)
+        : <String, dynamic>{};
+  }
+
   Future<void> _loadDraft() async {
     final prefs = await SharedPreferences.getInstance();
+    final pendingLocalSync = prefs.getBool(_pendingSyncKey) == true;
+    final localDraft = decodeDesignerDraftSnapshot(prefs.getString(_storageKey));
     var loadedRemote = false;
     if (widget.loadRemoteConfig) {
       try {
@@ -704,32 +858,14 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       }
     }
 
-    // A device draft is a fallback only. It must never overwrite a newer
-    // WordPress configuration just because a local cache exists.
-    if (!loadedRemote) {
-      final raw = prefs.getString(_storageKey);
-      if (raw != null) {
-        try {
-          final decoded = jsonDecode(raw);
-          if (decoded is Map && decoded['pages'] is Map) {
-            pages = (decoded['pages'] as Map).map((key, value) => MapEntry(
-              key.toString(),
-              (value as List).whereType<Map>().map((item) =>
-                DesignerComponent.fromJson(Map<String, dynamic>.from(item))).toList(),
-            ));
-            if (decoded['templates'] is Map) {
-              templates = Map<String, dynamic>.from(decoded['templates'] as Map);
-            }
-            navigationConfig = DesignerNavigationConfig.fromJson(decoded['navigation_bar']);
-            appBarConfig = DesignerAppBarConfig(json: decoded['app_bar'] is Map ? Map<String, dynamic>.from(decoded['app_bar'] as Map) : const {});
-            floatingActions = decoded['floating_actions'] is Map
-                ? Map<String, dynamic>.from(decoded['floating_actions'] as Map)
-                : <String, dynamic>{};
-          }
-        } catch (_) {
-          error = 'Saved draft could not be read. A fresh draft was loaded.';
-        }
-      }
+    // A pending local snapshot takes priority over an older server document.
+    // The remote document above is still retained as wordpressConfig so the
+    // next Save/Publish can merge against the current server baseline.
+    if (pendingLocalSync && localDraft != null) {
+      _restoreLocalDesignerDraft(localDraft);
+      error = 'Unconfirmed local Designer changes restored. Publish again to sync with WordPress.';
+    } else if (!loadedRemote && localDraft != null) {
+      _restoreLocalDesignerDraft(localDraft);
     }
 
     for (final page in _pages) {
@@ -923,6 +1059,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       }
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, localJson);
+      // Set this before the network request. If WordPress rejects/changes any
+      // field, the next Designer launch restores this exact local snapshot.
+      await prefs.setBool(_pendingSyncKey, true);
       try {
         final response = await ArkCustomerApi(widget.token).request('designer/config', method: 'POST', body: {
           'config': publishedConfig,
@@ -1166,9 +1305,26 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               'background_color': requestedSplash['background'] ?? '#FFFFFF',
             }));
           }
+        } else {
+          final serverValue = response['draft_config'] ??
+              response['config'] ??
+              (response['data'] is Map
+                  ? (response['data'] as Map)['draft_config'] ?? (response['data'] as Map)['config']
+                  : null);
+          if (serverValue is! Map || serverValue['pages'] is! Map) {
+            throw Exception(
+              'WordPress saved the draft request but did not return the saved JSON. '
+              'Update ARK App Designer to version 1.17.8 or newer.',
+            );
+          }
+          final serverConfig = Map<String, dynamic>.from(serverValue);
+          final mismatch = validateDesignerDraftReadback(publishedConfig, serverConfig);
+          if (mismatch != null) throw Exception(mismatch);
+          acceptedConfig = serverConfig;
         }
         wordpressConfig = acceptedConfig;
         await prefs.setString(ArkTenantScope.key('designer_last_server_sync'), DateTime.now().toUtc().toIso8601String());
+        await prefs.remove(_pendingSyncKey);
       } catch (e) {
         // The device draft remains recoverable, but do not claim that the server saved it.
         if (mounted) {
@@ -1826,6 +1982,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ])),
         );
       }
+      if (layout.contains('gallery') && properties['show_gallery'] == false) {
+        return const SizedBox.shrink();
+      }
       final sample = <String, dynamic>{...previewProducts.first, ...previewProductMetadata};
       final sampleImages = sample['images'] is List ? sample['images'] as List : const [];
       final imageUrls = sampleImages.whereType<Map>()
@@ -1846,8 +2005,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           : '';
       final discountPercent = regularRaw > saleRaw && regularRaw > 0
           ? (((regularRaw - saleRaw) * 100) / regularRaw).round() : 0;
-      final description = (sample['description'] ?? sample['short_description'] ?? '')
-          .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+      final description = decodeDesignerHtmlEntities(
+        (sample['description'] ?? sample['short_description'] ?? '')
+            .toString().replaceAll(RegExp(r'<[^>]*>'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ').trim(),
+      );
       final descriptionLimit = ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000).toInt();
       final galleryFit = (properties['gallery_fit'] ?? 'contain').toString() == 'cover'
           ? BoxFit.cover : BoxFit.contain;
@@ -1855,7 +2017,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: _designerSurface,
+          color: bg,
           borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
           border: Border.all(color: _designerBorder),
         ),
@@ -1883,15 +2045,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             if (properties['show_image_count'] != false && imageUrls.length > 1)
               Padding(padding: const EdgeInsets.only(top: 4), child: Center(child: Text('1 / ${imageUrls.length}', style: const TextStyle(color: _designerMuted, fontSize: 11)))),
           ] else if (layout.contains('description')) ...[
-            Text((properties['section_title'] ?? 'Product description').toString(),
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            const SizedBox(height: 7),
             if (properties['show_description'] != false) ...[
+              Text((properties['section_title'] ?? 'Product description').toString(),
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+              const SizedBox(height: 7),
               Text(description.isEmpty ? 'Product description from WooCommerce' :
                   (description.length > descriptionLimit
                       ? '${description.substring(0, descriptionLimit)}…'
                       : description),
-                style: TextStyle(fontSize: (properties['description_font_size'] as num?)?.toDouble() ?? 14, height: 1.45)),
+                style: TextStyle(fontSize: (properties['description_font_size'] as num?)?.toDouble() ?? 14, height: 1.45, color: titleColor)),
               if (description.length > ((properties['description_max_chars'] as num?)?.toInt() ?? 100))
                 Text((properties['read_more_label'] ?? 'Read more').toString(),
                   style: const TextStyle(color: _designerPurple, fontWeight: FontWeight.w800)),
@@ -1903,30 +2065,73 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                     height: 100, width: double.infinity, fit: BoxFit.contain, cacheWidth: imageCacheWidth,
                     errorBuilder: (_, __, ___) => const SizedBox.shrink())),
           ] else if (layout.contains('attributes')) ...[
-            const Text('Product information', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            for (final entry in <String, dynamic>{
-              'SKU': sample['sku'],
-              'Vendor': sample['vendor'] ?? sample['vendor_name'],
-              'Category': (sample['categories'] as List? ?? const []).whereType<Map>().map((e) => e['name']).whereType<String>().join(', '),
-              'GST': sample['gst_rate'] == null ? null : '${sample['gst_rate']}%',
-              'Weight': (sample['weight'] ?? '').toString().isEmpty ? null : '${sample['weight']} ${sample['weight_unit'] ?? ''}'.trim(),
-              'Stock': sample['stock_label'] ?? sample['stock_status'],
-            }.entries)
-              if (entry.value != null && entry.value.toString().trim().isNotEmpty)
+            Text((properties['section_title'] ?? 'Product information').toString(), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+            for (final entry in <MapEntry<String, String>>[
+              if (properties['show_sku'] != false && (sample['sku'] ?? '').toString().trim().isNotEmpty)
+                MapEntry('SKU', sample['sku'].toString()),
+              if (properties['show_vendor'] != false)
+                MapEntry(
+                  'Vendor',
+                  <dynamic>[
+                    sample['vendor'], sample['vendor_name'], sample['store_name'],
+                    if (sample['store'] is Map) (sample['store'] as Map)['name'],
+                  ].map((value) => (value ?? '').toString().trim())
+                      .firstWhere((value) => value.isNotEmpty, orElse: () => ''),
+                ),
+              if (properties['show_category'] != false)
+                MapEntry(
+                  'Category',
+                  (sample['categories'] as List? ?? const [])
+                      .whereType<Map>().map((e) => (e['name'] ?? '').toString())
+                      .where((value) => value.isNotEmpty).join(', '),
+                ),
+              if (properties['show_gst'] != false)
+                MapEntry(
+                  'GST',
+                  sample['gst_rate'] != null
+                      ? '${sample['gst_rate']}%'
+                      : ((sample['tax_rates'] as List? ?? const []).isNotEmpty
+                          ? (sample['tax_rates'] as List).whereType<Map>()
+                              .map((tax) => '${tax['label'] ?? 'Tax'} ${tax['rate'] ?? 0}%').join(' + ')
+                          : 'Not configured'),
+                ),
+              if (properties['show_weight'] != false &&
+                  (sample['weight'] ?? '').toString().trim().isNotEmpty)
+                MapEntry('Weight', '${sample['weight']} ${sample['weight_unit'] ?? ''}'.trim()),
+              if (properties['show_stock'] != false)
+                MapEntry('Stock', (sample['stock_label'] ?? sample['stock_status'] ?? '').toString()),
+              if (properties['show_attributes'] != false)
+                for (final attribute in (sample['attributes'] as List? ?? const []).whereType<Map>())
+                  if ((attribute['name'] ?? '').toString().trim().isNotEmpty)
+                    MapEntry(
+                      attribute['name'].toString(),
+                      ((attribute['options'] as List? ?? const [])
+                          .map((value) => value is Map
+                              ? (value['name'] ?? value['value'] ?? '').toString()
+                              : value.toString())
+                          .where((value) => value.trim().isNotEmpty).join(', ')),
+                    ),
+            ])
+              if (entry.value.trim().isNotEmpty)
                 Padding(padding: const EdgeInsets.only(top: 7), child: Row(children: [
                   SizedBox(width: 82, child: Text(entry.key, style: const TextStyle(color: _designerMuted))),
-                  Expanded(child: Text(entry.value.toString(), style: const TextStyle(fontWeight: FontWeight.w600))),
+                  Expanded(child: Text(entry.value, style: TextStyle(fontWeight: FontWeight.w600, color: titleColor))),
                 ])),
           ] else ...[
             if (properties['show_title'] != false)
-              Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800)),
+              Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800, color: titleColor)),
             const SizedBox(height: 8),
             if (properties['show_price'] != false)
               Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
-                if (properties['show_sale_price'] != false)
+                if (properties['show_sale_price'] != false ||
+                    regularAmount.isEmpty || regularAmount == amount)
                   Text(amount, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 24, fontWeight: FontWeight.w800)),
                 if (properties['show_regular_price'] != false && regularAmount.isNotEmpty && regularAmount != amount)
-                  Text(regularAmount, style: const TextStyle(color: _designerMuted, decoration: TextDecoration.lineThrough)),
+                  Text(regularAmount, style: TextStyle(
+                    color: _designerMuted,
+                    decoration: properties['show_sale_price'] != false
+                        ? TextDecoration.lineThrough : TextDecoration.none,
+                  )),
                 if (properties['show_discount'] != false && discountPercent > 0)
                   Text('$discountPercent% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w800)),
               ]),

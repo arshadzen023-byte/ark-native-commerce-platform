@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glowhit_shopping/glowhit_designer_page.dart';
@@ -955,4 +957,370 @@ void main() {
     expect(find.textContaining('7 available'), findsOneWidget);
     expect(find.text('Footwear'), findsOneWidget);
   });
+  test('Product List visibility switches serialize explicit false values for Publish', () {
+    final component = DesignerComponent(
+      id: 'new-product-component',
+      type: 'Product',
+      title: 'New product component',
+      layout: 'Product List',
+      properties: const {
+        'show_product_image': true,
+        'show_product_title': true,
+        'show_product_price': false,
+        'show_product_discount': false,
+        'show_wishlist': false,
+        'show_share': false,
+        'show_add_to_cart': false,
+        'source': 'latest',
+      },
+    );
+    final section = component.toPublishedSection();
+    expect(section['type'], 'product_list');
+    expect(section['show_product_price'], false);
+    expect(section['show_product_discount'], false);
+    expect(section['show_wishlist'], false);
+    expect(section['show_share'], false);
+    expect(section['show_add_to_cart'], false);
+  });
+
+  test('A rejected Publish draft restores Product List false settings from local JSON', () {
+    final localDraft = <String, dynamic>{
+      'schema': 'ark-glowhit-designer/v1',
+      'pages': {
+        'Home': [
+          {
+            'id': 'new-product-component',
+            'type': 'Product',
+            'title': 'New product component',
+            'layout': 'Product List',
+            'enabled': true,
+            'properties': {
+              'show_product_price': false,
+              'show_product_discount': false,
+              'show_wishlist': false,
+              'show_share': false,
+              'show_add_to_cart': false,
+            },
+          },
+        ],
+      },
+      'navigation_bar': {'items': []},
+      'app_bar': {'enabled': true},
+      'floating_actions': {},
+    };
+    final restored = decodeDesignerDraftSnapshot(jsonEncode(localDraft));
+    expect(restored, isNotNull);
+    final restoredPages = restored!['pages'] as Map;
+    final home = (restoredPages['Home'] as List).single as Map;
+    final component = DesignerComponent.fromJson(Map<String, dynamic>.from(home));
+    final publishedShape = component.toPublishedSection();
+    expect(publishedShape['show_product_price'], false);
+    expect(publishedShape['show_product_discount'], false);
+    expect(publishedShape['show_wishlist'], false);
+    expect(publishedShape['show_share'], false);
+    expect(publishedShape['show_add_to_cart'], false);
+  });
+
+  test('Invalid local Designer draft is ignored safely', () {
+    expect(decodeDesignerDraftSnapshot(null), isNull);
+    expect(decodeDesignerDraftSnapshot('not-json'), isNull);
+    expect(decodeDesignerDraftSnapshot(jsonEncode({'pages': []})), isNull);
+  });
+
+
+  testWidgets('Product Details visibility settings control the live bottom action bar', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {'id': 990, 'name': 'Visibility test product'},
+      designerSections: const [
+        {
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'properties': {
+            'show_add_to_cart': false,
+            'show_buy_now': false,
+          },
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('ADD TO CART'), findsNothing);
+    expect(find.text('BUY NOW'), findsNothing);
+  });
+
+  testWidgets('Product information shows store fallback and explicit missing GST state', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 991,
+        'name': 'Store metadata test',
+        'vendor_name': '',
+        'store_name': 'PluginStore',
+        'sku': 'PS-991',
+        'tax_rates': [],
+        'gst_rate': null,
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_attributes',
+          'layout_variant': 'attributes',
+          'properties': {
+            'show_sku': true,
+            'show_vendor': true,
+            'show_gst': true,
+          },
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('PluginStore'), findsOneWidget);
+    expect(find.text('Not configured'), findsOneWidget);
+    expect(find.text('PS-991'), findsOneWidget);
+  });
+
+  testWidgets('Product page applies per-side spacing, padding and width to each designer block', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {'id': 992, 'name': 'Layout test product'},
+      designerSections: const [
+        {
+          'id': 'layout-test',
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'properties': {
+            'width_pct': 60,
+            'margin_top': 4,
+            'margin_right': 20,
+            'margin_bottom': 8,
+            'margin_left': 10,
+            'padding_top': 12,
+            'padding_right': 6,
+            'padding_bottom': 14,
+            'padding_left': 8,
+          },
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    final section = tester.widget<Container>(
+      find.byKey(const ValueKey('product-designer-section-layout-test')),
+    );
+    expect(section.margin, const EdgeInsets.fromLTRB(10, 4, 20, 8));
+    expect(section.padding, const EdgeInsets.fromLTRB(8, 12, 6, 14));
+    final renderedWidth = tester.getSize(
+      find.byKey(const ValueKey('product-designer-section-layout-test')),
+    ).width;
+    expect(renderedWidth, greaterThan(100));
+    expect(renderedWidth, lessThan(600));
+  });
+
+  testWidgets('Product descriptions decode apostrophe and HTML entities', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 993,
+        'name': 'Entity test product',
+        'description': '<p>Men&#8217;s comfort &amp; support</p>',
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_description',
+          'layout_variant': 'description',
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Men’s comfort & support'), findsOneWidget);
+  });
+
+
+  testWidgets('Product sale and regular price OFF switches hide both values', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 994,
+        'name': 'Price visibility product',
+        'prices': {
+          'price': '148800',
+          'regular_price': '269900',
+          'sale_price': '148800',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'properties': {
+            'show_price': true,
+            'show_sale_price': false,
+            'show_regular_price': false,
+            'show_discount': false,
+          },
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('₹1488.00'), findsNothing);
+    expect(find.text('₹2699.00'), findsNothing);
+    expect(find.text('45% OFF'), findsNothing);
+  });
+
+  testWidgets('Regular price remains visible normally when sale price is OFF', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 995,
+        'name': 'Regular price visibility product',
+        'prices': {
+          'price': '148800',
+          'regular_price': '269900',
+          'sale_price': '148800',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'properties': {
+            'show_price': true,
+            'show_sale_price': false,
+            'show_regular_price': true,
+            'show_discount': false,
+          },
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('₹1488.00'), findsNothing);
+    expect(find.text('₹2699.00'), findsOneWidget);
+    expect(find.text('45% OFF'), findsNothing);
+  });
+
+
+  test('Designer product description preview decodes HTML entities', () {
+    expect(
+      decodeDesignerHtmlEntities('Men&#8217;s comfort &amp; support'),
+      'Men’s comfort & support',
+    );
+    expect(
+      decodeDesignerHtmlEntities('Size: 10&nbsp;inches &mdash; wide'),
+      'Size: 10 inches — wide',
+    );
+  });
+
+
+  test('Save Draft read-back rejects dropped OFF values and changed layout settings', () {
+    final requested = <String, dynamic>{
+      'pages': {
+        'home': {
+          'sections': [
+            {
+              'id': 'product-card-1',
+              'title': 'Featured products',
+              'show_product_price': false,
+              'show_add_to_cart': false,
+              'margin_top': 12,
+              'padding_left': 8,
+            },
+          ],
+        },
+      },
+    };
+    final accepted = jsonDecode(jsonEncode(requested)) as Map<String, dynamic>;
+    expect(validateDesignerDraftReadback(requested, accepted), isNull);
+
+    final home = accepted['pages'] as Map;
+    final sections = (home['home'] as Map)['sections'] as List;
+    (sections.single as Map)['show_product_price'] = true;
+    final mismatch = validateDesignerDraftReadback(requested, accepted);
+    expect(mismatch, contains('show_product_price'));
+  });
+
+
+
+  test('Canonical WordPress component values override stale nested properties', () {
+    final normalized = resolveDesignerSectionProperties({
+      'id': 'product-card',
+      'show_product_price': false,
+      'show_share': false,
+      'properties': {
+        'show_product_price': true,
+        'show_share': true,
+        'show_add_to_cart': false,
+        'product_image_height': 190,
+      },
+    });
+    expect(normalized['show_product_price'], false);
+    expect(normalized['show_share'], false);
+    expect(normalized['show_add_to_cart'], false);
+    expect(normalized['product_image_height'], 190);
+    expect(normalized.containsKey('properties'), isFalse);
+  });
+
+  testWidgets('Product page root visibility values override stale nested values', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 996,
+        'name': 'Canonical property product',
+        'sku': 'CANONICAL-996',
+        'prices': {
+          'price': '148800',
+          'regular_price': '269900',
+          'sale_price': '148800',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'show_price': true,
+          'show_sale_price': false,
+          'show_regular_price': false,
+          'properties': {
+            'show_sale_price': true,
+            'show_regular_price': true,
+          },
+        },
+        {
+          'designer_component_type': 'product_attributes',
+          'layout_variant': 'attributes',
+          'show_sku': false,
+          'properties': {'show_sku': true},
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('₹1488.00'), findsNothing);
+    expect(find.text('₹2699.00'), findsNothing);
+    expect(find.text('CANONICAL-996'), findsNothing);
+  });
+
 }
