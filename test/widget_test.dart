@@ -1413,6 +1413,12 @@ void main() {
   });
 
   testWidgets('Product page renders dedicated delivery, reviews, offers, title, price and recommended roles', (tester) async {
+    // The final roles are below the initial viewport; keep the complete page
+    // laid out so the test verifies the renderer rather than lazy-list visibility.
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
       product: {
         'id': 997,
