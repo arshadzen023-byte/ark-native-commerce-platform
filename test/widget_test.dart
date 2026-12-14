@@ -1469,6 +1469,7 @@ void main() {
       designerSections: const [
         {
           'id': 'centered-product-section',
+          'title': 'Configured section title',
           'designer_component_type': 'product_details',
           'layout_variant': 'details',
           'width': 1.0,
@@ -1480,6 +1481,13 @@ void main() {
           'margin_right': 0,
           'padding_left': 10,
           'padding_right': 10,
+          'background_color': '#E8F6F0',
+          'section_background': 'transparent',
+          'title_color': '#C62828',
+          'title_font_size': 24,
+          'font_family': 'Roboto',
+          'italic': true,
+          'title_text_align': 'center',
         },
       ],
       onAddToCart: () {},
@@ -1494,6 +1502,14 @@ void main() {
     expect(size.width, 460);
     expect(topLeft.dx, greaterThan(100));
     expect(topLeft.dx, lessThan(200));
+    final section = tester.widget<Container>(sectionFinder);
+    final decoration = section.decoration as BoxDecoration;
+    expect(decoration.color, const Color(0xFFE8F6F0));
+    final heading = tester.widget<Text>(find.text('Configured section title'));
+    expect(heading.style?.fontSize, 24);
+    expect(heading.style?.color, const Color(0xFFC62828));
+    expect(heading.style?.fontStyle, FontStyle.italic);
+    expect(heading.textAlign, TextAlign.center);
   });
 
 }
