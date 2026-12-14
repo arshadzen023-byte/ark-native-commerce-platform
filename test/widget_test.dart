@@ -1410,6 +1410,11 @@ void main() {
     final extraSections = ((extraComponent['pages'] as Map)['product'] as Map)['sections'] as List;
     extraSections.add({'id': 'unexpected', 'designer_component_type': 'product_details'});
     expect(validateDesignerDraftReadback(requested, extraComponent), contains('different component list'));
+
+    final duplicateIds = jsonDecode(jsonEncode(requested)) as Map<String, dynamic>;
+    final duplicateSections = ((duplicateIds['pages'] as Map)['product'] as Map)['sections'] as List;
+    duplicateSections.add(Map<String, dynamic>.from(duplicateSections.single as Map));
+    expect(validateDesignerDraftReadback(duplicateIds, duplicateIds), contains('duplicate or empty component IDs'));
   });
 
   testWidgets('Product page renders dedicated delivery, reviews, offers, title, price and recommended roles', (tester) async {
