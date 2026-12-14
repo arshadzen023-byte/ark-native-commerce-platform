@@ -152,12 +152,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
   Map<String, dynamic> _sectionConfig(String kind) {
     for (final section in widget.designerSections) {
-      final type = _sectionRole(section);
-      final variant = (normalized['layout_variant'] ?? properties['layout_variant'] ?? '').toString().toLowerCase();
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
       final normalized = <String, dynamic>{...properties, ...section};
+      final type = _sectionRole(normalized);
+      final variant = (normalized['layout_variant'] ?? '').toString().toLowerCase();
       if (type.contains(kind) || variant == kind.replaceFirst('product_', '')) return normalized;
     }
     // Only a genuinely single-component legacy Product page may use one
