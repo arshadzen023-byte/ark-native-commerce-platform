@@ -344,11 +344,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         borderRadius: BorderRadius.circular(((config['border_radius'] ?? 0) as num).toDouble())),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (config['show_title'] != false)
-          Text(name, style: TextStyle(fontSize: titleSize, height: 1.35, fontWeight: FontWeight.w700, color: titleColor)),
+          Text(name, style: _componentTextStyle(config, colorKey: 'title_color', fallback: titleColor, fontSize: titleSize, fontWeight: FontWeight.w700, height: 1.35)),
         const SizedBox(height: 10),
         Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 9, runSpacing: 5, children: [
           if (config['show_price'] != false && hasDistinctSale && showSalePrice)
-            Text(_currentPrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: priceColor)),
+            Text(_currentPrice, style: _componentTextStyle(config, colorKey: 'price_color', fallback: priceColor, fontSize: priceSize, fontWeight: FontWeight.w800, applyItalic: false)),
           if (config['show_price'] != false && hasDistinctSale && showRegularPrice)
             Text(_regularPrice, style: TextStyle(
               fontSize: 16,
@@ -359,7 +359,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
               (showSalePrice || showRegularPrice))
             Text(
               !showSalePrice && _regularPrice.isNotEmpty ? _regularPrice : _currentPrice,
-              style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple),
+              style: _componentTextStyle(config, colorKey: 'price_color', fallback: _brandPurple, fontSize: priceSize, fontWeight: FontWeight.w800, applyItalic: false),
             ),
           if (config['show_price'] != false && config['show_discount'] != false && _discountPercent > 0)
             Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -368,7 +368,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         ]),
         if (config['show_short_description'] != false && (product['short_description'] ?? '').toString().trim().isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text(_plainText(product['short_description']), style: TextStyle(color: textColor, height: 1.5)),
+          Text(_plainText(product['short_description']), style: _componentTextStyle(config, fallback: textColor, height: 1.5)),
         ],
       ]),
     );
@@ -540,7 +540,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           rating == null || reviewCount == 0
               ? 'No customer reviews yet.'
               : '★ ${rating.toStringAsFixed(1)}  ·  $reviewCount reviews',
-          style: TextStyle(color: _color(config['text_color'], const Color(0xFF55515B))),
+          style: _componentTextStyle(config, fallback: const Color(0xFF55515B), fontWeight: FontWeight.normal),
         ),
       ]),
     );
@@ -603,8 +603,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           for (final item in products)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text((item['name'] ?? 'Product').toString()),
-              subtitle: Text((item['price_html'] ?? item['price'] ?? '').toString()),
+              title: Text((item['name'] ?? 'Product').toString(), style: _componentTextStyle(config, colorKey: 'title_color', fontSize: ((config['text_font_size'] ?? 14) as num).toDouble(), fontWeight: FontWeight.w700)),
+              subtitle: Text((item['price_html'] ?? item['price'] ?? '').toString(), style: _componentTextStyle(config, colorKey: 'price_color', fontSize: 13, fontWeight: FontWeight.w600, applyItalic: false)),
             ),
       ]),
     );
@@ -692,6 +692,31 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         Text(message, style: const TextStyle(color: Colors.black54, fontSize: 12)),
       ]),
     );
+  }
+
+  TextStyle _componentTextStyle(
+    Map<String, dynamic> config, {
+    String colorKey = 'text_color',
+    Color fallback = const Color(0xFF24212B),
+    double? fontSize,
+    FontWeight? fontWeight,
+    double? height,
+    bool applyItalic = true,
+  }) {
+    final weight = fontWeight ?? switch ((config['title_font_weight'] ?? 'bold').toString()) {
+      'normal' => FontWeight.normal,
+      'medium' => FontWeight.w500,
+      _ => FontWeight.bold,
+    };
+    return _font((config['font_family'] ?? 'Roboto').toString(), TextStyle(
+      color: _color(config[colorKey], fallback),
+      fontSize: fontSize ?? ((config['text_font_size'] ?? 15) as num).toDouble(),
+      fontWeight: weight,
+      height: height,
+      fontStyle: applyItalic && config['italic'] == true ? FontStyle.italic : FontStyle.normal,
+      letterSpacing: ((config['letter_spacing'] ?? 0) as num).toDouble(),
+      wordSpacing: ((config['word_spacing'] ?? 0) as num).toDouble(),
+    ));
   }
 
   TextStyle _font(String family, TextStyle base) {
