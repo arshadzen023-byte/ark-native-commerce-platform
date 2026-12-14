@@ -2518,6 +2518,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           alignment: sectionAlignment,
           child: Container(
             width: sectionWidth,
+            constraints: productPageSection && (properties.containsKey('height') || properties.containsKey('height_px'))
+                ? BoxConstraints(minHeight: layoutSpec.height)
+                : null,
             margin: margin,
             padding: padding,
             decoration: BoxDecoration(
