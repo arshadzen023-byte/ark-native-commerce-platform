@@ -1226,7 +1226,7 @@ void main() {
     );
     expect(
       decodeDesignerHtmlEntities('Size: 10&nbsp;inches &mdash; wide'),
-      'Size: 10 inches – wide',
+      'Size: 10 inches — wide',
     );
   });
 
