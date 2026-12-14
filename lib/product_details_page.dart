@@ -832,7 +832,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         );
       }
       final backgroundImage = (config['background_image_url'] ?? '').toString();
-      final sectionBackground = config['section_background'] ?? config['background_color'];
+      final sectionBackground = config['background_color'] ?? config['section_background'];
       child = Container(
         key: ValueKey('product-designer-section-' + (section['id'] ?? index).toString()),
         width: width,
