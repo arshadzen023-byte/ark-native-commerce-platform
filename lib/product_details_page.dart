@@ -97,6 +97,28 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     super.dispose();
   }
 
+  Future<void> _precacheGalleryImages() async {
+    if (!mounted || images.isEmpty) return;
+    final targetWidth = (MediaQuery.sizeOf(context).width *
+            MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(480, 1200)
+        .toInt();
+    // Warm a bounded set of gallery images in parallel and decode them at
+    // phone-viewport size to avoid retaining huge original bitmaps.
+    final providers = images.take(6).map((image) {
+      final url = _imageSource(image, targetWidth: 900);
+      return ResizeImage(NetworkImage(url), width: targetWidth);
+    });
+    await Future.wait(providers.map((provider) async {
+      try {
+        await precacheImage(provider, context);
+      } catch (_) {
+        // One unavailable image must not block the rest of the gallery.
+      }
+    }));
+  }
+
   void _startGallery() {
     final config = _sectionConfig('product_gallery');
     final autoSlide = config['gallery_autoplay'] ?? config['auto_slide'];
