@@ -31,6 +31,15 @@ import 'delivery_address_page.dart';
 const storeUrl = ArkAppConfig.storeUrl;
 const purple = Color(0xFF51408F);
 
+bool canShowArkDesignerEntry({
+  required String? token,
+  required bool accessCheckComplete,
+  required bool isVerified,
+}) {
+  return token != null && token.trim().isNotEmpty &&
+      accessCheckComplete && isVerified;
+}
+
 Alignment _designerBackgroundAlignment(dynamic value) {
   switch ((value ?? 'center').toString().toLowerCase()) {
     case 'top_left': return Alignment.topLeft;
@@ -595,6 +604,9 @@ class _StoreHomeState extends State<StoreHome> {
     if (oldWidget.initialToken != widget.initialToken) {
       customerToken = widget.initialToken;
       woo.setAccountToken(customerToken);
+      _designerAdminVerified = false;
+      _designerAdminCheckComplete = false;
+      _designerAdminVerifiedAt = null;
       if (customerToken != null && customerToken!.isNotEmpty) {
         push.register(customerJwt: customerToken);
         _checkDesignerAdminAccess(force: true);
@@ -817,7 +829,11 @@ class _StoreHomeState extends State<StoreHome> {
     // admin capability is warmed on app start and refreshed in the background.
     final checkedAt = _designerAdminVerifiedAt;
     final freshAdminCheck = _designerAdminCheckComplete && checkedAt != null && DateTime.now().difference(checkedAt) < const Duration(minutes: 2);
-    final canManageDesigner = freshAdminCheck && _designerAdminVerified;
+    final canManageDesigner = canShowArkDesignerEntry(
+      token: customerToken,
+      accessCheckComplete: freshAdminCheck,
+      isVerified: _designerAdminVerified,
+    );
     if (!freshAdminCheck) _checkDesignerAdminAccess(force: true);
     if (!mounted) return;
     final raw = designerConfig['app_bar'] is Map ? Map<String,dynamic>.from(designerConfig['app_bar'] as Map) : <String,dynamic>{};
@@ -2472,6 +2488,14 @@ class _StoreHomeState extends State<StoreHome> {
           await _loadSelectedDeliveryAddress();
         },
         onCustomAction: (action) {
+          final actionTarget = (action['link_value'] ?? action['target'] ?? '').toString().toLowerCase();
+          final designerOnly = action['admin_only'] == true ||
+              actionTarget == 'ark_designer' || actionTarget == 'designer';
+          if (designerOnly && !canShowArkDesignerEntry(
+            token: customerToken,
+            accessCheckComplete: _designerAdminCheckComplete,
+            isVerified: _designerAdminVerified,
+          )) return;
           if (_isNestedAppBarPage(pageKey) && (action['link_type'] ?? 'page') == 'page') Navigator.of(context).pop();
           _openAppBarCustomAction(action);
         },
@@ -2514,7 +2538,43 @@ class _StoreHomeState extends State<StoreHome> {
     );
   }
 
-  Widget account() => AccountPanel(ordersAppBar: _buildConfiguredAppBar('orders'), onLogin: (token) { woo.setAccountToken(token); setState(() => customerToken = token); push.register(customerJwt: token); unawaited(_refreshCart()); unawaited(_loadSelectedDeliveryAddress()); unawaited(_refreshNotificationCount()); }, onLogout: () async { final token = customerToken; if (token != null) { try { await ArkCustomerApi(token).request('customer/logout', method: 'POST'); } catch (_) {} } woo.setAccountToken(null); try { await push.unlinkAccount(); } catch (_) {} final prefs = await SharedPreferences.getInstance(); await prefs.remove(ArkTenantScope.key('customer_session')); if (mounted) setState(() { customerToken = null; notificationCount = 0; }); }, token: customerToken, onRecentViewed: _openRecentlyViewed, ordersFloatingActionButton: _buildDesignerFloatingAction('orders'));
+  Widget account() => AccountPanel(
+    ordersAppBar: _buildConfiguredAppBar('orders'),
+    onLogin: (token) {
+      woo.setAccountToken(token);
+      setState(() {
+        customerToken = token;
+        _designerAdminVerified = false;
+        _designerAdminCheckComplete = false;
+        _designerAdminVerifiedAt = null;
+      });
+      _checkDesignerAdminAccess(force: true);
+      push.register(customerJwt: token);
+      unawaited(_refreshCart());
+      unawaited(_loadSelectedDeliveryAddress());
+      unawaited(_refreshNotificationCount());
+    },
+    onLogout: () async {
+      final token = customerToken;
+      if (token != null) {
+        try { await ArkCustomerApi(token).request('customer/logout', method: 'POST'); } catch (_) {}
+      }
+      woo.setAccountToken(null);
+      try { await push.unlinkAccount(); } catch (_) {}
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(ArkTenantScope.key('customer_session'));
+      if (mounted) setState(() {
+        customerToken = null;
+        notificationCount = 0;
+        _designerAdminVerified = false;
+        _designerAdminCheckComplete = true;
+        _designerAdminVerifiedAt = DateTime.now();
+      });
+    },
+    token: customerToken,
+    onRecentViewed: _openRecentlyViewed,
+    ordersFloatingActionButton: _buildDesignerFloatingAction('orders'),
+  );
   @override Widget build(BuildContext context) {
     final titles = ['Shopping', 'Categories', 'Wishlist', 'Cart', 'Account'];
     Widget page;
@@ -2530,9 +2590,14 @@ class _StoreHomeState extends State<StoreHome> {
         ((designerConfig['pages'] as Map)['home'] as Map)['sections'] is List;
     final useHomeSliverHeader = tab == 0 && hasHomeDesignerSections &&
         configuredAppBar != null;
+    final canShowDesigner = canShowArkDesignerEntry(
+      token: customerToken,
+      accessCheckComplete: _designerAdminCheckComplete,
+      isVerified: _designerAdminVerified,
+    );
     final PreferredSizeWidget activeAppBar = configuredAppBar ?? AppBar(title: Text(titles[tab]), actions: [
-      if (tab == 0) IconButton(tooltip: 'ARK Designer', onPressed: _openDesigner, icon: const Icon(Icons.design_services_rounded)),
-      if (tab == 0) IconButton(tooltip: 'Sync published layout', onPressed: _loadDesignerConfig, icon: const Icon(Icons.sync_rounded)),
+      if (tab == 0 && canShowDesigner) IconButton(tooltip: 'ARK Designer', onPressed: _openDesigner, icon: const Icon(Icons.design_services_rounded)),
+      if (tab == 0 && canShowDesigner) IconButton(tooltip: 'Sync published layout', onPressed: _loadDesignerConfig, icon: const Icon(Icons.sync_rounded)),
       if (tab == 0) IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
       IconButton(
         tooltip: 'Notifications',
