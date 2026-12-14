@@ -66,7 +66,7 @@ class DesignerLayoutSpec {
     final nested = source['properties'] is Map
         ? Map<String, dynamic>.from(source['properties'] as Map)
         : <String, dynamic>{};
-    final values = <String, dynamic>{...source, ...nested};
+    final values = <String, dynamic>{...nested, ...source};
 
     final rawWidth = _firstNumber(values, const ['width']);
     final widthPct = _firstNumber(values, const ['width_pct']);
