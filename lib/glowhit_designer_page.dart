@@ -132,7 +132,7 @@ String? validateDesignerDraftReadback(
     final savedIds = savedById.keys.toSet();
     for (final id in requestedIds) {
       if (!savedIds.contains(id)) {
-        return 'WordPress did not preserve component "$id" on page "${pageEntry.key}" while saving the draft.';
+        return 'WordPress did not preserve component "$id" on page "${pageEntry.key}" while saving the configuration.';
       }
     }
     final extraIds = savedIds.difference(requestedIds);
@@ -165,10 +165,10 @@ String? validateDesignerDraftReadback(
       for (final entry in beforeValues.entries) {
         final key = entry.key;
         if (!afterValues.containsKey(key)) {
-          return 'WordPress dropped "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the draft.';
+          return 'WordPress dropped "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the configuration.';
         }
         if (!_designerJsonValuesEqual(entry.value, afterValues[key])) {
-          return 'WordPress changed "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the draft.';
+          return 'WordPress changed "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the configuration.';
         }
       }
     }
@@ -1163,6 +1163,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             );
           }
           final serverConfig = Map<String, dynamic>.from(serverValue);
+          final roundTripMismatch = validateDesignerDraftReadback(publishedConfig, serverConfig);
+          if (roundTripMismatch != null) {
+            throw Exception('WordPress Publish JSON mismatch: $roundTripMismatch');
+          }
           final serverPages = Map<String, dynamic>.from(serverConfig['pages'] as Map);
           final savedAppBar = serverConfig['app_bar'];
           if (savedAppBar is! Map) {
