@@ -272,7 +272,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                 child: Stack(fit: StackFit.expand, children: [
                   ClipRRect(borderRadius: BorderRadius.circular(18),
                     child: Image.network(src, fit: fit,
-                      cacheWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(480, 1600).toInt(),
+                      cacheWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(480, 1200).toInt(),
                       gaplessPlayback: true,
                       filterQuality: FilterQuality.medium,
                       loadingBuilder: (context, child, progress) => progress == null ? child : const Center(child: CircularProgressIndicator(strokeWidth: 2)),
@@ -380,7 +380,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Widget _attributes(Map<String, dynamic> config) {
     final categories = (product['categories'] as List? ?? const []).whereType<Map>().map((e) => (e['name'] ?? '').toString()).where((e) => e.isNotEmpty).join(', ');
     final store = product['store'];
-    final vendor = (product['vendor'] ?? product['vendor_name'] ?? product['store_name'] ?? (store is Map ? store['name'] : '') ?? '').toString();
+    final vendor = <dynamic>[
+      product['vendor'],
+      product['vendor_name'],
+      product['store_name'],
+      if (store is Map) store['name'],
+    ].map((value) => (value ?? '').toString().trim())
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
     final rows = <MapEntry<String, String>>[
       if (config['show_sku'] != false && (product['sku'] ?? '').toString().isNotEmpty) MapEntry('SKU', product['sku'].toString()),
       if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty) MapEntry('Weight', '${product['weight']} ${product['weight_unit'] ?? ''}'.trim()),
