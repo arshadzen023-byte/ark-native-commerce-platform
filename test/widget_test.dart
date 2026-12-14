@@ -1323,4 +1323,12 @@ void main() {
     expect(find.text('CANONICAL-996'), findsNothing);
   });
 
+  test('ARK Designer entry is hidden unless a verified WordPress admin session exists', () {
+    expect(canShowArkDesignerEntry(token: null, accessCheckComplete: true, isVerified: true), isFalse);
+    expect(canShowArkDesignerEntry(token: '', accessCheckComplete: true, isVerified: true), isFalse);
+    expect(canShowArkDesignerEntry(token: 'customer-jwt', accessCheckComplete: false, isVerified: true), isFalse);
+    expect(canShowArkDesignerEntry(token: 'customer-jwt', accessCheckComplete: true, isVerified: false), isFalse);
+    expect(canShowArkDesignerEntry(token: 'admin-jwt', accessCheckComplete: true, isVerified: true), isTrue);
+  });
+
 }
