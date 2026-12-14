@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'designer_layout_contract.dart';
 
 const _brandPurple = Color(0xFF51408F);
 
@@ -51,6 +52,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     super.initState();
     _productData = Map<String, dynamic>.from(widget.product);
     _startGallery();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_precacheGalleryImages());
+    });
     if (widget.loadNativeProductData != null) unawaited(_loadNativeMetadata());
   }
 
@@ -76,6 +80,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       _galleryIndex = 0;
       _descriptionExpanded = false;
       _startGallery();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_precacheGalleryImages());
+      });
       if (oldWidget.product['id'] != widget.product['id'] && widget.loadNativeProductData != null) {
         _productData = Map<String, dynamic>.from(widget.product);
         unawaited(_loadNativeMetadata());
@@ -145,16 +152,32 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           ? _sectionConfig('product_details')[key] as bool
           : fallback;
 
-  String _plainText(dynamic value) => (value ?? '')
-      .toString()
-      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n\n')
-      .replaceAll(RegExp(r'<[^>]*>'), '')
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&#8217;', '’')
-      .trim();
+  String _plainText(dynamic value) {
+    final plain = (value ?? '')
+        .toString()
+        .replaceAll(RegExp(r'<br\\s*/?>', caseSensitive: false), '\\n')
+        .replaceAll(RegExp(r'</p>', caseSensitive: false), '\\n\\n')
+        .replaceAll(RegExp(r'<[^>]*>'), '');
+    return plain.replaceAllMapped(
+      RegExp(r'&(#x[0-9a-fA-F]+|#\\d+|amp|lt|gt|quot|apos|nbsp|rsquo|lsquo|ldquo|rdquo|ndash|mdash);', caseSensitive: false),
+      (match) {
+        final entity = (match.group(1) ?? '').toLowerCase();
+        const named = <String, String>{
+          'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'",
+          'nbsp': ' ', 'rsquo': '’', 'lsquo': '‘', 'ldquo': '“',
+          'rdquo': '”', 'ndash': '–', 'mdash': '—',
+        };
+        if (named.containsKey(entity)) return named[entity]!;
+        final hexadecimal = entity.startsWith('#x');
+        final digits = entity.substring(hexadecimal ? 2 : 1);
+        final codePoint = int.tryParse(digits, radix: hexadecimal ? 16 : 10);
+        if (codePoint == null || codePoint < 0 || codePoint > 0x10FFFF) {
+          return match.group(0) ?? '';
+        }
+        return String.fromCharCode(codePoint);
+      },
+    ).trim();
+  }
 
   List<String> _descriptionImages() {
     final html = (product['description'] ?? '').toString();
@@ -426,6 +449,48 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     return const SizedBox.shrink();
   }
 
+  Widget _sectionWithLayout(Map<String, dynamic> section, int index) {
+    final nested = section['properties'] is Map
+        ? Map<String, dynamic>.from(section['properties'] as Map)
+        : <String, dynamic>{};
+    final config = <String, dynamic>{...section, ...nested};
+    final spec = DesignerLayoutSpec.fromMap(config);
+    const marginKeys = ['margin_top', 'margin_right', 'margin_bottom', 'margin_left'];
+    const paddingKeys = ['padding_top', 'padding_right', 'padding_bottom', 'padding_left'];
+    final hasMargin = marginKeys.any(config.containsKey);
+    final hasPadding = paddingKeys.any(config.containsKey);
+    final hasWidth = config.containsKey('width') ||
+        config.containsKey('width_pct') ||
+        config.containsKey('max_width_px') ||
+        config.containsKey('max_cross_axis_extent');
+    final rawHeight = config['height_px'] ?? config['height'];
+    final minHeight = rawHeight is num ? rawHeight.toDouble() : 0.0;
+    final alignment = switch ((config['alignment'] ?? 'stretch').toString()) {
+      'left' => Alignment.centerLeft,
+      'right' => Alignment.centerRight,
+      'center' => Alignment.center,
+      _ => Alignment.centerLeft,
+    };
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = hasWidth ? spec.childWidthFor(constraints.maxWidth) : null;
+      Widget child = _renderSection(section);
+      if (minHeight > 0) {
+        child = ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: child,
+        );
+      }
+      if (hasPadding) child = Padding(padding: spec.padding, child: child);
+      child = Container(
+        key: ValueKey('product-designer-section-${section['id'] ?? index}'),
+        width: width,
+        margin: hasMargin ? spec.margin : const EdgeInsets.only(bottom: 14),
+        child: child,
+      );
+      return hasWidth ? Align(alignment: alignment, child: child) : child;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = (product['name'] ?? 'Product').toString();
@@ -478,10 +543,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
         children: [
-          for (final section in effectiveSections) Padding(
-            padding: EdgeInsets.only(bottom: ((section['properties'] is Map ? (section['properties'] as Map)['margin_bottom'] : null) as num?)?.toDouble() ?? 14),
-            child: _renderSection(section),
-          ),
+          for (var index = 0; index < effectiveSections.length; index++)
+            _sectionWithLayout(effectiveSections[index], index),
         ],
       ),
       floatingActionButton: widget.floatingActionButton,
