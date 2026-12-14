@@ -1259,4 +1259,68 @@ void main() {
   });
 
 
+
+  test('Canonical WordPress component values override stale nested properties', () {
+    final normalized = resolveDesignerSectionProperties({
+      'id': 'product-card',
+      'show_product_price': false,
+      'show_share': false,
+      'properties': {
+        'show_product_price': true,
+        'show_share': true,
+        'show_add_to_cart': false,
+        'product_image_height': 190,
+      },
+    });
+    expect(normalized['show_product_price'], false);
+    expect(normalized['show_share'], false);
+    expect(normalized['show_add_to_cart'], false);
+    expect(normalized['product_image_height'], 190);
+    expect(normalized.containsKey('properties'), isFalse);
+  });
+
+  testWidgets('Product page root visibility values override stale nested values', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 996,
+        'name': 'Canonical property product',
+        'sku': 'CANONICAL-996',
+        'prices': {
+          'price': '148800',
+          'regular_price': '269900',
+          'sale_price': '148800',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'show_price': true,
+          'show_sale_price': false,
+          'show_regular_price': false,
+          'properties': {
+            'show_sale_price': true,
+            'show_regular_price': true,
+          },
+        },
+        {
+          'designer_component_type': 'product_attributes',
+          'layout_variant': 'attributes',
+          'show_sku': false,
+          'properties': {'show_sku': true},
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('₹1488.00'), findsNothing);
+    expect(find.text('₹2699.00'), findsNothing);
+    expect(find.text('CANONICAL-996'), findsNothing);
+  });
+
 }
