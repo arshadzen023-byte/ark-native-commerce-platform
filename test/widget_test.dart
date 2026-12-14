@@ -1340,4 +1340,21 @@ void main() {
     expect(shouldOpenDesignerComponentEditor(false), isTrue);
     expect(shouldOpenDesignerComponentEditor(true), isFalse);
   });
+  test('Product card preview height separates image height from card content', () {
+    expect(productCardPreviewHeight({
+      'product_image_height': 180,
+      'show_product_image': true,
+      'show_product_title': true,
+      'show_product_price': true,
+      'show_add_to_cart': true,
+    }, 160), 283);
+    expect(productCardPreviewHeight({
+      'product_image_height': 180,
+      'show_product_image': false,
+      'show_product_title': true,
+      'show_product_price': false,
+      'show_add_to_cart': false,
+    }, 160), 39);
+  });
+
 }
