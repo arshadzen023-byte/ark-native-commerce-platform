@@ -1116,7 +1116,11 @@ void main() {
     );
     expect(section.margin, const EdgeInsets.fromLTRB(10, 4, 20, 8));
     expect(section.padding, const EdgeInsets.fromLTRB(8, 12, 6, 14));
-    expect(section.width, isNotNull);
+    final renderedWidth = tester.getSize(
+      find.byKey(const ValueKey('product-designer-section-layout-test')),
+    ).width;
+    expect(renderedWidth, greaterThan(100));
+    expect(renderedWidth, lessThan(400));
   });
 
   testWidgets('Product descriptions decode apostrophe and HTML entities', (tester) async {
