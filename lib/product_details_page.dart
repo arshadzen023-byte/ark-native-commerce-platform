@@ -750,38 +750,106 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         : <String, dynamic>{};
     final config = <String, dynamic>{...nested, ...section};
     final spec = DesignerLayoutSpec.fromMap(config);
-    const marginKeys = ['margin_top', 'margin_right', 'margin_bottom', 'margin_left'];
-    const paddingKeys = ['padding_top', 'padding_right', 'padding_bottom', 'padding_left'];
-    final hasMargin = marginKeys.any(config.containsKey);
-    final hasPadding = paddingKeys.any(config.containsKey);
-    final hasWidth = config.containsKey('width') ||
-        config.containsKey('width_pct') ||
-        config.containsKey('max_width_px') ||
-        config.containsKey('max_cross_axis_extent');
     final rawHeight = config['height_px'] ?? config['height'];
     final minHeight = rawHeight is num ? rawHeight.toDouble() : 0.0;
-    final alignment = designerSectionAlignment(config['alignment']);
+    final sectionTitle = config['show_title'] == false
+        ? ''
+        : (config['title'] ?? '').toString().trim();
+    final titleAlignment = switch ((config['title_text_align'] ?? 'left').toString()) {
+      'center' => TextAlign.center,
+      'right' => TextAlign.right,
+      _ => TextAlign.left,
+    };
+    final titleFontWeight = switch ((config['title_font_weight'] ?? 'bold').toString()) {
+      'normal' => FontWeight.normal,
+      'medium' => FontWeight.w500,
+      _ => FontWeight.bold,
+    };
     return LayoutBuilder(builder: (context, constraints) {
+      // Product-page sections share the Designer's same default full-width
+      // rule and a 600 px maximum; narrow phones still use the complete width.
       final contentAvailableWidth = (constraints.maxWidth - spec.margin.horizontal)
           .clamp(0.0, constraints.maxWidth).toDouble();
-      final width = hasWidth
-          ? spec.childWidthFor(contentAvailableWidth, fallbackMaxCrossAxisExtent: 600)
-          : null;
+      final width = spec.childWidthFor(
+        contentAvailableWidth,
+        fallbackMaxCrossAxisExtent: 600,
+      );
       Widget child = _renderSection(section);
+      if (sectionTitle.isNotEmpty) {
+        child = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              sectionTitle,
+              maxLines: ((config['title_max_lines'] as num?)?.toInt() ?? 2).clamp(1, 4).toInt(),
+              overflow: TextOverflow.ellipsis,
+              textAlign: titleAlignment,
+              style: _font((config['font_family'] ?? 'Roboto').toString(), TextStyle(
+                color: _color(config['title_color'], const Color(0xFF24212B)),
+                backgroundColor: _color(config['title_background_color'], Colors.transparent),
+                fontSize: ((config['title_font_size'] ?? 18) as num).toDouble(),
+                fontWeight: titleFontWeight,
+                fontStyle: config['italic'] == true ? FontStyle.italic : FontStyle.normal,
+                letterSpacing: ((config['letter_spacing'] ?? 0) as num).toDouble(),
+                wordSpacing: ((config['word_spacing'] ?? 0) as num).toDouble(),
+              )),
+            ),
+            SizedBox(
+              height: ((config['title_bottom_spacing'] ?? 4) as num)
+                  .toDouble().clamp(0.0, 60.0).toDouble(),
+            ),
+            child,
+          ],
+        );
+      }
       if (minHeight > 0) {
         child = ConstrainedBox(
           constraints: BoxConstraints(minHeight: minHeight),
           child: child,
         );
       }
+      final backgroundImage = (config['background_image_url'] ?? '').toString();
+      final sectionBackground = config['section_background'] ?? config['background_color'];
       child = Container(
-        key: ValueKey('product-designer-section-${section['id'] ?? index}'),
+        key: ValueKey('product-designer-section-' + (section['id'] ?? index).toString()),
         width: width,
-        margin: hasMargin ? spec.margin : const EdgeInsets.only(bottom: 14),
-        padding: hasPadding ? spec.padding : null,
+        margin: spec.margin,
+        padding: spec.padding,
+        decoration: BoxDecoration(
+          color: backgroundImage.isNotEmpty
+              ? Colors.transparent
+              : _color(sectionBackground, Colors.white),
+          image: backgroundImage.startsWith('http')
+              ? DecorationImage(
+                  image: NetworkImage(backgroundImage),
+                  fit: switch ((config['background_image_fit'] ?? 'cover').toString()) {
+                    'contain' => BoxFit.contain,
+                    'fill' => BoxFit.fill,
+                    'fit_width' => BoxFit.fitWidth,
+                    'fit_height' => BoxFit.fitHeight,
+                    _ => BoxFit.cover,
+                  },
+                  alignment: switch ((config['background_image_alignment'] ?? 'center').toString()) {
+                    'top_left' => Alignment.topLeft,
+                    'top_center' => Alignment.topCenter,
+                    'top_right' => Alignment.topRight,
+                    'center_left' => Alignment.centerLeft,
+                    'center_right' => Alignment.centerRight,
+                    'bottom_left' => Alignment.bottomLeft,
+                    'bottom_center' => Alignment.bottomCenter,
+                    'bottom_right' => Alignment.bottomRight,
+                    _ => Alignment.center,
+                  },
+                )
+              : null,
+        ),
         child: child,
       );
-      return hasWidth ? Align(alignment: alignment, child: child) : child;
+      return Align(
+        alignment: designerSectionAlignment(config['alignment']),
+        child: child,
+      );
     });
   }
 
