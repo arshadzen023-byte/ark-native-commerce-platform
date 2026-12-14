@@ -1027,4 +1027,118 @@ void main() {
     expect(decodeDesignerDraftSnapshot(jsonEncode({'pages': []})), isNull);
   });
 
+
+  testWidgets('Product Details visibility settings control the live bottom action bar', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {'id': 990, 'name': 'Visibility test product'},
+      designerSections: const [
+        {
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'properties': {
+            'show_add_to_cart': false,
+            'show_buy_now': false,
+          },
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('ADD TO CART'), findsNothing);
+    expect(find.text('BUY NOW'), findsNothing);
+  });
+
+  testWidgets('Product information shows store fallback and explicit missing GST state', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 991,
+        'name': 'Store metadata test',
+        'vendor_name': '',
+        'store_name': 'PluginStore',
+        'sku': 'PS-991',
+        'tax_rates': [],
+        'gst_rate': null,
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_attributes',
+          'layout_variant': 'attributes',
+          'properties': {
+            'show_sku': true,
+            'show_vendor': true,
+            'show_gst': true,
+          },
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('PluginStore'), findsOneWidget);
+    expect(find.text('Not configured'), findsOneWidget);
+    expect(find.text('PS-991'), findsOneWidget);
+  });
+
+  testWidgets('Product page applies per-side spacing, padding and width to each designer block', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {'id': 992, 'name': 'Layout test product'},
+      designerSections: const [
+        {
+          'id': 'layout-test',
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'properties': {
+            'width_pct': 60,
+            'margin_top': 4,
+            'margin_right': 20,
+            'margin_bottom': 8,
+            'margin_left': 10,
+            'padding_top': 12,
+            'padding_right': 6,
+            'padding_bottom': 14,
+            'padding_left': 8,
+          },
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    final section = tester.widget<Container>(
+      find.byKey(const ValueKey('product-designer-section-layout-test')),
+    );
+    expect(section.margin, const EdgeInsets.fromLTRB(10, 4, 20, 8));
+    expect(section.padding, const EdgeInsets.fromLTRB(8, 12, 6, 14));
+    expect(section.width, isNotNull);
+  });
+
+  testWidgets('Product descriptions decode apostrophe and HTML entities', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 993,
+        'name': 'Entity test product',
+        'description': '<p>Men&#8217;s comfort &amp; support</p>',
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_description',
+          'layout_variant': 'description',
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Men’s comfort & support'), findsOneWidget);
+  });
+
 }
