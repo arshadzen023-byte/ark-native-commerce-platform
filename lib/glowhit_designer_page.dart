@@ -52,6 +52,91 @@ Map<String, dynamic>? decodeDesignerDraftSnapshot(String? raw) {
   }
 }
 
+
+/// Compare a Save Draft response with the exact Designer snapshot sent to
+/// WordPress. A successful HTTP response alone is not enough: sanitizers can
+/// silently drop explicit OFF values or component layout properties.
+String? validateDesignerDraftReadback(
+  Map<String, dynamic> requestedConfig,
+  Map<String, dynamic> savedConfig,
+) {
+  final requestedPages = requestedConfig['pages'] is Map
+      ? Map<String, dynamic>.from(requestedConfig['pages'] as Map)
+      : <String, dynamic>{};
+  final savedPages = savedConfig['pages'] is Map
+      ? Map<String, dynamic>.from(savedConfig['pages'] as Map)
+      : <String, dynamic>{};
+  const checkedKeys = <String>[
+    'visible', 'show_product_image', 'show_product_title',
+    'show_product_price', 'show_product_discount', 'show_discount',
+    'show_wishlist', 'show_share', 'show_add_to_cart', 'show_buy_now',
+    'show_title', 'show_price', 'show_sale_price', 'show_regular_price',
+    'show_gallery', 'gallery_autoplay', 'gallery_height', 'gallery_fit',
+    'show_dots', 'show_image_count', 'allow_zoom',
+    'show_description', 'show_description_images', 'description_font_size',
+    'description_max_chars', 'show_sku', 'show_weight', 'show_vendor',
+    'show_category', 'show_gst', 'show_stock', 'show_attributes',
+    'width', 'width_pct', 'height', 'height_px', 'min_height_px',
+    'max_width_px', 'margin_top', 'margin_right', 'margin_bottom',
+    'margin_left', 'padding_top', 'padding_right', 'padding_bottom',
+    'padding_left', 'corner_radius', 'border_radius', 'columns',
+    'cross_axis_count', 'cross_axis_spacing', 'main_axis_spacing',
+    'title_font_size', 'title_font_weight', 'price_font_size',
+    'font_family', 'text_color', 'title_color', 'section_background',
+    'card_background', 'card_aspect_ratio', 'card_depth', 'elevation',
+  ];
+
+  for (final pageEntry in requestedPages.entries) {
+    final requestedPage = pageEntry.value;
+    if (requestedPage is! Map) continue;
+    final requestedSections = requestedPage['sections'] is List
+        ? requestedPage['sections'] as List
+        : const <dynamic>[];
+    final savedPage = savedPages[pageEntry.key];
+    final savedSections = savedPage is Map && savedPage['sections'] is List
+        ? savedPage['sections'] as List
+        : const <dynamic>[];
+    final savedById = <String, Map<String, dynamic>>{};
+    for (final raw in savedSections.whereType<Map>()) {
+      final section = Map<String, dynamic>.from(raw);
+      savedById[(section['id'] ?? '').toString()] = section;
+    }
+
+    for (final raw in requestedSections.whereType<Map>()) {
+      final requested = Map<String, dynamic>.from(raw);
+      final id = (requested['id'] ?? '').toString();
+      final saved = savedById[id];
+      if (id.isNotEmpty && saved == null) {
+        return 'WordPress did not preserve component "$id" on page "${pageEntry.key}" while saving the draft.';
+      }
+      if (saved == null) continue;
+      final requestedProperties = requested['properties'] is Map
+          ? Map<String, dynamic>.from(requested['properties'] as Map)
+          : <String, dynamic>{};
+      final savedProperties = saved['properties'] is Map
+          ? Map<String, dynamic>.from(saved['properties'] as Map)
+          : <String, dynamic>{};
+      final beforeValues = <String, dynamic>{...requestedProperties, ...requested};
+      final afterValues = <String, dynamic>{...savedProperties, ...saved};
+      for (final key in checkedKeys) {
+        if (!beforeValues.containsKey(key)) continue;
+        if (!afterValues.containsKey(key)) {
+          return 'WordPress dropped "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the draft.';
+        }
+        final before = beforeValues[key];
+        final after = afterValues[key];
+        final equal = before is num && after is num
+            ? (before.toDouble() - after.toDouble()).abs() < 0.01
+            : jsonEncode(before) == jsonEncode(after);
+        if (!equal) {
+          return 'WordPress changed "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the draft.';
+        }
+      }
+    }
+  }
+  return null;
+}
+
 // Match the dark, purple-accented native Designer reference supplied by the user.
 const _designerPurple = Color(0xFF7650B8);
 const _designerBackground = Color(0xFFF7F7FA);
@@ -1213,6 +1298,22 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               'background_color': requestedSplash['background'] ?? '#FFFFFF',
             }));
           }
+        } else {
+          final serverValue = response['draft_config'] ??
+              response['config'] ??
+              (response['data'] is Map
+                  ? (response['data'] as Map)['draft_config'] ?? (response['data'] as Map)['config']
+                  : null);
+          if (serverValue is! Map || serverValue['pages'] is! Map) {
+            throw Exception(
+              'WordPress saved the draft request but did not return the saved JSON. '
+              'Update ARK App Designer to version 1.17.8 or newer.',
+            );
+          }
+          final serverConfig = Map<String, dynamic>.from(serverValue);
+          final mismatch = validateDesignerDraftReadback(publishedConfig, serverConfig);
+          if (mismatch != null) throw Exception(mismatch);
+          acceptedConfig = serverConfig;
         }
         wordpressConfig = acceptedConfig;
         await prefs.setString(ArkTenantScope.key('designer_last_server_sync'), DateTime.now().toUtc().toIso8601String());
