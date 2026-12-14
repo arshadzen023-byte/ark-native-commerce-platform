@@ -1852,6 +1852,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ])),
         );
       }
+      if (layout.contains('gallery') && properties['show_gallery'] == false) {
+        return const SizedBox.shrink();
+      }
       final sample = <String, dynamic>{...previewProducts.first, ...previewProductMetadata};
       final sampleImages = sample['images'] is List ? sample['images'] as List : const [];
       final imageUrls = sampleImages.whereType<Map>()
@@ -1909,15 +1912,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             if (properties['show_image_count'] != false && imageUrls.length > 1)
               Padding(padding: const EdgeInsets.only(top: 4), child: Center(child: Text('1 / ${imageUrls.length}', style: const TextStyle(color: _designerMuted, fontSize: 11)))),
           ] else if (layout.contains('description')) ...[
-            Text((properties['section_title'] ?? 'Product description').toString(),
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            const SizedBox(height: 7),
             if (properties['show_description'] != false) ...[
+              Text((properties['section_title'] ?? 'Product description').toString(),
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+              const SizedBox(height: 7),
               Text(description.isEmpty ? 'Product description from WooCommerce' :
                   (description.length > descriptionLimit
                       ? '${description.substring(0, descriptionLimit)}…'
                       : description),
-                style: TextStyle(fontSize: (properties['description_font_size'] as num?)?.toDouble() ?? 14, height: 1.45)),
+                style: TextStyle(fontSize: (properties['description_font_size'] as num?)?.toDouble() ?? 14, height: 1.45, color: titleColor)),
               if (description.length > ((properties['description_max_chars'] as num?)?.toInt() ?? 100))
                 Text((properties['read_more_label'] ?? 'Read more').toString(),
                   style: const TextStyle(color: _designerPurple, fontWeight: FontWeight.w800)),
@@ -1929,7 +1932,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                     height: 100, width: double.infinity, fit: BoxFit.contain, cacheWidth: imageCacheWidth,
                     errorBuilder: (_, __, ___) => const SizedBox.shrink())),
           ] else if (layout.contains('attributes')) ...[
-            const Text('Product information', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            Text((properties['section_title'] ?? 'Product information').toString(), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
             for (final entry in <MapEntry<String, String>>[
               if (properties['show_sku'] != false && (sample['sku'] ?? '').toString().trim().isNotEmpty)
                 MapEntry('SKU', sample['sku'].toString()),
@@ -1979,11 +1982,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               if (entry.value.trim().isNotEmpty)
                 Padding(padding: const EdgeInsets.only(top: 7), child: Row(children: [
                   SizedBox(width: 82, child: Text(entry.key, style: const TextStyle(color: _designerMuted))),
-                  Expanded(child: Text(entry.value, style: const TextStyle(fontWeight: FontWeight.w600))),
+                  Expanded(child: Text(entry.value, style: TextStyle(fontWeight: FontWeight.w600, color: titleColor))),
                 ])),
           ] else ...[
             if (properties['show_title'] != false)
-              Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800)),
+              Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800, color: titleColor)),
             const SizedBox(height: 8),
             if (properties['show_price'] != false)
               Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
