@@ -17,6 +17,16 @@ import 'designer_app_bar.dart';
 
 import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
+Map<String, dynamic> resolveDesignerSectionProperties(Map<String, dynamic> section) {
+  final nested = section['properties'] is Map
+      ? Map<String, dynamic>.from(section['properties'] as Map)
+      : <String, dynamic>{};
+  // WordPress returns normalized root fields and may retain a nested legacy
+  // properties map. The normalized root is canonical; nested values only fill
+  // fields that are absent at the root.
+  return <String, dynamic>{...nested, ...section}..remove('properties');
+}
+
 String decodeDesignerHtmlEntities(String value) {
   return value.replaceAllMapped(
     RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp|rsquo|lsquo|ldquo|rdquo|ndash|mdash);', caseSensitive: false),
@@ -532,10 +542,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   };
 
   Future<DesignerComponent> _fromWordPressSection(Map<String, dynamic> section) async {
-    final nested = section['properties'] is Map
-        ? Map<String, dynamic>.from(section['properties'] as Map)
-        : <String, dynamic>{};
-    final normalized = <String, dynamic>{...section, ...nested}..remove('properties');
+    final normalized = resolveDesignerSectionProperties(section);
     var rawType = (normalized['designer_component_type'] ?? normalized['type'] ?? '').toString().toLowerCase();
     // Repair older published Product pages where a shared legacy flag caused
     // Gallery, Description and Attributes to be saved as Product Details.
