@@ -287,6 +287,15 @@ List<Map<String, dynamic>> restoreLegacyHomeSections(
   return merged;
 }
 
+double productCardPreviewHeight(Map<String, dynamic> properties, double fallbackImageHeight) {
+  final imageHeight = (properties['product_image_height'] as num?)?.toDouble() ?? fallbackImageHeight;
+  final image = properties['show_product_image'] != false ? imageHeight.clamp(72, 360).toDouble() : 0.0;
+  final title = properties['show_product_title'] == false ? 0.0 : 39.0;
+  final price = properties['show_product_price'] == false ? 0.0 : 24.0;
+  final cart = properties['show_add_to_cart'] == false ? 0.0 : 40.0;
+  return image + title + price + cart;
+}
+
 class DesignerComponent {
   DesignerComponent({
     required this.id,
@@ -1913,7 +1922,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final divisor = minor == 0 ? 1 : (minor == 1 ? 10 : 100);
       final amount = prices.isEmpty ? (product['price_html'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), '') :
         '${prices['currency_symbol'] ?? '₹'}${(raw / divisor).toStringAsFixed(minor)}';
-      final tileHeight = (properties['product_image_height'] as num?)?.toDouble() ?? height;
+      final imageHeight = (properties['product_image_height'] as num?)?.toDouble() ?? height;
+      final tileHeight = productCardPreviewHeight(properties, height);
       final regular = double.tryParse((prices['regular_price'] ?? '').toString()) ?? 0;
       final sale = double.tryParse((prices['sale_price'] ?? '').toString()) ?? 0;
       final discount = regular > 0 && sale > 0 && sale < regular ? (((regular - sale) * 100) / regular).round() : 0;
@@ -1922,7 +1932,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         height: tileHeight.clamp(72, 700).toDouble(),
         child: Card(
           margin: EdgeInsets.zero,
-          color: _designerSurface,
+          color: _color((properties['card_background'] ?? '#FFFFFF').toString()),
           clipBehavior: Clip.antiAlias,
           elevation: childElevation.clamp(0, 12).toDouble(),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius.clamp(0, 60).toDouble())),
@@ -1930,7 +1940,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             onTap: onEdit,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (properties['show_product_image'] != false)
-                Expanded(child: Stack(fit: StackFit.expand, children: [
+                SizedBox(height: imageHeight.clamp(72, 360).toDouble(), child: Stack(fit: StackFit.expand, children: [
                   Container(
                     color: Colors.white,
                     child: imageUrl.isEmpty
@@ -1959,11 +1969,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               if (properties['show_product_title'] != false)
                 Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2),
                   child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Color(0xFF24212B), fontSize: 12, fontWeight: FontWeight.w600))),
+                    style: TextStyle(color: _color((properties['product_title_color'] ?? properties['title_color'] ?? '#24212B').toString()), fontSize: (properties['product_title_font_size'] as num?)?.toDouble() ?? 12, fontWeight: FontWeight.w600))),
               if (properties['show_product_price'] != false)
                 Padding(padding: const EdgeInsets.symmetric(horizontal: 9),
                   child: Text(amount, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: _designerPurple, fontSize: 14, fontWeight: FontWeight.w800))),
+                    style: TextStyle(color: _color((properties['price_color'] ?? '#7650B8').toString()), fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 14, fontWeight: FontWeight.w800))),
               if (properties['show_add_to_cart'] != false)
                 Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 7),
                   child: SizedBox(width: double.infinity,
@@ -2315,9 +2325,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       content = productRolePreview();
     } else if (isProduct || isCategory) {
       final count = isProduct ? visibleProductItems.length : categoryItems.length;
-      final cardHeight = height.clamp(40, 500).toDouble();
+      final cardHeight = isProduct ? productCardPreviewHeight(properties, height) : height.clamp(40, 500).toDouble();
       final gridAspect = layoutSpec.crossAspectRatio;
-      final gridChildHeight = (cardHeight * ((isProduct ? .66 : .9) / gridAspect)).clamp(40, 700).toDouble();
+      final gridChildHeight = isProduct ? cardHeight : (cardHeight * (.9 / gridAspect)).clamp(40, 700).toDouble();
       final cardWidth = layoutSpec.maxCrossAxisExtent ?? (isProduct ? 174 : 180);
       Widget tile(int index, {double? width}) => isProduct
           ? productTile(visibleProductItems[index], tileWidth: width)
@@ -2329,7 +2339,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               : cardWidth;
           final childWidth = layoutSpec.childWidthFor(cellWidth, fallbackMaxCrossAxisExtent: cardWidth);
           return Align(
-            alignment: Alignment.centerLeft,
+            alignment: Alignment.center,
             child: SizedBox(
               width: childWidth,
               height: gridChildHeight,

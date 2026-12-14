@@ -53,4 +53,20 @@ void main() {
     expect(aliases['border_radius'], aliases['corner_radius']);
     expect(aliases['cross_axis_count'], aliases['columns']);
   });
+  test('normalized root layout values override stale nested legacy properties', () {
+    final spec = DesignerLayoutSpec.fromMap({
+      'height': 240,
+      'max_cross_axis_extent': 420,
+      'width': 1.0,
+      'properties': {
+        'height': 120,
+        'max_cross_axis_extent': 220,
+        'width': 0.6,
+      },
+    });
+    expect(spec.height, 240);
+    expect(spec.maxCrossAxisExtent, 420);
+    expect(spec.widthFactor, 1.0);
+  });
+
 }
