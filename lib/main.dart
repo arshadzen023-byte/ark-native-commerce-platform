@@ -1358,10 +1358,9 @@ class _StoreHomeState extends State<StoreHome> {
         final rawSections = rawPage['sections'];
         if (rawSections is! List) continue;
         for (final rawSection in rawSections.whereType<Map>()) {
-          final nested = rawSection['properties'] is Map
-              ? Map<String, dynamic>.from(rawSection['properties'] as Map)
-              : <String, dynamic>{};
-          final section = <String, dynamic>{...rawSection, ...nested};
+          final section = resolveDesignerSectionProperties(
+            Map<String, dynamic>.from(rawSection),
+          );
           for (final key in const ['background_image_url','image_url','source_url','thumbnail_url']) {
             final url = (section[key] ?? '').toString().trim();
             if (url.startsWith('https://') || url.startsWith('http://')) urls.add(url);
@@ -1437,19 +1436,15 @@ class _StoreHomeState extends State<StoreHome> {
   Widget _designerSection(Map<String, dynamic> section) {
     final imageCacheWidth = (MediaQuery.of(context).size.width *
         MediaQuery.of(context).devicePixelRatio).round().clamp(320, 2048);
-    final nested = section['properties'] is Map
-        ? Map<String, dynamic>.from(section['properties'] as Map)
-        : <String, dynamic>{};
-    // DesignerComponent JSON keeps editable values under "properties";
-    // legacy WordPress sections keep the same values at the root.
-    final config = <String, dynamic>{...section, ...nested};
+    // The normalized WordPress root is canonical. Legacy nested properties
+    // only fill keys that were not returned at the root.
+    final config = resolveDesignerSectionProperties(section);
     final type = normalizeDesignerBannerLayoutType({
       ...config,
-      'designer_component_type': nested['designer_component_type'] ??
-          nested['type'] ?? config['designer_component_type'] ?? config['type'] ?? '',
+      'designer_component_type': config['designer_component_type'] ?? config['type'] ?? '',
     });
     config['designer_component_type'] = type;
-    config['visible'] = nested['visible'] ?? config['visible'] ?? config['enabled'] ?? true;
+    config['visible'] = config['visible'] ?? config['enabled'] ?? true;
     if (config['visible'] == false) return const SizedBox.shrink();
     final layoutSpec = DesignerLayoutSpec.fromMap(config);
     final title = (config['title'] ?? '').toString();
