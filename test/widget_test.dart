@@ -1145,4 +1145,77 @@ void main() {
     expect(find.text('Men’s comfort & support'), findsOneWidget);
   });
 
+
+  testWidgets('Product sale and regular price OFF switches hide both values', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 994,
+        'name': 'Price visibility product',
+        'prices': {
+          'price': '148800',
+          'regular_price': '269900',
+          'sale_price': '148800',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'properties': {
+            'show_price': true,
+            'show_sale_price': false,
+            'show_regular_price': false,
+            'show_discount': false,
+          },
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('₹1488.00'), findsNothing);
+    expect(find.text('₹2699.00'), findsNothing);
+    expect(find.text('45% OFF'), findsNothing);
+  });
+
+  testWidgets('Regular price remains visible normally when sale price is OFF', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 995,
+        'name': 'Regular price visibility product',
+        'prices': {
+          'price': '148800',
+          'regular_price': '269900',
+          'sale_price': '148800',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'properties': {
+            'show_price': true,
+            'show_sale_price': false,
+            'show_regular_price': true,
+            'show_discount': false,
+          },
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('₹1488.00'), findsNothing);
+    expect(find.text('₹2699.00'), findsOneWidget);
+    expect(find.text('45% OFF'), findsNothing);
+  });
+
 }
