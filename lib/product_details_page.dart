@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'designer_layout_contract.dart';
 
 const _brandPurple = Color(0xFF51408F);
@@ -332,6 +333,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final priceSize = ((config['price_font_size'] ?? 27) as num).toDouble();
     final titleColor = _color(config['title_color'], const Color(0xFF24212B));
     final textColor = _color(config['text_color'], const Color(0xFF24212B));
+    final priceColor = _color(config['price_color'], _brandPurple);
     final hasDistinctSale = _salePrice.isNotEmpty &&
         _regularPrice.isNotEmpty && _salePrice != _regularPrice;
     final showSalePrice = config['show_sale_price'] != false;
@@ -346,7 +348,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         const SizedBox(height: 10),
         Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 9, runSpacing: 5, children: [
           if (config['show_price'] != false && hasDistinctSale && showSalePrice)
-            Text(_currentPrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
+            Text(_currentPrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: priceColor)),
           if (config['show_price'] != false && hasDistinctSale && showRegularPrice)
             Text(_regularPrice, style: TextStyle(
               fontSize: 16,
@@ -676,6 +678,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         Text(message, style: const TextStyle(color: Colors.black54, fontSize: 12)),
       ]),
     );
+  }
+
+  TextStyle _font(String family, TextStyle base) {
+    if (family.trim().isEmpty || family == 'Roboto') return base;
+    try { return GoogleFonts.getFont(family, textStyle: base); }
+    catch (_) { return base.copyWith(fontFamily: family); }
   }
 
   Color _color(dynamic value, Color fallback) {
