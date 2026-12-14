@@ -2154,6 +2154,36 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   SizedBox(width: 82, child: Text(entry.key, style: const TextStyle(color: _designerMuted))),
                   Expanded(child: Text(entry.value, style: TextStyle(fontWeight: FontWeight.w600, color: titleColor))),
                 ])),
+          ] else if (productPreviewLayout.contains('delivery')) ...[
+            Text((properties['section_title'] ?? 'Delivery information').toString(),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+            const SizedBox(height: 6),
+            Text((properties['delivery_subtitle'] ?? 'Check delivery availability at your address.').toString(),
+              style: TextStyle(color: titleColor, fontSize: 13)),
+          ] else if (productPreviewLayout.contains('reviews')) ...[
+            Text((properties['section_title'] ?? 'Ratings and reviews').toString(),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+            const SizedBox(height: 6),
+            Text('★ ${sample['average_rating'] ?? '—'}  ·  ${sample['review_count'] ?? 0} reviews',
+              style: TextStyle(color: titleColor, fontSize: 14)),
+          ] else if (productPreviewLayout.contains('offers')) ...[
+            Text((properties['section_title'] ?? 'Offers').toString(),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+            const SizedBox(height: 6),
+            Text(discountPercent > 0 ? '$discountPercent% OFF · $amount' : 'Offers from the store',
+              style: TextStyle(color: titleColor, fontWeight: FontWeight.w700)),
+          ] else if (productPreviewLayout.contains('recommended')) ...[
+            Text((properties['section_title'] ?? 'Recommended offers').toString(),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+            const SizedBox(height: 6),
+            Text(sampleName, style: TextStyle(color: titleColor, fontWeight: FontWeight.w700)),
+            Text(amount, style: const TextStyle(color: _designerPurple, fontWeight: FontWeight.w800)),
+          ] else if (productPreviewLayout == 'title') ...[
+            if (properties['show_title'] != false)
+              Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800, color: titleColor)),
+          ] else if (productPreviewLayout == 'price') ...[
+            if (properties['show_price'] != false)
+              Text(amount, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 24, fontWeight: FontWeight.w800)),
           ] else ...[
             if (properties['show_title'] != false)
               Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800, color: titleColor)),
