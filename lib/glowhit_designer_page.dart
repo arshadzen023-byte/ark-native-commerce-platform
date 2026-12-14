@@ -1884,7 +1884,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: _designerSurface,
+          color: bg,
           borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
           border: Border.all(color: _designerBorder),
         ),
