@@ -2514,7 +2514,7 @@ class _StoreHomeState extends State<StoreHome> {
     );
   }
 
-  Widget account() => AccountPanel(ordersAppBar: _buildConfiguredAppBar('orders'), onLogin: (token) { woo.setAccountToken(token); setState(() => customerToken = token); push.register(customerJwt: token); unawaited(_refreshCart()); unawaited(_loadSelectedDeliveryAddress()); unawaited(_refreshNotificationCount()); }, onLogout: () async { final token = customerToken; if (token != null) { try { await ArkCustomerApi(token).request('customer/logout', method: 'POST'); } catch (_) {} } woo.setAccountToken(null); try { await push.unlinkAccount(); } catch (_) {} final prefs = await SharedPreferences.getInstance(); await prefs.remove(ArkTenantScope.key('customer_session')); if (mounted) setState(() { customerToken = null; notificationCount = 0; }); }, token: customerToken, onRecentViewed: _openRecentlyViewed, ordersFloatingActionButton: _buildDesignerFloatingAction('orders'));
+  Widget account() => AccountPanel(ordersAppBar: _buildConfiguredAppBar('orders'), onLogin: (token) { woo.setAccountToken(token); setState(() => customerToken = token); unawaited(_checkDesignerAdminAccess(force: true)); push.register(customerJwt: token); unawaited(_refreshCart()); unawaited(_loadSelectedDeliveryAddress()); unawaited(_refreshNotificationCount()); }, onLogout: () async { final token = customerToken; if (token != null) { try { await ArkCustomerApi(token).request('customer/logout', method: 'POST'); } catch (_) {} } woo.setAccountToken(null); try { await push.unlinkAccount(); } catch (_) {} final prefs = await SharedPreferences.getInstance(); await prefs.remove(ArkTenantScope.key('customer_session')); if (mounted) setState(() { customerToken = null; notificationCount = 0; }); }, token: customerToken, onRecentViewed: _openRecentlyViewed, ordersFloatingActionButton: _buildDesignerFloatingAction('orders'));
   @override Widget build(BuildContext context) {
     final titles = ['Shopping', 'Categories', 'Wishlist', 'Cart', 'Account'];
     Widget page;
@@ -2531,7 +2531,8 @@ class _StoreHomeState extends State<StoreHome> {
     final useHomeSliverHeader = tab == 0 && hasHomeDesignerSections &&
         configuredAppBar != null;
     final PreferredSizeWidget activeAppBar = configuredAppBar ?? AppBar(title: Text(titles[tab]), actions: [
-      if (tab == 0) IconButton(tooltip: 'ARK Designer', onPressed: _openDesigner, icon: const Icon(Icons.design_services_rounded)),
+      if (tab == 0 && _designerAdminCheckComplete && _designerAdminVerified)
+        IconButton(tooltip: 'ARK Designer', onPressed: _openDesigner, icon: const Icon(Icons.design_services_rounded)),
       if (tab == 0) IconButton(tooltip: 'Sync published layout', onPressed: _loadDesignerConfig, icon: const Icon(Icons.sync_rounded)),
       if (tab == 0) IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
       IconButton(
