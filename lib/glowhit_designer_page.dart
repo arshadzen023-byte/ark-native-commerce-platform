@@ -1930,18 +1930,56 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                     errorBuilder: (_, __, ___) => const SizedBox.shrink())),
           ] else if (layout.contains('attributes')) ...[
             const Text('Product information', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            for (final entry in <String, dynamic>{
-              'SKU': sample['sku'],
-              'Vendor': sample['vendor'] ?? sample['vendor_name'],
-              'Category': (sample['categories'] as List? ?? const []).whereType<Map>().map((e) => e['name']).whereType<String>().join(', '),
-              'GST': sample['gst_rate'] == null ? null : '${sample['gst_rate']}%',
-              'Weight': (sample['weight'] ?? '').toString().isEmpty ? null : '${sample['weight']} ${sample['weight_unit'] ?? ''}'.trim(),
-              'Stock': sample['stock_label'] ?? sample['stock_status'],
-            }.entries)
-              if (entry.value != null && entry.value.toString().trim().isNotEmpty)
+            for (final entry in <MapEntry<String, String>>[
+              if (properties['show_sku'] != false && (sample['sku'] ?? '').toString().trim().isNotEmpty)
+                MapEntry('SKU', sample['sku'].toString()),
+              if (properties['show_vendor'] != false)
+                MapEntry(
+                  'Vendor',
+                  <dynamic>[
+                    sample['vendor'], sample['vendor_name'], sample['store_name'],
+                    if (sample['store'] is Map) (sample['store'] as Map)['name'],
+                  ].map((value) => (value ?? '').toString().trim())
+                      .firstWhere((value) => value.isNotEmpty, orElse: () => ''),
+                ),
+              if (properties['show_category'] != false)
+                MapEntry(
+                  'Category',
+                  (sample['categories'] as List? ?? const [])
+                      .whereType<Map>().map((e) => (e['name'] ?? '').toString())
+                      .where((value) => value.isNotEmpty).join(', '),
+                ),
+              if (properties['show_gst'] != false)
+                MapEntry(
+                  'GST',
+                  sample['gst_rate'] != null
+                      ? '${sample['gst_rate']}%'
+                      : ((sample['tax_rates'] as List? ?? const []).isNotEmpty
+                          ? (sample['tax_rates'] as List).whereType<Map>()
+                              .map((tax) => '${tax['label'] ?? 'Tax'} ${tax['rate'] ?? 0}%').join(' + ')
+                          : 'Not configured'),
+                ),
+              if (properties['show_weight'] != false &&
+                  (sample['weight'] ?? '').toString().trim().isNotEmpty)
+                MapEntry('Weight', '${sample['weight']} ${sample['weight_unit'] ?? ''}'.trim()),
+              if (properties['show_stock'] != false)
+                MapEntry('Stock', (sample['stock_label'] ?? sample['stock_status'] ?? '').toString()),
+              if (properties['show_attributes'] != false)
+                for (final attribute in (sample['attributes'] as List? ?? const []).whereType<Map>())
+                  if ((attribute['name'] ?? '').toString().trim().isNotEmpty)
+                    MapEntry(
+                      attribute['name'].toString(),
+                      ((attribute['options'] as List? ?? const [])
+                          .map((value) => value is Map
+                              ? (value['name'] ?? value['value'] ?? '').toString()
+                              : value.toString())
+                          .where((value) => value.trim().isNotEmpty).join(', ')),
+                    ),
+            ])
+              if (entry.value.trim().isNotEmpty)
                 Padding(padding: const EdgeInsets.only(top: 7), child: Row(children: [
                   SizedBox(width: 82, child: Text(entry.key, style: const TextStyle(color: _designerMuted))),
-                  Expanded(child: Text(entry.value.toString(), style: const TextStyle(fontWeight: FontWeight.w600))),
+                  Expanded(child: Text(entry.value, style: const TextStyle(fontWeight: FontWeight.w600))),
                 ])),
           ] else ...[
             if (properties['show_title'] != false)
@@ -1949,8 +1987,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             const SizedBox(height: 8),
             if (properties['show_price'] != false)
               Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
-                if (properties['show_sale_price'] != false)
-                  Text(amount, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 24, fontWeight: FontWeight.w800)),
+                Text(amount, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 24, fontWeight: FontWeight.w800)),
                 if (properties['show_regular_price'] != false && regularAmount.isNotEmpty && regularAmount != amount)
                   Text(regularAmount, style: const TextStyle(color: _designerMuted, decoration: TextDecoration.lineThrough)),
                 if (properties['show_discount'] != false && discountPercent > 0)
