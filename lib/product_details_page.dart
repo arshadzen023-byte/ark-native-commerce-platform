@@ -381,12 +381,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final textColor = _color(config['text_color'], const Color(0xFF333333));
     final imageWidth = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(360, 1440).toInt();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (config['show_description'] != false && text.isNotEmpty) ...[
+      if (config['show_description'] != false) ...[
         Text((config['section_title'] ?? 'Product description').toString(),
           style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
             color: _color(config['title_color'], const Color(0xFF24212B)))),
         const SizedBox(height: 8),
-        Text(shownText, style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55, color: textColor)),
+        Text(text.isEmpty ? 'Product description is not available.' : shownText,
+          style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55, color: textColor)),
         if (canExpand)
           Align(
             alignment: Alignment.centerLeft,
@@ -460,7 +461,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         rows.add(const MapEntry('GST', 'Not configured'));
       }
     }
-    if (rows.isEmpty) return const SizedBox.shrink();
+    if (rows.isEmpty) {
+      final allFieldsHidden = const ['show_sku', 'show_weight', 'show_vendor', 'show_category', 'show_stock', 'show_attributes', 'show_gst']
+          .every((key) => config[key] == false);
+      return allFieldsHidden
+          ? const SizedBox.shrink()
+          : _unsupportedSection(config, 'No product information is available for the enabled fields.');
+    }
     return Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: _color(config['background_color'], const Color(0xFFF7F7FA)), borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text((config['section_title'] ?? 'Product information').toString(), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
       const SizedBox(height: 6),
@@ -634,7 +641,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       ...children.map((child) => (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString()),
     ].where((url) => url.startsWith('http')).toSet().toList();
     if (urls.isEmpty) return _unsupportedSection(config, 'Banner image is not configured.');
-    final height = ((config['height_px'] ?? config['height'] ?? 180) as num).toDouble().clamp(60, 600);
+    final height = ((config['height_px'] ?? config['height'] ?? 180) as num).toDouble().clamp(60, 600).toDouble();
     return SizedBox(
       height: height,
       child: ListView.separated(
