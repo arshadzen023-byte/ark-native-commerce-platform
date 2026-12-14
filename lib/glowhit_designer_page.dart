@@ -147,6 +147,41 @@ String? validateDesignerDraftReadback(
   return null;
 }
 
+// Resolve Product-page component roles from their stable JSON identity rather
+// than relying only on display/layout labels (which can vary across versions).
+bool isNativeProductDesignerRole(Map<String, dynamic> properties) {
+  const roles = <String>{
+    'product_gallery', 'product_details', 'product_description',
+    'product_attributes', 'product_title', 'product_price',
+    'product_delivery', 'product_specs', 'product_reviews',
+    'product_offers', 'product_recommended',
+  };
+  return roles.contains((properties['designer_component_type'] ?? '').toString().toLowerCase());
+}
+
+String resolveNativeProductPreviewLayout(
+  Map<String, dynamic> properties,
+  String fallbackLayout,
+) {
+  switch ((properties['designer_component_type'] ?? '').toString().toLowerCase()) {
+    case 'product_gallery': return 'gallery';
+    case 'product_description': return 'description';
+    case 'product_attributes':
+    case 'product_specs': return 'attributes';
+    case 'product_delivery': return 'delivery';
+    case 'product_reviews': return 'reviews';
+    case 'product_offers': return 'offers';
+    case 'product_recommended': return 'recommended';
+    case 'product_title': return 'title';
+    case 'product_price': return 'price';
+    case 'product_details': return 'details';
+    default: return fallbackLayout;
+  }
+}
+
+// A fast second tap must never push another component editor route.
+bool shouldOpenDesignerComponentEditor(bool editorAlreadyOpen) => !editorAlreadyOpen;
+
 // Match the dark, purple-accented native Designer reference supplied by the user.
 const _designerPurple = Color(0xFF7650B8);
 const _designerBackground = Color(0xFFF7F7FA);
@@ -1799,6 +1834,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final isProduct = component.type == 'Product';
     final isCategory = component.type == 'Category';
     final layout = component.layout.toLowerCase();
+    final productPreviewLayout = resolveNativeProductPreviewLayout(properties, layout);
+    final isNativeProductRole = isNativeProductDesignerRole(properties);
     final isSlider = layout.contains('slider');
     final isScroll = layout.contains('scroll') || isSlider;
     final isList = layout.contains('list');
@@ -1982,7 +2019,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ])),
         );
       }
-      if (layout.contains('gallery') && properties['show_gallery'] == false) {
+      if (productPreviewLayout.contains('gallery') && properties['show_gallery'] == false) {
         return const SizedBox.shrink();
       }
       final sample = <String, dynamic>{...previewProducts.first, ...previewProductMetadata};
@@ -2022,7 +2059,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           border: Border.all(color: _designerBorder),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (layout.contains('gallery')) ...[
+          if (productPreviewLayout.contains('gallery')) ...[
             SizedBox(
               height: (properties['gallery_height'] as num?)?.toDouble() ?? height.clamp(140, 360).toDouble(),
               width: double.infinity,
@@ -2044,7 +2081,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               )),
             if (properties['show_image_count'] != false && imageUrls.length > 1)
               Padding(padding: const EdgeInsets.only(top: 4), child: Center(child: Text('1 / ${imageUrls.length}', style: const TextStyle(color: _designerMuted, fontSize: 11)))),
-          ] else if (layout.contains('description')) ...[
+          ] else if (productPreviewLayout.contains('description')) ...[
             if (properties['show_description'] != false) ...[
               Text((properties['section_title'] ?? 'Product description').toString(),
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
@@ -2064,7 +2101,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   Padding(padding: const EdgeInsets.only(top: 8), child: Image.network(match.group(1)!,
                     height: 100, width: double.infinity, fit: BoxFit.contain, cacheWidth: imageCacheWidth,
                     errorBuilder: (_, __, ___) => const SizedBox.shrink())),
-          ] else if (layout.contains('attributes')) ...[
+          ] else if (productPreviewLayout.contains('attributes')) ...[
             Text((properties['section_title'] ?? 'Product information').toString(), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
             for (final entry in <MapEntry<String, String>>[
               if (properties['show_sku'] != false && (sample['sku'] ?? '').toString().trim().isNotEmpty)
@@ -2117,6 +2154,36 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   SizedBox(width: 82, child: Text(entry.key, style: const TextStyle(color: _designerMuted))),
                   Expanded(child: Text(entry.value, style: TextStyle(fontWeight: FontWeight.w600, color: titleColor))),
                 ])),
+          ] else if (productPreviewLayout.contains('delivery')) ...[
+            Text((properties['section_title'] ?? 'Delivery information').toString(),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+            const SizedBox(height: 6),
+            Text((properties['delivery_subtitle'] ?? 'Check delivery availability at your address.').toString(),
+              style: TextStyle(color: titleColor, fontSize: 13)),
+          ] else if (productPreviewLayout.contains('reviews')) ...[
+            Text((properties['section_title'] ?? 'Ratings and reviews').toString(),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+            const SizedBox(height: 6),
+            Text('★ ${sample['average_rating'] ?? '—'}  ·  ${sample['review_count'] ?? 0} reviews',
+              style: TextStyle(color: titleColor, fontSize: 14)),
+          ] else if (productPreviewLayout.contains('offers')) ...[
+            Text((properties['section_title'] ?? 'Offers').toString(),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+            const SizedBox(height: 6),
+            Text(discountPercent > 0 ? '$discountPercent% OFF · $amount' : 'Offers from the store',
+              style: TextStyle(color: titleColor, fontWeight: FontWeight.w700)),
+          ] else if (productPreviewLayout.contains('recommended')) ...[
+            Text((properties['section_title'] ?? 'Recommended offers').toString(),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: titleColor)),
+            const SizedBox(height: 6),
+            Text(sampleName, style: TextStyle(color: titleColor, fontWeight: FontWeight.w700)),
+            Text(amount, style: const TextStyle(color: _designerPurple, fontWeight: FontWeight.w800)),
+          ] else if (productPreviewLayout == 'title') ...[
+            if (properties['show_title'] != false)
+              Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800, color: titleColor)),
+          ] else if (productPreviewLayout == 'price') ...[
+            if (properties['show_price'] != false)
+              Text(amount, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 24, fontWeight: FontWeight.w800)),
           ] else ...[
             if (properties['show_title'] != false)
               Text(sampleName, style: TextStyle(fontSize: (properties['title_font_size'] as num?)?.toDouble() ?? 22, fontWeight: FontWeight.w800, color: titleColor)),
@@ -2242,8 +2309,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         );
       }
     } else if (isProduct && selectedPage == 'Product' &&
-        (layout.contains('gallery') || layout.contains('details') ||
-         layout.contains('description') || layout.contains('attributes'))) {
+        (isNativeProductRole || layout.contains('gallery') ||
+         layout.contains('details') || layout.contains('description') ||
+         layout.contains('attributes'))) {
       content = productRolePreview();
     } else if (isProduct || isCategory) {
       final count = isProduct ? visibleProductItems.length : categoryItems.length;
@@ -2543,15 +2611,23 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     return Color(parsed == null ? 0xFFF0ECF8 : (value.length == 6 ? 0xFF000000 | parsed : parsed));
   }
 
-  void _editComponent(DesignerComponent item) {
-    Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _DesignerComponentEditor(
-      component: item,
-      onChanged: () { if (mounted) setState(() {}); },
-      onSave: () => _persist(),
-      onDelete: () => _removeComponent(item),
-      visualBuilder: () => _componentVisual(item),
-      onChooseMedia: _chooseMedia,
-    )));
+  bool _componentEditorOpen = false;
+
+  Future<void> _editComponent(DesignerComponent item) async {
+    if (!shouldOpenDesignerComponentEditor(_componentEditorOpen)) return;
+    _componentEditorOpen = true;
+    try {
+      await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _DesignerComponentEditor(
+        component: item,
+        onChanged: () { if (mounted) setState(() {}); },
+        onSave: () => _persist(),
+        onDelete: () => _removeComponent(item),
+        visualBuilder: () => _componentVisual(item),
+        onChooseMedia: _chooseMedia,
+      )));
+    } finally {
+      _componentEditorOpen = false;
+    }
   }
 
   Future<void> _openTemplates() async {
@@ -3374,13 +3450,14 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
   bool _savingNow = false;
   DesignerComponent get item => widget.component;
 
-  Future<void> _saveOnce() async {
-    if (_savingNow) return;
-    _savingNow = true;
+  Future<bool> _saveOnce() async {
+    if (_savingNow) return false;
+    setState(() => _savingNow = true);
     try {
       await widget.onSave();
+      return true;
     } finally {
-      _savingNow = false;
+      if (mounted) setState(() => _savingNow = false);
     }
   }
 
@@ -4093,8 +4170,11 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                 onPressed: () async { await widget.onDelete(); if (context.mounted) Navigator.pop(context); },
               ),
               TextButton(
-                onPressed: _savingNow ? null : () async { await _saveOnce(); if (context.mounted) Navigator.pop(context); },
-                child: const Text('Done'),
+                onPressed: _savingNow ? null : () async {
+                  final saved = await _saveOnce();
+                  if (saved && context.mounted) Navigator.pop(context);
+                },
+                child: Text(_savingNow ? 'Saving…' : 'Done'),
               ),
             ],
           ),
