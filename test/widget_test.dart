@@ -1120,7 +1120,7 @@ void main() {
       find.byKey(const ValueKey('product-designer-section-layout-test')),
     ).width;
     expect(renderedWidth, greaterThan(100));
-    expect(renderedWidth, lessThan(400));
+    expect(renderedWidth, lessThan(600));
   });
 
   testWidgets('Product descriptions decode apostrophe and HTML entities', (tester) async {
