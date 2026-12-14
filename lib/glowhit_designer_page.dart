@@ -1987,9 +1987,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             const SizedBox(height: 8),
             if (properties['show_price'] != false)
               Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
-                Text(amount, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 24, fontWeight: FontWeight.w800)),
+                if (properties['show_sale_price'] != false ||
+                    regularAmount.isEmpty || regularAmount == amount)
+                  Text(amount, style: TextStyle(color: _designerPurple, fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 24, fontWeight: FontWeight.w800)),
                 if (properties['show_regular_price'] != false && regularAmount.isNotEmpty && regularAmount != amount)
-                  Text(regularAmount, style: const TextStyle(color: _designerMuted, decoration: TextDecoration.lineThrough)),
+                  Text(regularAmount, style: TextStyle(
+                    color: _designerMuted,
+                    decoration: properties['show_sale_price'] != false
+                        ? TextDecoration.lineThrough : TextDecoration.none,
+                  )),
                 if (properties['show_discount'] != false && discountPercent > 0)
                   Text('$discountPercent% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w800)),
               ]),
