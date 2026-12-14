@@ -389,7 +389,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
             color: _color(config['title_color'], const Color(0xFF24212B)))),
         const SizedBox(height: 8),
         Text(text.isEmpty ? 'Product description is not available.' : shownText,
-          style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55, color: textColor)),
+          style: _font((config['font_family'] ?? 'Roboto').toString(), TextStyle(
+            fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(),
+            height: 1.55, color: textColor,
+            fontStyle: config['italic'] == true ? FontStyle.italic : FontStyle.normal,
+            letterSpacing: ((config['letter_spacing'] ?? 0) as num).toDouble(),
+            wordSpacing: ((config['word_spacing'] ?? 0) as num).toDouble(),
+          ))),
         if (canExpand)
           Align(
             alignment: Alignment.centerLeft,
@@ -471,9 +477,17 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           : _unsupportedSection(config, 'No product information is available for the enabled fields.');
     }
     return Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: _color(config['background_color'], const Color(0xFFF7F7FA)), borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text((config['section_title'] ?? 'Product information').toString(), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      Text((config['section_title'] ?? 'Product information').toString(),
+        style: _font((config['font_family'] ?? 'Roboto').toString(), TextStyle(
+          fontSize: ((config['title_font_size'] ?? 18) as num).toDouble(),
+          fontWeight: (config['title_font_weight'] ?? 'bold') == 'normal' ? FontWeight.normal : FontWeight.w700,
+          color: _color(config['title_color'], const Color(0xFF24212B)),
+          fontStyle: config['italic'] == true ? FontStyle.italic : FontStyle.normal,
+          letterSpacing: ((config['letter_spacing'] ?? 0) as num).toDouble(),
+          wordSpacing: ((config['word_spacing'] ?? 0) as num).toDouble(),
+        ))),
       const SizedBox(height: 6),
-      for (final row in rows) Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 95, child: Text(row.key, style: const TextStyle(color: Colors.black54))), Expanded(child: Text(row.value, style: const TextStyle(fontWeight: FontWeight.w600)))])),
+      for (final row in rows) Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 95, child: Text(row.key, style: TextStyle(color: _color(config['text_color'], Colors.black54)))), Expanded(child: Text(row.value, style: TextStyle(fontWeight: FontWeight.w600, color: _color(config['text_color'], const Color(0xFF24212B)))))])),
     ]));
   }
 
