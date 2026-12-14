@@ -17,6 +17,28 @@ import 'designer_app_bar.dart';
 
 import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
+String decodeDesignerHtmlEntities(String value) {
+  return value.replaceAllMapped(
+    RegExp(r'&(#x[0-9a-fA-F]+|#\\d+|amp|lt|gt|quot|apos|nbsp|rsquo|lsquo|ldquo|rdquo|ndash|mdash);', caseSensitive: false),
+    (match) {
+      final entity = (match.group(1) ?? '').toLowerCase();
+      const named = <String, String>{
+        'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'",
+        'nbsp': ' ', 'rsquo': '’', 'lsquo': '‘', 'ldquo': '“',
+        'rdquo': '”', 'ndash': '–', 'mdash': '—',
+      };
+      if (named.containsKey(entity)) return named[entity]!;
+      final hexadecimal = entity.startsWith('#x');
+      final digits = entity.substring(hexadecimal ? 2 : 1);
+      final codePoint = int.tryParse(digits, radix: hexadecimal ? 16 : 10);
+      if (codePoint == null || codePoint < 0 || codePoint > 0x10FFFF) {
+        return match.group(0) ?? '';
+      }
+      return String.fromCharCode(codePoint);
+    },
+  );
+}
+
 // Decode the tenant-scoped local Designer snapshot used to recover edits when
 // WordPress rejects a draft/publish round-trip. Keep explicit false values intact.
 Map<String, dynamic>? decodeDesignerDraftSnapshot(String? raw) {
@@ -1875,8 +1897,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           : '';
       final discountPercent = regularRaw > saleRaw && regularRaw > 0
           ? (((regularRaw - saleRaw) * 100) / regularRaw).round() : 0;
-      final description = (sample['description'] ?? sample['short_description'] ?? '')
-          .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+      final description = decodeDesignerHtmlEntities(
+        (sample['description'] ?? sample['short_description'] ?? '')
+            .toString().replaceAll(RegExp(r'<[^>]*>'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ').trim(),
+      );
       final descriptionLimit = ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000).toInt();
       final galleryFit = (properties['gallery_fit'] ?? 'contain').toString() == 'cover'
           ? BoxFit.cover : BoxFit.contain;
