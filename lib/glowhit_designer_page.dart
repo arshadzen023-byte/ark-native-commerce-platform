@@ -19,7 +19,7 @@ import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
 String decodeDesignerHtmlEntities(String value) {
   return value.replaceAllMapped(
-    RegExp(r'&(#x[0-9a-fA-F]+|#\\d+|amp|lt|gt|quot|apos|nbsp|rsquo|lsquo|ldquo|rdquo|ndash|mdash);', caseSensitive: false),
+    RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp|rsquo|lsquo|ldquo|rdquo|ndash|mdash);', caseSensitive: false),
     (match) {
       final entity = (match.group(1) ?? '').toLowerCase();
       const named = <String, String>{
