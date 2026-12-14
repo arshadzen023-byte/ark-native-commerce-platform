@@ -1323,4 +1323,21 @@ void main() {
     expect(find.text('CANONICAL-996'), findsNothing);
   });
 
+
+  test('native Product-page roles resolve to their dedicated preview types', () {
+    expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_gallery'}, 'grid'), 'gallery');
+    expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_description'}, 'grid'), 'description');
+    expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_specs'}, 'grid'), 'attributes');
+    expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_delivery'}, 'grid'), 'delivery');
+    expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_reviews'}, 'grid'), 'reviews');
+    expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_offers'}, 'grid'), 'offers');
+    expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_recommended'}, 'grid'), 'recommended');
+    expect(isNativeProductDesignerRole({'designer_component_type':'product_title'}), isTrue);
+    expect(isNativeProductDesignerRole({'designer_component_type':'category_grid'}), isFalse);
+  });
+
+  test('component editor cannot push a duplicate route while one is open', () {
+    expect(shouldOpenDesignerComponentEditor(false), isTrue);
+    expect(shouldOpenDesignerComponentEditor(true), isFalse);
+  });
 }
