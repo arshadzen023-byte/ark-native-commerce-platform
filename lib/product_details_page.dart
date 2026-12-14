@@ -134,7 +134,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   String _sectionRole(Map<String, dynamic> section) {
-    final role = (section['designer_component_type'] ?? section['type'] ?? '').toString().toLowerCase();
+    final nested = section['properties'] is Map
+        ? Map<String, dynamic>.from(section['properties'] as Map)
+        : <String, dynamic>{};
+    final role = (section['designer_component_type'] ?? section['type'] ??
+        nested['designer_component_type'] ?? nested['type'] ?? '').toString().toLowerCase();
     if (role != 'product_details') return role;
     // Migrate Product pages published by older Companion builds that marked
     // every Product component as product_details. Their component titles are
@@ -149,11 +153,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Map<String, dynamic> _sectionConfig(String kind) {
     for (final section in widget.designerSections) {
       final type = _sectionRole(section);
-      final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
+      final variant = (normalized['layout_variant'] ?? properties['layout_variant'] ?? '').toString().toLowerCase();
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
-      final normalized = <String, dynamic>{...section, ...properties};
+      final normalized = <String, dynamic>{...properties, ...section};
       if (type.contains(kind) || variant == kind.replaceFirst('product_', '')) return normalized;
     }
     // Only a genuinely single-component legacy Product page may use one
@@ -164,7 +168,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       final properties = section['properties'] is Map
           ? Map<String, dynamic>.from(section['properties'] as Map)
           : <String, dynamic>{};
-      if (properties['product_detail_component'] == true) return <String, dynamic>{...section, ...properties};
+      final legacyConfig = <String, dynamic>{...properties, ...section};
+      if (legacyConfig['product_detail_component'] == true) return legacyConfig;
     }
     return <String, dynamic>{};
   }
@@ -471,16 +476,20 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Widget _renderSection(Map<String, dynamic> section) {
-    final type = _sectionRole(section);
-    final variant = (section['layout_variant'] ?? '').toString().toLowerCase();
+    final nested = section['properties'] is Map
+        ? Map<String, dynamic>.from(section['properties'] as Map)
+        : <String, dynamic>{};
+    // Product page root fields are the normalized server values. The nested
+    // properties map is only a fallback for legacy documents.
+    final normalized = <String, dynamic>{...nested, ...section};
+    final type = _sectionRole(normalized);
+    final variant = (normalized['layout_variant'] ?? '').toString().toLowerCase();
     // A single Product Details component is allowed to own the full page.
     // In that case its published properties are inherited by the synthetic
     // gallery, description and attributes sections added by build().
     final inherited = widget.designerSections.length == 1 ? _sectionConfig('product_details') : <String, dynamic>{};
-    final config = section['properties'] is Map
-      ? <String, dynamic>{...inherited, ...section, ...(section['properties'] as Map).map((k, v) => MapEntry(k.toString(), v))}
-      : <String, dynamic>{...inherited, ...section};
-    if (section['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
+    final config = <String, dynamic>{...inherited, ...nested, ...section};
+    if (config['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
     if (type.contains('gallery') || variant == 'gallery') return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
     if (type.contains('description') || variant == 'description') return _description(config);
     if (type.contains('attributes') || variant == 'attributes') return _attributes(config);
@@ -497,7 +506,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final nested = section['properties'] is Map
         ? Map<String, dynamic>.from(section['properties'] as Map)
         : <String, dynamic>{};
-    final config = <String, dynamic>{...section, ...nested};
+    final config = <String, dynamic>{...nested, ...section};
     final spec = DesignerLayoutSpec.fromMap(config);
     const marginKeys = ['margin_top', 'margin_right', 'margin_bottom', 'margin_left'];
     const paddingKeys = ['padding_top', 'padding_right', 'padding_bottom', 'padding_left'];
