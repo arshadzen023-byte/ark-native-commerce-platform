@@ -1218,4 +1218,16 @@ void main() {
     expect(find.text('45% OFF'), findsNothing);
   });
 
+
+  test('Designer product description preview decodes HTML entities', () {
+    expect(
+      decodeDesignerHtmlEntities('Men&#8217;s comfort &amp; support'),
+      'Men’s comfort & support',
+    );
+    expect(
+      decodeDesignerHtmlEntities('Size: 10&nbsp;inches &mdash; wide'),
+      'Size: 10 inches – wide',
+    );
+  });
+
 }
