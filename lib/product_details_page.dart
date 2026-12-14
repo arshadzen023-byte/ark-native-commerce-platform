@@ -155,11 +155,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   String _plainText(dynamic value) {
     final plain = (value ?? '')
         .toString()
-        .replaceAll(RegExp(r'<br\\s*/?>', caseSensitive: false), '\\n')
-        .replaceAll(RegExp(r'</p>', caseSensitive: false), '\\n\\n')
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n\n')
         .replaceAll(RegExp(r'<[^>]*>'), '');
     return plain.replaceAllMapped(
-      RegExp(r'&(#x[0-9a-fA-F]+|#\\d+|amp|lt|gt|quot|apos|nbsp|rsquo|lsquo|ldquo|rdquo|ndash|mdash);', caseSensitive: false),
+      RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp|rsquo|lsquo|ldquo|rdquo|ndash|mdash);', caseSensitive: false),
       (match) {
         final entity = (match.group(1) ?? '').toLowerCase();
         const named = <String, String>{
@@ -490,11 +490,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           child: child,
         );
       }
-      if (hasPadding) child = Padding(padding: spec.padding, child: child);
       child = Container(
         key: ValueKey('product-designer-section-${section['id'] ?? index}'),
         width: width,
         margin: hasMargin ? spec.margin : const EdgeInsets.only(bottom: 14),
+        padding: hasPadding ? spec.padding : null,
         child: child,
       );
       return hasWidth ? Align(alignment: alignment, child: child) : child;
