@@ -184,3 +184,19 @@ class DesignerLayoutSpec {
     };
   }
 }
+
+/// Resolve the section-shell alignment identically in Designer Preview and
+/// the published Product Details renderer. A full-width section is centered
+/// when its Max Cross Axis Extent caps it below the viewport width.
+Alignment designerSectionAlignment(dynamic value) {
+  switch ((value ?? 'center').toString().toLowerCase()) {
+    case 'left':
+      return Alignment.centerLeft;
+    case 'right':
+      return Alignment.centerRight;
+    case 'stretch':
+    case 'center':
+    default:
+      return Alignment.center;
+  }
+}

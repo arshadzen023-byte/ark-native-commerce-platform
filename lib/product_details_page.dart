@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'designer_layout_contract.dart';
 
 const _brandPurple = Color(0xFF51408F);
@@ -139,6 +140,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         : <String, dynamic>{};
     final role = (section['designer_component_type'] ?? section['type'] ??
         nested['designer_component_type'] ?? nested['type'] ?? '').toString().toLowerCase();
+    if (role == 'product_specs') return 'product_attributes';
     if (role != 'product_details') return role;
     // Migrate Product pages published by older Companion builds that marked
     // every Product component as product_details. Their component titles are
@@ -331,6 +333,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final priceSize = ((config['price_font_size'] ?? 27) as num).toDouble();
     final titleColor = _color(config['title_color'], const Color(0xFF24212B));
     final textColor = _color(config['text_color'], const Color(0xFF24212B));
+    final priceColor = _color(config['price_color'], _brandPurple);
     final hasDistinctSale = _salePrice.isNotEmpty &&
         _regularPrice.isNotEmpty && _salePrice != _regularPrice;
     final showSalePrice = config['show_sale_price'] != false;
@@ -341,31 +344,38 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         borderRadius: BorderRadius.circular(((config['border_radius'] ?? 0) as num).toDouble())),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (config['show_title'] != false)
-          Text(name, style: TextStyle(fontSize: titleSize, height: 1.35, fontWeight: FontWeight.w700, color: titleColor)),
+          Text(name, style: _componentTextStyle(config, colorKey: 'title_color', fallback: titleColor, fontSize: titleSize, fontWeight: FontWeight.w700, height: 1.35)),
         const SizedBox(height: 10),
         Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 9, runSpacing: 5, children: [
           if (config['show_price'] != false && hasDistinctSale && showSalePrice)
-            Text(_currentPrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
+            Text(_currentPrice, style: _componentTextStyle(config, colorKey: 'price_color', fallback: priceColor, fontSize: priceSize, fontWeight: FontWeight.w800, applyItalic: false)),
           if (config['show_price'] != false && hasDistinctSale && showRegularPrice)
-            Text(_regularPrice, style: TextStyle(
+            Text(_regularPrice, style: _componentTextStyle(
+              config,
+              fallback: Colors.black54,
               fontSize: 16,
-              color: Colors.black54,
-              decoration: showSalePrice ? TextDecoration.lineThrough : TextDecoration.none,
-            )),
+              fontWeight: FontWeight.w500,
+              applyItalic: false,
+            ).copyWith(decoration: showSalePrice ? TextDecoration.lineThrough : TextDecoration.none)),
           if (config['show_price'] != false && !hasDistinctSale &&
               (showSalePrice || showRegularPrice))
             Text(
               !showSalePrice && _regularPrice.isNotEmpty ? _regularPrice : _currentPrice,
-              style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple),
+              style: _componentTextStyle(config, colorKey: 'price_color', fallback: _brandPurple, fontSize: priceSize, fontWeight: FontWeight.w800, applyItalic: false),
             ),
           if (config['show_price'] != false && config['show_discount'] != false && _discountPercent > 0)
             Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
-              child: Text('$_discountPercent% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w800))),
+              child: Text('$_discountPercent% OFF', style: _componentTextStyle(config,
+                colorKey: 'discount_text_color',
+                fallback: const Color(0xFF16734A),
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                applyItalic: false))),
         ]),
         if (config['show_short_description'] != false && (product['short_description'] ?? '').toString().trim().isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text(_plainText(product['short_description']), style: TextStyle(color: textColor, height: 1.5)),
+          Text(_plainText(product['short_description']), style: _componentTextStyle(config, fallback: textColor, height: 1.5)),
         ],
       ]),
     );
@@ -380,12 +390,20 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final textColor = _color(config['text_color'], const Color(0xFF333333));
     final imageWidth = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(360, 1440).toInt();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (config['show_description'] != false && text.isNotEmpty) ...[
+      if (config['show_description'] != false) ...[
         Text((config['section_title'] ?? 'Product description').toString(),
-          style: TextStyle(fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(), fontWeight: FontWeight.w700,
-            color: _color(config['title_color'], const Color(0xFF24212B)))),
+          style: _componentTextStyle(config, colorKey: 'title_color',
+            fontSize: ((config['title_font_size'] ?? 19) as num).toDouble(),
+            fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
-        Text(shownText, style: TextStyle(fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(), height: 1.55, color: textColor)),
+        Text(text.isEmpty ? 'Product description is not available.' : shownText,
+          style: _font((config['font_family'] ?? 'Roboto').toString(), TextStyle(
+            fontSize: ((config['text_font_size'] ?? config['description_font_size'] ?? 15) as num).toDouble(),
+            height: 1.55, color: textColor,
+            fontStyle: config['italic'] == true ? FontStyle.italic : FontStyle.normal,
+            letterSpacing: ((config['letter_spacing'] ?? 0) as num).toDouble(),
+            wordSpacing: ((config['word_spacing'] ?? 0) as num).toDouble(),
+          ))),
         if (canExpand)
           Align(
             alignment: Alignment.centerLeft,
@@ -459,12 +477,249 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         rows.add(const MapEntry('GST', 'Not configured'));
       }
     }
-    if (rows.isEmpty) return const SizedBox.shrink();
+    if (rows.isEmpty) {
+      final allFieldsHidden = const ['show_sku', 'show_weight', 'show_vendor', 'show_category', 'show_stock', 'show_attributes', 'show_gst']
+          .every((key) => config[key] == false);
+      return allFieldsHidden
+          ? const SizedBox.shrink()
+          : _unsupportedSection(config, 'No product information is available for the enabled fields.');
+    }
     return Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: _color(config['background_color'], const Color(0xFFF7F7FA)), borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text((config['section_title'] ?? 'Product information').toString(), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      Text((config['section_title'] ?? 'Product information').toString(),
+        style: _font((config['font_family'] ?? 'Roboto').toString(), TextStyle(
+          fontSize: ((config['title_font_size'] ?? 18) as num).toDouble(),
+          fontWeight: (config['title_font_weight'] ?? 'bold') == 'normal' ? FontWeight.normal : FontWeight.w700,
+          color: _color(config['title_color'], const Color(0xFF24212B)),
+          fontStyle: config['italic'] == true ? FontStyle.italic : FontStyle.normal,
+          letterSpacing: ((config['letter_spacing'] ?? 0) as num).toDouble(),
+          wordSpacing: ((config['word_spacing'] ?? 0) as num).toDouble(),
+        ))),
       const SizedBox(height: 6),
-      for (final row in rows) Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 95, child: Text(row.key, style: const TextStyle(color: Colors.black54))), Expanded(child: Text(row.value, style: const TextStyle(fontWeight: FontWeight.w600)))])),
+      for (final row in rows) Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 95, child: Text(row.key, style: TextStyle(color: _color(config['text_color'], Colors.black54)))), Expanded(child: Text(row.value, style: TextStyle(fontWeight: FontWeight.w600, color: _color(config['text_color'], const Color(0xFF24212B)))))])),
     ]));
+  }
+
+  Widget _delivery(Map<String, dynamic> config) {
+    final title = (config['section_title'] ?? 'Delivery information').toString();
+    final message = (config['delivery_subtitle'] ??
+        config['delivery_message'] ??
+        'Check delivery availability for this product.').toString();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _color(config['background_color'], const Color(0xFFF7F7FA)),
+        borderRadius: BorderRadius.circular(((config['border_radius'] ?? 12) as num).toDouble()),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: _componentTextStyle(config, colorKey: 'title_color',
+          fontSize: ((config['title_font_size'] ?? 17) as num).toDouble(),
+          fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Text(message, style: _componentTextStyle(config,
+          fontSize: ((config['text_font_size'] ?? 14) as num).toDouble(),
+          fallback: const Color(0xFF55515B),
+          fontWeight: FontWeight.normal)),
+      ]),
+    );
+  }
+
+  Widget _reviews(Map<String, dynamic> config) {
+    final rating = double.tryParse(
+      (product['average_rating'] ?? product['rating'] ?? '').toString(),
+    );
+    final reviewCount = int.tryParse((product['review_count'] ?? 0).toString()) ?? 0;
+    final title = (config['section_title'] ?? 'Ratings and reviews').toString();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _color(config['background_color'], const Color(0xFFF7F7FA)),
+        borderRadius: BorderRadius.circular(((config['border_radius'] ?? 12) as num).toDouble()),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: _componentTextStyle(config, colorKey: 'title_color',
+          fontSize: ((config['title_font_size'] ?? 17) as num).toDouble(),
+          fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Text(
+          rating == null || reviewCount == 0
+              ? 'No customer reviews yet.'
+              : '★ ${rating.toStringAsFixed(1)}  ·  $reviewCount reviews',
+          style: _componentTextStyle(config, fallback: const Color(0xFF55515B), fontWeight: FontWeight.normal),
+        ),
+      ]),
+    );
+  }
+
+  Widget _offers(Map<String, dynamic> config) {
+    final title = (config['section_title'] ?? 'Offers').toString();
+    final hasOffer = _discountPercent > 0;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _color(config['background_color'], const Color(0xFFF7F7FA)),
+        borderRadius: BorderRadius.circular(((config['border_radius'] ?? 12) as num).toDouble()),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: TextStyle(
+          fontSize: ((config['title_font_size'] ?? 17) as num).toDouble(),
+          fontWeight: FontWeight.w700,
+          color: _color(config['title_color'], const Color(0xFF24212B)),
+        )),
+        const SizedBox(height: 6),
+        Text(
+          hasOffer && config['show_discount'] != false
+              ? '$_discountPercent% OFF · $_currentPrice'
+              : (hasOffer ? 'Offer price: $_currentPrice' : 'No active offer on this product.'),
+          style: _componentTextStyle(config,
+            fallback: const Color(0xFF55515B),
+            fontWeight: FontWeight.w700),
+        ),
+        if (hasOffer && _regularPrice.isNotEmpty && config['show_regular_price'] != false)
+          Text(_regularPrice, style: _componentTextStyle(config,
+            fallback: Colors.black54, fontSize: 13, fontWeight: FontWeight.w500,
+            applyItalic: false).copyWith(decoration: TextDecoration.lineThrough)),
+      ]),
+    );
+  }
+
+  Widget _recommended(Map<String, dynamic> config) {
+    final raw = product['related_products'] ?? product['upsell_products'] ??
+        product['recommended_products'];
+    final products = raw is List ? raw.whereType<Map>().toList() : <Map>[];
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _color(config['background_color'], const Color(0xFFF7F7FA)),
+        borderRadius: BorderRadius.circular(((config['border_radius'] ?? 12) as num).toDouble()),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text((config['section_title'] ?? 'Recommended products').toString(),
+          style: _componentTextStyle(config, colorKey: 'title_color',
+            fontSize: ((config['title_font_size'] ?? 17) as num).toDouble(),
+            fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        if (products.isEmpty)
+          const Text('No recommended products are available for this item.')
+        else
+          for (final item in products)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text((item['name'] ?? 'Product').toString(), style: _componentTextStyle(config, colorKey: 'title_color', fontSize: ((config['text_font_size'] ?? 14) as num).toDouble(), fontWeight: FontWeight.w700)),
+              subtitle: Text((item['price_html'] ?? item['price'] ?? '').toString(), style: _componentTextStyle(config, colorKey: 'price_color', fontSize: 13, fontWeight: FontWeight.w600, applyItalic: false)),
+            ),
+      ]),
+    );
+  }
+
+  Widget _singleProductTitle(Map<String, dynamic> config) {
+    if (config['show_title'] == false) return const SizedBox.shrink();
+    return Text(
+      (product['name'] ?? 'Product').toString(),
+      style: _componentTextStyle(config, colorKey: 'title_color',
+        fontSize: ((config['title_font_size'] ?? 24) as num).toDouble(),
+        fontWeight: FontWeight.w700),
+    );
+  }
+
+  Widget _singleProductPrice(Map<String, dynamic> config) {
+    if (config['show_price'] == false) return const SizedBox.shrink();
+    final children = <Widget>[];
+    if (_currentPrice.isNotEmpty && config['show_sale_price'] != false) {
+      children.add(Text(_currentPrice, style: _componentTextStyle(config,
+        colorKey: 'price_color',
+        fontSize: ((config['price_font_size'] ?? 27) as num).toDouble(),
+        fontWeight: FontWeight.w800,
+        applyItalic: false)));
+    }
+    if (_regularPrice.isNotEmpty && _regularPrice != _currentPrice &&
+        config['show_regular_price'] != false) {
+      children.add(Text(_regularPrice, style: const TextStyle(
+        color: Colors.black54, decoration: TextDecoration.lineThrough,
+      )));
+    }
+    if (config['show_discount'] != false && _discountPercent > 0) {
+      children.add(Text('$_discountPercent% OFF', style: const TextStyle(
+        color: Color(0xFF16734A), fontWeight: FontWeight.w800,
+      )));
+    }
+    if (children.isEmpty) return const SizedBox.shrink();
+    return Wrap(spacing: 8, runSpacing: 6, children: children);
+  }
+
+  Widget _bannerSection(Map<String, dynamic> config) {
+    final children = config['children'] is List
+        ? (config['children'] as List).whereType<Map>().toList()
+        : <Map>[];
+    final urls = <String>[
+      if ((config['image_url'] ?? config['background_image_url'] ?? '').toString().trim().isNotEmpty)
+        (config['image_url'] ?? config['background_image_url']).toString(),
+      ...children.map((child) => (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString()),
+    ].where((url) => url.startsWith('http')).toSet().toList();
+    if (urls.isEmpty) return _unsupportedSection(config, 'Banner image is not configured.');
+    final height = ((config['height_px'] ?? config['height'] ?? 180) as num).toDouble().clamp(60, 600).toDouble();
+    return SizedBox(
+      height: height,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: urls.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) => ClipRRect(
+          borderRadius: BorderRadius.circular(((config['border_radius'] ?? 12) as num).toDouble()),
+          child: Image.network(urls[index], height: height, fit: BoxFit.cover,
+            cacheWidth: 1000, gaplessPlayback: true,
+            errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined))),
+        ),
+      ),
+    );
+  }
+
+  Widget _unsupportedSection(Map<String, dynamic> config, String message) {
+    final title = (config['title'] ?? config['section_title'] ?? 'Product component').toString();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _color(config['background_color'], const Color(0xFFF7F7FA)),
+        borderRadius: BorderRadius.circular(((config['border_radius'] ?? 12) as num).toDouble()),
+        border: Border.all(color: Colors.black12),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: _componentTextStyle(config, colorKey: 'title_color',
+          fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text(message, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+      ]),
+    );
+  }
+
+  TextStyle _componentTextStyle(
+    Map<String, dynamic> config, {
+    String colorKey = 'text_color',
+    Color fallback = const Color(0xFF24212B),
+    double? fontSize,
+    FontWeight? fontWeight,
+    double? height,
+    bool applyItalic = true,
+  }) {
+    final weight = fontWeight ?? switch ((config['title_font_weight'] ?? 'bold').toString()) {
+      'normal' => FontWeight.normal,
+      'medium' => FontWeight.w500,
+      _ => FontWeight.bold,
+    };
+    return _font((config['font_family'] ?? 'Roboto').toString(), TextStyle(
+      color: _color(config[colorKey], fallback),
+      fontSize: fontSize ?? ((config['text_font_size'] ?? 15) as num).toDouble(),
+      fontWeight: weight,
+      height: height,
+      fontStyle: applyItalic && config['italic'] == true ? FontStyle.italic : FontStyle.normal,
+      letterSpacing: ((config['letter_spacing'] ?? 0) as num).toDouble(),
+      wordSpacing: ((config['word_spacing'] ?? 0) as num).toDouble(),
+    ));
+  }
+
+  TextStyle _font(String family, TextStyle base) {
+    if (family.trim().isEmpty || family == 'Roboto') return base;
+    try { return GoogleFonts.getFont(family, textStyle: base); }
+    catch (_) { return base.copyWith(fontFamily: family); }
   }
 
   Color _color(dynamic value, Color fallback) {
@@ -490,16 +745,25 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final inherited = widget.designerSections.length == 1 ? _sectionConfig('product_details') : <String, dynamic>{};
     final config = <String, dynamic>{...inherited, ...nested, ...section};
     if (config['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
-    if (type.contains('gallery') || variant == 'gallery') return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
+    if (type.contains('gallery') || variant == 'gallery') {
+      return config['show_gallery'] == false ? const SizedBox.shrink() : _gallery(config);
+    }
     if (type.contains('description') || variant == 'description') return _description(config);
     if (type.contains('attributes') || variant == 'attributes') return _attributes(config);
+    if (type.contains('delivery')) return _delivery(config);
+    if (type.contains('reviews')) return _reviews(config);
+    if (type.contains('offers')) return _offers(config);
+    if (type.contains('recommended')) return _recommended(config);
+    if (type == 'product_title' || variant == 'title') return _singleProductTitle(config);
+    if (type == 'product_price' || variant == 'price') return _singleProductPrice(config);
     if (type.contains('details') || variant == 'details' || config['product_detail_component'] == true) return _productDetails(config);
     // Legacy Product List/Grid/Slider components on the Product page represent
-    // the combined detail block so older published documents remain usable.
+    // the combined product detail block, not an unrelated catalogue query.
     if (type.startsWith('product') || type == 'product_grid' || type == 'product_carousel' || type == 'product_list') {
       return _productDetails(config);
     }
-    return const SizedBox.shrink();
+    if (type.startsWith('banner') || type == 'ark_live_slider') return _bannerSection(config);
+    return _unsupportedSection(config, 'This component role ($type) has no Product-page renderer yet.');
   }
 
   Widget _sectionWithLayout(Map<String, dynamic> section, int index) {
@@ -508,39 +772,106 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         : <String, dynamic>{};
     final config = <String, dynamic>{...nested, ...section};
     final spec = DesignerLayoutSpec.fromMap(config);
-    const marginKeys = ['margin_top', 'margin_right', 'margin_bottom', 'margin_left'];
-    const paddingKeys = ['padding_top', 'padding_right', 'padding_bottom', 'padding_left'];
-    final hasMargin = marginKeys.any(config.containsKey);
-    final hasPadding = paddingKeys.any(config.containsKey);
-    final hasWidth = config.containsKey('width') ||
-        config.containsKey('width_pct') ||
-        config.containsKey('max_width_px') ||
-        config.containsKey('max_cross_axis_extent');
     final rawHeight = config['height_px'] ?? config['height'];
     final minHeight = rawHeight is num ? rawHeight.toDouble() : 0.0;
-    final alignment = switch ((config['alignment'] ?? 'stretch').toString()) {
-      'left' => Alignment.centerLeft,
-      'right' => Alignment.centerRight,
-      'center' => Alignment.center,
-      _ => Alignment.centerLeft,
+    final sectionTitle = config['show_title'] == false
+        ? ''
+        : (config['title'] ?? '').toString().trim();
+    final titleAlignment = switch ((config['title_text_align'] ?? 'left').toString()) {
+      'center' => TextAlign.center,
+      'right' => TextAlign.right,
+      _ => TextAlign.left,
+    };
+    final titleFontWeight = switch ((config['title_font_weight'] ?? 'bold').toString()) {
+      'normal' => FontWeight.normal,
+      'medium' => FontWeight.w500,
+      _ => FontWeight.bold,
     };
     return LayoutBuilder(builder: (context, constraints) {
-      final width = hasWidth ? spec.childWidthFor(constraints.maxWidth) : null;
+      // Product-page sections share the Designer's same default full-width
+      // rule and a 600 px maximum; narrow phones still use the complete width.
+      final contentAvailableWidth = (constraints.maxWidth - spec.margin.horizontal)
+          .clamp(0.0, constraints.maxWidth).toDouble();
+      final width = spec.childWidthFor(
+        contentAvailableWidth,
+        fallbackMaxCrossAxisExtent: 600,
+      );
       Widget child = _renderSection(section);
+      if (sectionTitle.isNotEmpty) {
+        child = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              sectionTitle,
+              maxLines: ((config['title_max_lines'] as num?)?.toInt() ?? 2).clamp(1, 4).toInt(),
+              overflow: TextOverflow.ellipsis,
+              textAlign: titleAlignment,
+              style: _font((config['font_family'] ?? 'Roboto').toString(), TextStyle(
+                color: _color(config['title_color'], const Color(0xFF24212B)),
+                backgroundColor: _color(config['title_background_color'], Colors.transparent),
+                fontSize: ((config['title_font_size'] ?? 18) as num).toDouble(),
+                fontWeight: titleFontWeight,
+                fontStyle: config['italic'] == true ? FontStyle.italic : FontStyle.normal,
+                letterSpacing: ((config['letter_spacing'] ?? 0) as num).toDouble(),
+                wordSpacing: ((config['word_spacing'] ?? 0) as num).toDouble(),
+              )),
+            ),
+            SizedBox(
+              height: ((config['title_bottom_spacing'] ?? 4) as num)
+                  .toDouble().clamp(0.0, 60.0).toDouble(),
+            ),
+            child,
+          ],
+        );
+      }
       if (minHeight > 0) {
         child = ConstrainedBox(
           constraints: BoxConstraints(minHeight: minHeight),
           child: child,
         );
       }
+      final backgroundImage = (config['background_image_url'] ?? '').toString();
+      final sectionBackground = config['background_color'] ?? config['section_background'];
       child = Container(
-        key: ValueKey('product-designer-section-${section['id'] ?? index}'),
+        key: ValueKey('product-designer-section-' + (section['id'] ?? index).toString()),
         width: width,
-        margin: hasMargin ? spec.margin : const EdgeInsets.only(bottom: 14),
-        padding: hasPadding ? spec.padding : null,
+        margin: spec.margin,
+        padding: spec.padding,
+        decoration: BoxDecoration(
+          color: backgroundImage.isNotEmpty
+              ? Colors.transparent
+              : _color(sectionBackground, Colors.white),
+          image: backgroundImage.startsWith('http')
+              ? DecorationImage(
+                  image: NetworkImage(backgroundImage),
+                  fit: switch ((config['background_image_fit'] ?? 'cover').toString()) {
+                    'contain' => BoxFit.contain,
+                    'fill' => BoxFit.fill,
+                    'fit_width' => BoxFit.fitWidth,
+                    'fit_height' => BoxFit.fitHeight,
+                    _ => BoxFit.cover,
+                  },
+                  alignment: switch ((config['background_image_alignment'] ?? 'center').toString()) {
+                    'top_left' => Alignment.topLeft,
+                    'top_center' => Alignment.topCenter,
+                    'top_right' => Alignment.topRight,
+                    'center_left' => Alignment.centerLeft,
+                    'center_right' => Alignment.centerRight,
+                    'bottom_left' => Alignment.bottomLeft,
+                    'bottom_center' => Alignment.bottomCenter,
+                    'bottom_right' => Alignment.bottomRight,
+                    _ => Alignment.center,
+                  },
+                )
+              : null,
+        ),
         child: child,
       );
-      return hasWidth ? Align(alignment: alignment, child: child) : child;
+      return Align(
+        alignment: designerSectionAlignment(config['alignment']),
+        child: child,
+      );
     });
   }
 

@@ -1357,4 +1357,164 @@ void main() {
     }, 160), 39);
   });
 
+
+  test('Draft read-back verifies every component property and exact component IDs', () {
+    final requested = <String, dynamic>{
+      'pages': {
+        'product': {
+          'sections': [
+            {
+              'id': 'gallery-1',
+              'title': 'Product gallery',
+              'type': 'product_grid',
+              'designer_component_type': 'product_gallery',
+              'layout_variant': 'gallery',
+              'alignment': 'center',
+              'width': 1.0,
+              'width_pct': 100.0,
+              'max_cross_axis_extent': 600,
+              'max_width_px': 600,
+              'product_image_height': 340,
+              'title_color': '#241D33',
+              'font_family': 'Roboto',
+              'italic': true,
+              'letter_spacing': 1.2,
+              'padding_left': 12,
+              'margin_top': 8,
+              'children': [
+                {'type': 'image', 'attachment_id': 91, 'image_url': 'https://example.com/product.jpg'},
+              ],
+            },
+          ],
+        },
+      },
+    };
+    final accepted = jsonDecode(jsonEncode(requested)) as Map<String, dynamic>;
+    expect(validateDesignerDraftReadback(requested, accepted), isNull);
+
+    final changedStyle = jsonDecode(jsonEncode(requested)) as Map<String, dynamic>;
+    final changedSections = ((changedStyle['pages'] as Map)['product'] as Map)['sections'] as List;
+    (changedSections.single as Map)['product_image_height'] = 220;
+    expect(validateDesignerDraftReadback(requested, changedStyle), contains('product_image_height'));
+
+    final changedAlignment = jsonDecode(jsonEncode(requested)) as Map<String, dynamic>;
+    final alignmentSections = ((changedAlignment['pages'] as Map)['product'] as Map)['sections'] as List;
+    (alignmentSections.single as Map)['alignment'] = 'left';
+    expect(validateDesignerDraftReadback(requested, changedAlignment), contains('alignment'));
+
+    final missingComponent = jsonDecode(jsonEncode(requested)) as Map<String, dynamic>;
+    (((missingComponent['pages'] as Map)['product'] as Map)['sections'] as List).clear();
+    expect(validateDesignerDraftReadback(requested, missingComponent), contains('gallery-1'));
+
+    final extraComponent = jsonDecode(jsonEncode(requested)) as Map<String, dynamic>;
+    final extraSections = ((extraComponent['pages'] as Map)['product'] as Map)['sections'] as List;
+    extraSections.add({'id': 'unexpected', 'designer_component_type': 'product_details'});
+    expect(validateDesignerDraftReadback(requested, extraComponent), contains('different component list'));
+
+    final duplicateIds = jsonDecode(jsonEncode(requested)) as Map<String, dynamic>;
+    final duplicateSections = ((duplicateIds['pages'] as Map)['product'] as Map)['sections'] as List;
+    duplicateSections.add(Map<String, dynamic>.from(duplicateSections.single as Map));
+    expect(validateDesignerDraftReadback(duplicateIds, duplicateIds), contains('duplicate or empty component IDs'));
+  });
+
+  testWidgets('Product page renders dedicated delivery, reviews, offers, title, price and recommended roles', (tester) async {
+    // The final roles are below the initial viewport; keep the complete page
+    // laid out so the test verifies the renderer rather than lazy-list visibility.
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 997,
+        'name': 'Role coverage product',
+        'average_rating': '4.6',
+        'review_count': 9,
+        'prices': {
+          'price': '9000',
+          'regular_price': '10000',
+          'sale_price': '9000',
+          'currency_symbol': '₹',
+          'currency_minor_unit': 2,
+        },
+        'related_products': [
+          {'name': 'Recommended sandal', 'price_html': '₹99.00'},
+        ],
+      },
+      designerSections: const [
+        {'id': 'delivery-role', 'designer_component_type': 'product_delivery', 'layout_variant': 'delivery'},
+        {'id': 'reviews-role', 'designer_component_type': 'product_reviews', 'layout_variant': 'reviews'},
+        {'id': 'offers-role', 'designer_component_type': 'product_offers', 'layout_variant': 'offers'},
+        {'id': 'title-role', 'designer_component_type': 'product_title', 'layout_variant': 'title'},
+        {'id': 'price-role', 'designer_component_type': 'product_price', 'layout_variant': 'price'},
+        {'id': 'recommended-role', 'designer_component_type': 'product_recommended', 'layout_variant': 'recommended'},
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Delivery information'), findsOneWidget);
+    expect(find.text('★ 4.6  ·  9 reviews'), findsOneWidget);
+    expect(find.text('10% OFF · ₹90.00'), findsOneWidget);
+    expect(find.text('Role coverage product'), findsWidgets);
+    expect(find.text('Recommended products'), findsOneWidget);
+    expect(find.text('Recommended sandal'), findsOneWidget);
+  });
+
+  testWidgets('Product page centers a full-width section within Max Cross Axis Extent', (tester) async {
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {'id': 998, 'name': 'Centered layout product'},
+      designerSections: const [
+        {
+          'id': 'centered-product-section',
+          'title': 'Configured section title',
+          'designer_component_type': 'product_details',
+          'layout_variant': 'details',
+          'width': 1.0,
+          'width_pct': 100,
+          'max_cross_axis_extent': 460,
+          'max_width_px': 460,
+          'alignment': 'center',
+          'margin_left': 0,
+          'margin_right': 0,
+          'padding_left': 10,
+          'padding_right': 10,
+          'background_color': '#E8F6F0',
+          'section_background': 'transparent',
+          'title_color': '#C62828',
+          'title_font_size': 24,
+          'font_family': 'Roboto',
+          'italic': true,
+          'title_text_align': 'center',
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+    final sectionFinder = find.byKey(const ValueKey('product-designer-section-centered-product-section'));
+    final size = tester.getSize(sectionFinder);
+    final topLeft = tester.getTopLeft(sectionFinder);
+    expect(size.width, 460);
+    expect(topLeft.dx, greaterThan(100));
+    expect(topLeft.dx, lessThan(200));
+    final section = tester.widget<Container>(sectionFinder);
+    final decoration = section.decoration as BoxDecoration;
+    expect(decoration.color, const Color(0xFFE8F6F0));
+    final heading = tester.widget<Text>(find.text('Configured section title'));
+    expect(heading.style?.fontSize, 24);
+    expect(heading.style?.color, const Color(0xFFC62828));
+    expect(heading.style?.fontStyle, FontStyle.italic);
+    expect(heading.textAlign, TextAlign.center);
+  });
+
 }

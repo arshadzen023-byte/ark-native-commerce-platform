@@ -66,6 +66,33 @@ Map<String, dynamic>? decodeDesignerDraftSnapshot(String? raw) {
 /// Compare a Save Draft response with the exact Designer snapshot sent to
 /// WordPress. A successful HTTP response alone is not enough: sanitizers can
 /// silently drop explicit OFF values or component layout properties.
+bool _designerJsonValuesEqual(dynamic before, dynamic after) {
+  if (before is num && after is num) {
+    return (before.toDouble() - after.toDouble()).abs() < 0.01;
+  }
+  if (before is List && after is List) {
+    if (before.length != after.length) return false;
+    for (var index = 0; index < before.length; index++) {
+      if (!_designerJsonValuesEqual(before[index], after[index])) return false;
+    }
+    return true;
+  }
+  if (before is Map && after is Map) {
+    if (before.length != after.length) return false;
+    for (final entry in before.entries) {
+      if (!after.containsKey(entry.key) ||
+          !_designerJsonValuesEqual(entry.value, after[entry.key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return before == after;
+}
+
+/// Verify the complete component round-trip, not only a short list of
+/// visibility flags. This catches dropped dimensions, alignment, colors,
+/// typography, per-side spacing, style values, IDs and child/media data.
 String? validateDesignerDraftReadback(
   Map<String, dynamic> requestedConfig,
   Map<String, dynamic> savedConfig,
@@ -76,49 +103,54 @@ String? validateDesignerDraftReadback(
   final savedPages = savedConfig['pages'] is Map
       ? Map<String, dynamic>.from(savedConfig['pages'] as Map)
       : <String, dynamic>{};
-  const checkedKeys = <String>[
-    'visible', 'show_product_image', 'show_product_title',
-    'show_product_price', 'show_product_discount', 'show_discount',
-    'show_wishlist', 'show_share', 'show_add_to_cart', 'show_buy_now',
-    'show_title', 'show_price', 'show_sale_price', 'show_regular_price',
-    'show_gallery', 'gallery_autoplay', 'gallery_height', 'gallery_fit',
-    'show_dots', 'show_image_count', 'allow_zoom',
-    'show_description', 'show_description_images', 'description_font_size',
-    'description_max_chars', 'show_sku', 'show_weight', 'show_vendor',
-    'show_category', 'show_gst', 'show_stock', 'show_attributes',
-    'width', 'width_pct', 'height', 'height_px', 'min_height_px',
-    'max_width_px', 'margin_top', 'margin_right', 'margin_bottom',
-    'margin_left', 'padding_top', 'padding_right', 'padding_bottom',
-    'padding_left', 'corner_radius', 'border_radius', 'columns',
-    'cross_axis_count', 'cross_axis_spacing', 'main_axis_spacing',
-    'title_font_size', 'title_font_weight', 'price_font_size',
-    'font_family', 'text_color', 'title_color', 'section_background',
-    'card_background', 'card_aspect_ratio', 'card_depth', 'elevation',
-  ];
 
   for (final pageEntry in requestedPages.entries) {
     final requestedPage = pageEntry.value;
     if (requestedPage is! Map) continue;
     final requestedSections = requestedPage['sections'] is List
-        ? requestedPage['sections'] as List
-        : const <dynamic>[];
+        ? (requestedPage['sections'] as List).whereType<Map>().toList()
+        : <Map>[];
     final savedPage = savedPages[pageEntry.key];
-    final savedSections = savedPage is Map && savedPage['sections'] is List
-        ? savedPage['sections'] as List
-        : const <dynamic>[];
+    if (savedPage is! Map || savedPage['sections'] is! List) {
+      if (requestedSections.isNotEmpty) {
+        return 'WordPress did not return the saved components for page "${pageEntry.key}".';
+      }
+      continue;
+    }
+    final savedSections = (savedPage['sections'] as List)
+        .whereType<Map>().toList();
     final savedById = <String, Map<String, dynamic>>{};
-    for (final raw in savedSections.whereType<Map>()) {
+    for (final raw in savedSections) {
       final section = Map<String, dynamic>.from(raw);
-      savedById[(section['id'] ?? '').toString()] = section;
+      final id = (section['id'] ?? '').toString();
+      if (id.isNotEmpty) savedById[id] = section;
     }
 
-    for (final raw in requestedSections.whereType<Map>()) {
+    final requestedIds = requestedSections
+        .map((section) => (section['id'] ?? '').toString())
+        .where((id) => id.isNotEmpty).toSet();
+    if (requestedIds.length != requestedSections.length) {
+      return 'The Designer sent duplicate or empty component IDs on page "${pageEntry.key}".';
+    }
+    if (savedById.length != savedSections.length) {
+      return 'WordPress returned duplicate or empty component IDs on page "${pageEntry.key}".';
+    }
+    final savedIds = savedById.keys.toSet();
+    for (final id in requestedIds) {
+      if (!savedIds.contains(id)) {
+        return 'WordPress did not preserve component "$id" on page "${pageEntry.key}" while saving the configuration.';
+      }
+    }
+    final extraIds = savedIds.difference(requestedIds);
+    if (extraIds.isNotEmpty || savedById.length != requestedIds.length ||
+        savedSections.length != requestedSections.length) {
+      return 'WordPress returned a different component list for page "${pageEntry.key}".';
+    }
+
+    for (final raw in requestedSections) {
       final requested = Map<String, dynamic>.from(raw);
       final id = (requested['id'] ?? '').toString();
       final saved = savedById[id];
-      if (id.isNotEmpty && saved == null) {
-        return 'WordPress did not preserve component "$id" on page "${pageEntry.key}" while saving the draft.';
-      }
       if (saved == null) continue;
       final requestedProperties = requested['properties'] is Map
           ? Map<String, dynamic>.from(requested['properties'] as Map)
@@ -126,24 +158,28 @@ String? validateDesignerDraftReadback(
       final savedProperties = saved['properties'] is Map
           ? Map<String, dynamic>.from(saved['properties'] as Map)
           : <String, dynamic>{};
-      final beforeValues = <String, dynamic>{...requestedProperties, ...requested};
-      final afterValues = <String, dynamic>{...savedProperties, ...saved};
-      for (final key in checkedKeys) {
-        if (!beforeValues.containsKey(key)) continue;
+      final beforeValues = <String, dynamic>{...requestedProperties, ...requested}
+        ..remove('properties');
+      final afterValues = <String, dynamic>{...savedProperties, ...saved}
+        ..remove('properties');
+
+      // WooCommerce's legacy "type" is deliberately normalized by the
+      // WordPress sanitizer (for example banner_slider -> ark_live_slider).
+      // The stable designer_component_type and layout_variant are checked
+      // below as ordinary properties and must not change.
+      beforeValues.remove('type');
+      for (final entry in beforeValues.entries) {
+        final key = entry.key;
         if (!afterValues.containsKey(key)) {
-          return 'WordPress dropped "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the draft.';
+          return 'WordPress dropped "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the configuration.';
         }
-        final before = beforeValues[key];
-        final after = afterValues[key];
-        final equal = before is num && after is num
-            ? (before.toDouble() - after.toDouble()).abs() < 0.01
-            : jsonEncode(before) == jsonEncode(after);
-        if (!equal) {
-          return 'WordPress changed "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the draft.';
+        if (!_designerJsonValuesEqual(entry.value, afterValues[key])) {
+          return 'WordPress changed "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the configuration.';
         }
       }
     }
   }
+
   return null;
 }
 
@@ -585,7 +621,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     _ => page.toLowerCase(),
   };
 
-  Future<DesignerComponent> _fromWordPressSection(Map<String, dynamic> section) async {
+  Future<DesignerComponent> _fromWordPressSection(Map<String, dynamic> section, {required String page}) async {
     final normalized = resolveDesignerSectionProperties(section);
     var rawType = (normalized['designer_component_type'] ?? normalized['type'] ?? '').toString().toLowerCase();
     // Repair older published Product pages where a shared legacy flag caused
@@ -639,7 +675,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     properties['height'] = normalized['height_px'] ?? normalized['height'] ?? 180;
     properties['width'] = (normalized['width'] as num?)?.toDouble() ??
         (((normalized['width_pct'] as num?)?.toDouble() ?? 100) / 100);
-    properties['max_cross_axis_extent'] = normalized['max_width_px'] ?? normalized['max_cross_axis_extent'] ?? 300;
+    properties['max_cross_axis_extent'] = normalized['max_width_px'] ?? normalized['max_cross_axis_extent'] ?? (page == 'Product' ? 600 : 300);
     properties['main_axis_spacing'] = normalized['main_axis_spacing'] ?? normalized['item_gap'] ?? 10;
     properties['cross_axis_spacing'] = normalized['cross_axis_spacing'] ?? normalized['item_gap'] ?? 10;
     properties['border_radius'] = normalized['corner_radius'] ?? 16;
@@ -647,6 +683,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     properties['cross_aspect_ratio'] = normalized['card_aspect_ratio'] ?? 1;
     properties['elevation'] = normalized['card_depth'] ?? 1;
     properties['fixed_grid_view_count'] = normalized['limit'] ?? 12;
+    if (page == 'Product') {
+      properties.putIfAbsent('alignment', () => 'center');
+      properties.putIfAbsent('max_width_px', () => properties['max_cross_axis_extent']);
+      properties.putIfAbsent('width_pct', () => 100.0);
+    }
     properties['parent_category_id'] = normalized['category_id'] ?? normalized['parent_category_id'] ?? 0;
     properties['show_all_categories'] = (normalized['limit'] as num?)?.toInt() == 100;
     properties['arrows'] = normalized['show_arrows'] ?? false;
@@ -891,7 +932,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             pages[page] = <DesignerComponent>[];
             for (final section in sections) {
               if (section is Map) {
-                pages[page]!.add(await _fromWordPressSection(Map<String, dynamic>.from(section)));
+                pages[page]!.add(await _fromWordPressSection(Map<String, dynamic>.from(section), page: page));
               }
             }
           }
@@ -1128,6 +1169,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             );
           }
           final serverConfig = Map<String, dynamic>.from(serverValue);
+          final roundTripMismatch = validateDesignerDraftReadback(publishedConfig, serverConfig);
+          if (roundTripMismatch != null) {
+            throw Exception('WordPress Publish JSON mismatch: $roundTripMismatch');
+          }
           final serverPages = Map<String, dynamic>.from(serverConfig['pages'] as Map);
           final savedAppBar = serverConfig['app_bar'];
           if (savedAppBar is! Map) {
@@ -1468,6 +1513,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     if (type == 'Category') item.properties['category_layout'] = variant;
     if (type == 'Product' && selectedPage == 'Product') {
       item.properties.addAll(<String, dynamic>{
+        'width': 1.0,
+        'width_pct': 100.0,
+        'max_cross_axis_extent': 600.0,
+        'max_width_px': 600.0,
+        'alignment': 'center',
         'product_detail_component': true,
         'show_gallery': true,
         'gallery_autoplay': true,
@@ -2318,10 +2368,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ),
         );
       }
-    } else if (isProduct && selectedPage == 'Product' &&
-        (isNativeProductRole || layout.contains('gallery') ||
-         layout.contains('details') || layout.contains('description') ||
-         layout.contains('attributes'))) {
+    } else if (isProduct && selectedPage == 'Product') {
+      // Product-page grid/list/slider entries use the current product context,
+      // matching the single-product data model of ProductDetailsPage.
       content = productRolePreview();
     } else if (isProduct || isCategory) {
       final count = isProduct ? visibleProductItems.length : categoryItems.length;
@@ -2463,10 +2512,21 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final availableWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width - 24;
+        final productPageSection = selectedPage == 'Product';
+        final sectionAvailableWidth = (availableWidth - margin.horizontal).clamp(0, availableWidth).toDouble();
+        final sectionWidth = productPageSection
+            ? layoutSpec.childWidthFor(sectionAvailableWidth, fallbackMaxCrossAxisExtent: 600)
+            : sectionAvailableWidth;
+        final sectionAlignment = productPageSection
+            ? designerSectionAlignment(properties['alignment'])
+            : Alignment.center;
         return Align(
-          alignment: Alignment.center,
+          alignment: sectionAlignment,
           child: Container(
-            width: (availableWidth - margin.horizontal).clamp(0, availableWidth).toDouble(),
+            width: sectionWidth,
+            constraints: productPageSection && (properties.containsKey('height') || properties.containsKey('height_px'))
+                ? BoxConstraints(minHeight: layoutSpec.height)
+                : null,
             margin: margin,
             padding: padding,
             decoration: BoxDecoration(
@@ -4251,6 +4311,20 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                     _slider('Cross Aspect Ratio', 'cross_aspect_ratio', min: .4, max: 2.5),
                     _slider('Elevation', 'elevation', max: 20),
                     _slider('Fixed Grid View Count', 'fixed_grid_view_count', min: 1, max: 40),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      value: const ['stretch', 'left', 'center', 'right'].contains((item.properties['alignment'] ?? 'center').toString())
+                          ? (item.properties['alignment'] ?? 'center').toString()
+                          : 'center',
+                      decoration: const InputDecoration(labelText: 'Section Alignment'),
+                      items: const [
+                        DropdownMenuItem(value: 'stretch', child: Text('Full Width / Stretch')),
+                        DropdownMenuItem(value: 'left', child: Text('Left')),
+                        DropdownMenuItem(value: 'center', child: Text('Center')),
+                        DropdownMenuItem(value: 'right', child: Text('Right')),
+                      ],
+                      onChanged: (value) { if (value != null) _change('alignment', value); },
+                    ),
                   ]),
                 ]),
                 _settingsPanel(layouts),

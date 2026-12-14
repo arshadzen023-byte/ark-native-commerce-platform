@@ -69,4 +69,21 @@ void main() {
     expect(spec.widthFactor, 1.0);
   });
 
+  test('Product page section alignment supports center, full-width and side placement', () {
+    expect(designerSectionAlignment('center').x, 0);
+    expect(designerSectionAlignment('center').y, 0);
+    expect(designerSectionAlignment('left').x, -1);
+    expect(designerSectionAlignment('right').x, 1);
+    expect(designerSectionAlignment('stretch').x, 0);
+
+    final spec = DesignerLayoutSpec.fromMap({
+      'width': 1.0,
+      'max_cross_axis_extent': 600,
+      'margin_left': 10,
+      'margin_right': 10,
+    });
+    final available = 360.0 - spec.margin.horizontal;
+    expect(spec.childWidthFor(available, fallbackMaxCrossAxisExtent: 600), 340);
+  });
+
 }
