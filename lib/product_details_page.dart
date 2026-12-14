@@ -326,6 +326,10 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final priceSize = ((config['price_font_size'] ?? 27) as num).toDouble();
     final titleColor = _color(config['title_color'], const Color(0xFF24212B));
     final textColor = _color(config['text_color'], const Color(0xFF24212B));
+    final hasDistinctSale = _salePrice.isNotEmpty &&
+        _regularPrice.isNotEmpty && _salePrice != _regularPrice;
+    final showSalePrice = config['show_sale_price'] != false;
+    final showRegularPrice = config['show_regular_price'] != false;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: _color(config['background_color'], Colors.transparent),
@@ -335,13 +339,20 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           Text(name, style: TextStyle(fontSize: titleSize, height: 1.35, fontWeight: FontWeight.w700, color: titleColor)),
         const SizedBox(height: 10),
         Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 9, runSpacing: 5, children: [
-          if (config['show_price'] != false &&
-              (config['show_sale_price'] != false ||
-                  _salePrice.isEmpty || _regularPrice.isEmpty || _salePrice == _regularPrice))
+          if (config['show_price'] != false && hasDistinctSale && showSalePrice)
             Text(_currentPrice, style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple)),
-          if (config['show_price'] != false && config['show_regular_price'] != false &&
-              _regularPrice.isNotEmpty && _regularPrice != _currentPrice)
-            Text(_regularPrice, style: const TextStyle(fontSize: 16, color: Colors.black54, decoration: TextDecoration.lineThrough)),
+          if (config['show_price'] != false && hasDistinctSale && showRegularPrice)
+            Text(_regularPrice, style: TextStyle(
+              fontSize: 16,
+              color: Colors.black54,
+              decoration: showSalePrice ? TextDecoration.lineThrough : TextDecoration.none,
+            )),
+          if (config['show_price'] != false && !hasDistinctSale &&
+              (showSalePrice || showRegularPrice))
+            Text(
+              !showSalePrice && _regularPrice.isNotEmpty ? _regularPrice : _currentPrice,
+              style: TextStyle(fontSize: priceSize, fontWeight: FontWeight.w800, color: _brandPurple),
+            ),
           if (config['show_price'] != false && config['show_discount'] != false && _discountPercent > 0)
             Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(5)),
