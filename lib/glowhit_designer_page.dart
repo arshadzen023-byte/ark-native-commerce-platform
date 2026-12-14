@@ -129,6 +129,12 @@ String? validateDesignerDraftReadback(
     final requestedIds = requestedSections
         .map((section) => (section['id'] ?? '').toString())
         .where((id) => id.isNotEmpty).toSet();
+    if (requestedIds.length != requestedSections.length) {
+      return 'The Designer sent duplicate or empty component IDs on page "${pageEntry.key}".';
+    }
+    if (savedById.length != savedSections.length) {
+      return 'WordPress returned duplicate or empty component IDs on page "${pageEntry.key}".';
+    }
     final savedIds = savedById.keys.toSet();
     for (final id in requestedIds) {
       if (!savedIds.contains(id)) {
