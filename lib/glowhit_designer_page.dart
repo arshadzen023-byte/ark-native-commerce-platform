@@ -2362,10 +2362,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ),
         );
       }
-    } else if (isProduct && selectedPage == 'Product' &&
-        (isNativeProductRole || layout.contains('gallery') ||
-         layout.contains('details') || layout.contains('description') ||
-         layout.contains('attributes'))) {
+    } else if (isProduct && selectedPage == 'Product') {
+      // Product-page grid/list/slider entries use the current product context,
+      // matching the single-product data model of ProductDetailsPage.
       content = productRolePreview();
     } else if (isProduct || isCategory) {
       final count = isProduct ? visibleProductItems.length : categoryItems.length;
@@ -2507,7 +2506,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final availableWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width - 24;
-        final productPageSection = selectedPage == 'Product' && isProduct;
+        final productPageSection = selectedPage == 'Product';
         final sectionAvailableWidth = (availableWidth - margin.horizontal).clamp(0, availableWidth).toDouble();
         final sectionWidth = productPageSection
             ? layoutSpec.childWidthFor(sectionAvailableWidth, fallbackMaxCrossAxisExtent: 600)
