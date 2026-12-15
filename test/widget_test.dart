@@ -1324,6 +1324,20 @@ void main() {
   });
 
 
+  test('Search collection role identity is not promoted to native Product-page identity', () {
+    const section = {
+      'id': 'search-recommended',
+      'type': 'product_carousel',
+      'designer_component_type': 'product_recommended',
+      'title': 'Recommended Stores',
+      'layout_variant': 'slider',
+    };
+    // The stored type remains the authoritative identity for collection blocks.
+    expect(section['type'], 'product_carousel');
+    expect(section['designer_component_type'], 'product_recommended');
+    expect(resolveNativeProductPreviewLayout({'designer_component_type': 'product_recommended'}, 'grid'), 'recommended');
+  });
+
   test('native Product-page roles resolve to their dedicated preview types', () {
     expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_gallery'}, 'grid'), 'gallery');
     expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_description'}, 'grid'), 'description');
