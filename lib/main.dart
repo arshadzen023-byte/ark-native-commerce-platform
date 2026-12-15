@@ -1466,7 +1466,7 @@ class _StoreHomeState extends State<StoreHome> {
     final background = (config['section_background'] ?? 'transparent').toString();
     final backgroundImageUrl = (config['background_image_url'] ?? '').toString().trim();
     final textColor = (config['text_color'] ?? config['title_color'] ?? '#202733').toString();
-    final titleAlignment = switch ((config['title_text_align'] ?? 'left').toString()) {
+    final titleAlignment = switch ((config['title_text_align'] ?? config['title_alignment'] ?? 'left').toString().toLowerCase()) {
       'center' => TextAlign.center,
       'right' => TextAlign.right,
       _ => TextAlign.left,
@@ -1510,8 +1510,7 @@ class _StoreHomeState extends State<StoreHome> {
             )
           : const SizedBox.shrink();
       final titleWidget = showTitle
-          ? Flexible(
-              fit: FlexFit.loose,
+          ? Expanded(
               child: Text(
                 title,
                 maxLines: (config['title_max_lines'] as num?)?.toInt() ?? 2,
