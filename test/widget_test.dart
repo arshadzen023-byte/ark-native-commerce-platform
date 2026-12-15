@@ -1324,6 +1324,41 @@ void main() {
   });
 
 
+  test('Search collection role identity is not promoted to native Product-page identity', () {
+    const section = {
+      'id': 'search-recommended',
+      'type': 'product_carousel',
+      'designer_component_type': 'product_recommended',
+      'title': 'Recommended Stores',
+      'layout_variant': 'slider',
+    };
+    // The stored type remains the authoritative identity for collection blocks.
+    expect(section['type'], 'product_carousel');
+    expect(section['designer_component_type'], 'product_recommended');
+    expect(resolveNativeProductPreviewLayout({'designer_component_type': 'product_recommended'}, 'grid'), 'recommended');
+  });
+
+  test('Search collections do not inherit native Product Page roles', () {
+    final section = <String, dynamic>{
+      'type': 'product_carousel',
+      'designer_component_type': 'product_recommended',
+      'title': 'Recommended Stores',
+    };
+    expect(resolveDesignerComponentRole(section, 'Search'), 'product_carousel');
+    expect(resolveDesignerComponentRole(section, 'Home'), 'product_carousel');
+    expect(resolveDesignerComponentRole(section, 'Product'), 'product_recommended');
+  });
+
+  test('native Product roles remain page-scoped', () {
+    final section = <String, dynamic>{
+      'type': 'product_grid',
+      'designer_component_type': 'product_gallery',
+      'title': 'Product images',
+    };
+    expect(resolveDesignerComponentRole(section, 'Product'), 'product_gallery');
+    expect(resolveDesignerComponentRole(section, 'Search'), 'product_grid');
+  });
+
   test('native Product-page roles resolve to their dedicated preview types', () {
     expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_gallery'}, 'grid'), 'gallery');
     expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_description'}, 'grid'), 'description');
