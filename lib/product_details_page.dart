@@ -739,10 +739,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final normalized = <String, dynamic>{...nested, ...section};
     final type = _sectionRole(normalized);
     final variant = (normalized['layout_variant'] ?? '').toString().toLowerCase();
-    // A single Product Details component is allowed to own the full page.
-    // In that case its published properties are inherited by the synthetic
-    // gallery, description and attributes sections added by build().
-    final inherited = widget.designerSections.length == 1 ? _sectionConfig('product_details') : <String, dynamic>{};
+    // Only an actual legacy single Product Details component can own the
+    // whole page. Native Gallery, Description and Information roles must keep
+    // their own styling instead of inheriting Product Details card settings.
+    final singleLegacyDetails = widget.designerSections.length == 1 &&
+        (type == 'product_details' || variant == 'details');
+    final inherited = singleLegacyDetails
+        ? _sectionConfig('product_details')
+        : <String, dynamic>{};
     final config = <String, dynamic>{...inherited, ...nested, ...section};
     if (config['visible'] == false || config['enabled'] == false) return const SizedBox.shrink();
     if (type.contains('gallery') || variant == 'gallery') {
@@ -777,7 +781,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final sectionTitle = config['show_title'] == false
         ? ''
         : (config['title'] ?? '').toString().trim();
-    final titleAlignment = switch ((config['title_text_align'] ?? 'left').toString()) {
+    final titleAlignment = switch ((config['title_text_align'] ?? config['title_alignment'] ?? 'left').toString().toLowerCase()) {
       'center' => TextAlign.center,
       'right' => TextAlign.right,
       _ => TextAlign.left,
