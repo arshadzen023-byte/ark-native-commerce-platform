@@ -1300,7 +1300,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           const propertyKeys = <String>[
             'width', 'width_pct', 'height', 'height_px', 'min_height_px',
             'max_width_px', 'max_cross_axis_extent', 'main_axis_spacing',
-            'cross_axis_spacing', 'item_gap', 'corner_radius', 'border_radius',
+            'cross_axis_spacing', 'item_gap', 'horizontal_spacing', 'corner_radius', 'border_radius',
             'columns', 'cross_axis_count', 'cross_aspect_ratio',
             'card_aspect_ratio', 'card_depth', 'elevation', 'card_image_fit',
             'margin_top', 'margin_bottom', 'margin_left', 'margin_right',
@@ -1334,6 +1334,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           const aliasGroups = <String, List<String>>{
             'main_axis_spacing': ['main_axis_spacing'],
             'cross_axis_spacing': ['cross_axis_spacing', 'item_gap'],
+            'horizontal_spacing': ['horizontal_spacing'],
             'height_px': ['height_px', 'height'],
             'max_width_px': ['max_width_px', 'max_cross_axis_extent'],
             'corner_radius': ['corner_radius', 'border_radius'],
@@ -1521,7 +1522,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'padding_top': 12.0, 'padding_bottom': 12.0, 'padding_left': 12.0, 'padding_right': 12.0,
         'margin_top': 0.0, 'margin_bottom': 0.0, 'margin_left': 0.0, 'margin_right': 0.0,
         'height': 180.0, 'width': 1.0, 'max_cross_axis_extent': 300.0,
-        'main_axis_spacing': 10.0, 'cross_axis_spacing': 10.0, 'border_radius': 16.0,
+        'main_axis_spacing': 10.0, 'cross_axis_spacing': 10.0, 'horizontal_spacing': 0.0, 'border_radius': 16.0,
         'horizontal': true, 'cross_axis_count': 2, 'cross_aspect_ratio': 1.0,
         'elevation': 1.0, 'fixed_grid_view_count': 2,
         'control': true, 'autoplay': false, 'autoplay_seconds': 4.0,
@@ -4367,6 +4368,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                     _slider('Max Cross Axis Extent', 'max_cross_axis_extent', min: 80, max: 600),
                     _slider('Main Axis Spacing', 'main_axis_spacing', max: 60),
                     _slider('Cross Axis Spacing', 'cross_axis_spacing', max: 60),
+                    _slider('Horizontal Side Gap', 'horizontal_spacing', max: 48),
                     _slider('Border Radius', 'border_radius', max: 60),
                     _switch('Horizontal', 'horizontal'),
                     _slider('Cross Axis Count', 'cross_axis_count', min: 1, max: 6),
