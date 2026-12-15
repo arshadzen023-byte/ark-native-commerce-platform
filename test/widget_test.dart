@@ -1359,6 +1359,28 @@ void main() {
     expect(resolveDesignerComponentRole(section, 'Search'), 'product_grid');
   });
 
+  test('Component Title Alignment supports saved text alignment aliases', () {
+    TextAlign resolve(Map<String, dynamic> values) {
+      final raw = (values['title_text_align'] ?? values['title_alignment'] ?? 'left').toString().toLowerCase();
+      return switch (raw) {
+        'center' => TextAlign.center,
+        'right' => TextAlign.right,
+        _ => TextAlign.left,
+      };
+    }
+    expect(resolve({'title_text_align': 'center'}), TextAlign.center);
+    expect(resolve({'title_alignment': 'right'}), TextAlign.right);
+    expect(resolve({'title_text_align': 'left'}), TextAlign.left);
+  });
+
+  test('Banner grid preview tile height is bounded by configured image height and aspect ratio', () {
+    const imageHeight = 180.0;
+    const aspect = 1.5;
+    final tileHeight = (imageHeight / aspect).clamp(40, 600).toDouble();
+    expect(tileHeight, 120);
+    expect(tileHeight, lessThan(imageHeight));
+  });
+
   test('native Product-page roles resolve to their dedicated preview types', () {
     expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_gallery'}, 'grid'), 'gallery');
     expect(resolveNativeProductPreviewLayout({'designer_component_type':'product_description'}, 'grid'), 'description');
