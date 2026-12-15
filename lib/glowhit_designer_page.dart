@@ -2150,15 +2150,17 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final descriptionLimit = ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000).toInt();
       final galleryFit = (properties['gallery_fit'] ?? 'contain').toString() == 'cover'
           ? BoxFit.cover : BoxFit.contain;
+      // Product-page roles are independent sections. Do not wrap Gallery,
+      // Description, Attributes and other roles in one shared card surface.
       final previewCard = Container(
+        key: ValueKey('designer-native-product-role-preview-$productPreviewLayout'),
         width: double.infinity,
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.zero,
         decoration: BoxDecoration(
-          color: bg,
+          color: bg == Colors.white ? Colors.transparent : bg,
           borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
-          border: Border.all(color: _designerBorder),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           if (productPreviewLayout.contains('gallery')) ...[
             SizedBox(
               height: (properties['gallery_height'] as num?)?.toDouble() ?? height.clamp(140, 360).toDouble(),
@@ -2382,7 +2384,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       } else {
         final shown = slides.take(previewLimit).toList();
         final bannerAspect = layoutSpec.crossAspectRatio.clamp(.4, 3).toDouble();
-        final bannerChildHeight = (height * (1.2 / bannerAspect)).clamp(40, 600).toDouble();
+        // Keep the Designer banner tile extent consistent with the live Home
+        // renderer; the old 1.2 multiplier made the preview too tall.
+        final bannerChildHeight = (height.clamp(40, 500) / bannerAspect)
+            .clamp(40, 600).toDouble();
         content = GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -2520,16 +2525,19 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ));
       }
     } else {
-      content = SizedBox(height: height.clamp(90, 500).toDouble(), child: imageChildren.isNotEmpty
-        ? imageTile(imageChildren.first)
-        : Center(child: _componentIcon(component.type, size: 34)));
+      content = SizedBox(
+        height: height.clamp(40, 500).toDouble(),
+        child: imageChildren.isNotEmpty
+            ? imageTile(imageChildren.first)
+            : Center(child: _componentIcon(component.type, size: 34)),
+      );
     }
 
     final title = (properties['show_title'] == false) ? '' : component.title;
     final countdownEnabled = properties['countdown_enabled'] == true;
     final countdownExpiry = DateTime.tryParse((properties['countdown_time'] ?? '').toString());
     final titleFontSize = compact ? 12.0 : (properties['title_font_size'] as num?)?.toDouble() ?? 18.0;
-    final titleAlignment = switch ((properties['title_text_align'] ?? 'left').toString()) {
+    final titleAlignment = switch ((properties['title_text_align'] ?? properties['title_alignment'] ?? 'left').toString().toLowerCase()) {
       'center' => TextAlign.center,
       'right' => TextAlign.right,
       _ => TextAlign.left,
@@ -2610,10 +2618,16 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                                 if (title.isNotEmpty)
                                   GestureDetector(
                                     onTap: isBanner && isSlider ? onEdit : null,
-                                    child: SizedBox(
-                                      width: double.infinity,
-                                      child: Text(
-                                        title,
+                                    child: Align(
+                                      alignment: titleAlignment == TextAlign.center
+                                          ? Alignment.center
+                                          : titleAlignment == TextAlign.right
+                                              ? Alignment.centerRight
+                                              : Alignment.centerLeft,
+                                      child: SizedBox(
+                                        width: double.infinity,
+                                        child: Text(
+                                          title,
                                         maxLines: ((properties['title_max_lines'] as num?)?.toInt() ?? 2).clamp(1, 4).toInt(),
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: titleAlignment,
@@ -2631,6 +2645,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                                             letterSpacing: (properties['letter_spacing'] as num?)?.toDouble() ?? 0,
                                             wordSpacing: (properties['word_spacing'] as num?)?.toDouble() ?? 0,
                                           ),
+                                        ),
                                         ),
                                       ),
                                     ),
@@ -2667,9 +2682,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                                     fit: FlexFit.loose,
                                     child: GestureDetector(
                                       onTap: isBanner && isSlider ? onEdit : null,
-                                      child: Text(
-                                        title,
-                                        maxLines: ((properties['title_max_lines'] as num?)?.toInt() ?? 2).clamp(1, 4).toInt(),
+                                      child: Align(
+                                        alignment: titleAlignment == TextAlign.center
+                                            ? Alignment.center
+                                            : titleAlignment == TextAlign.right
+                                                ? Alignment.centerRight
+                                                : Alignment.centerLeft,
+                                        child: Text(
+                                          title,
+                                          maxLines: ((properties['title_max_lines'] as num?)?.toInt() ?? 2).clamp(1, 4).toInt(),
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: titleAlignment,
                                         style: _designerFontStyle(
@@ -2687,6 +2708,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                                             wordSpacing: (properties['word_spacing'] as num?)?.toDouble() ?? 0,
                                           ),
                                         ),
+                                      ),
                                       ),
                                     ),
                                   ),
