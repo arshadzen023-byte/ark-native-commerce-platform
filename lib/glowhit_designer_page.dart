@@ -27,6 +27,25 @@ Map<String, dynamic> resolveDesignerSectionProperties(Map<String, dynamic> secti
   return <String, dynamic>{...nested, ...section}..remove('properties');
 }
 
+String resolveDesignerComponentRole(Map<String, dynamic> section, String page) {
+  final normalized = resolveDesignerSectionProperties(section);
+  final storedType = (normalized['type'] ?? '').toString().toLowerCase();
+  final requestedRole = (normalized['designer_component_type'] ?? '').toString().toLowerCase();
+  const nativeProductRoles = <String>{
+    'product_gallery', 'product_details', 'product_description',
+    'product_attributes', 'product_title', 'product_price',
+    'product_delivery', 'product_specs', 'product_reviews',
+    'product_offers', 'product_recommended',
+  };
+  // Native roles belong only to the Product page. Other pages keep the
+  // WooCommerce collection type as the authoritative component identity.
+  if (page == 'Product' && nativeProductRoles.contains(requestedRole)) {
+    return requestedRole;
+  }
+  return storedType.isNotEmpty ? storedType : requestedRole;
+}
+
+
 String decodeDesignerHtmlEntities(String value) {
   return value.replaceAllMapped(
     RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp|rsquo|lsquo|ldquo|rdquo|ndash|mdash);', caseSensitive: false),
@@ -393,6 +412,16 @@ class DesignerComponent {
       storedType = 'category_grid';
       storedVariant = variant;
     } else if (type == 'Product') {
+      const collectionTypes = <String>{
+        'product_grid', 'product_carousel', 'product_list', 'product_scroll',
+      };
+      final roleValue = (values['designer_component_type'] ?? '').toString().toLowerCase();
+      // Preserve the exact collection discriminator expected by WordPress
+      // (product_carousel, not product_slider) on Search/Home/Wishlist.
+      if (collectionTypes.contains(roleValue)) {
+        designerType = roleValue;
+        storedType = roleValue;
+      } else {
       // Product Details is a distinct published role, not a Home product grid.
       // Keep its identity so WordPress sanitization and ProductDetailsPage can
       // read the gallery, description, pricing, actions and metadata settings.
@@ -414,6 +443,7 @@ class DesignerComponent {
           _ => 'product_grid',
         };
         storedVariant = variant;
+      }
       }
     } else {
       storedType = (values['original_section_type'] ?? values['type'] ?? designerType).toString();
@@ -626,26 +656,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     // Keep legacy WooCommerce collection blocks distinct from native Product Page roles.
     // In particular Search's "Recommended Stores" is a product_carousel, not a
     // Product Page product_recommended block, even if an old config contains a stale role.
-    final storedType = (normalized['type'] ?? '').toString().toLowerCase();
-    final requestedRole = (normalized['designer_component_type'] ?? '').toString().toLowerCase();
-    const nativeProductRoles = <String>{
-      'product_gallery', 'product_details', 'product_description',
-      'product_attributes', 'product_title', 'product_price',
-      'product_delivery', 'product_specs', 'product_reviews',
-      'product_offers', 'product_recommended',
-    };
-    const productCollections = <String>{
-      'product_grid', 'product_carousel', 'product_list', 'product_scroll',
-    };
-    final isProductCollection = productCollections.contains(storedType);
-    final isNativeProductPageRole = page == 'Product' &&
-        (storedType == 'product_details' ||
-            (nativeProductRoles.contains(requestedRole) && !isProductCollection));
-    var rawType = isProductCollection
-        ? storedType
-        : (isNativeProductPageRole
-            ? requestedRole
-            : (storedType.isNotEmpty ? storedType : requestedRole));
+    var rawType = resolveDesignerComponentRole(normalized, page);
     // Repair older published Product pages where a shared legacy flag caused
     // Gallery, Description and Attributes to be saved as Product Details.
     if (rawType == 'product_details') {
