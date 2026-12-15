@@ -623,7 +623,29 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
   Future<DesignerComponent> _fromWordPressSection(Map<String, dynamic> section, {required String page}) async {
     final normalized = resolveDesignerSectionProperties(section);
-    var rawType = (normalized['designer_component_type'] ?? normalized['type'] ?? '').toString().toLowerCase();
+    // Keep legacy WooCommerce collection blocks distinct from native Product Page roles.
+    // In particular Search's "Recommended Stores" is a product_carousel, not a
+    // Product Page product_recommended block, even if an old config contains a stale role.
+    final storedType = (normalized['type'] ?? '').toString().toLowerCase();
+    final requestedRole = (normalized['designer_component_type'] ?? '').toString().toLowerCase();
+    const nativeProductRoles = <String>{
+      'product_gallery', 'product_details', 'product_description',
+      'product_attributes', 'product_title', 'product_price',
+      'product_delivery', 'product_specs', 'product_reviews',
+      'product_offers', 'product_recommended',
+    };
+    const productCollections = <String>{
+      'product_grid', 'product_carousel', 'product_list', 'product_scroll',
+    };
+    final isProductCollection = productCollections.contains(storedType);
+    final isNativeProductPageRole = page == 'Product' &&
+        (storedType == 'product_details' ||
+            (nativeProductRoles.contains(requestedRole) && !isProductCollection));
+    var rawType = isProductCollection
+        ? storedType
+        : (isNativeProductPageRole
+            ? requestedRole
+            : (storedType.isNotEmpty ? storedType : requestedRole));
     // Repair older published Product pages where a shared legacy flag caused
     // Gallery, Description and Attributes to be saved as Product Details.
     if (rawType == 'product_details') {
@@ -662,6 +684,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'product_details' => 'Product Details',
         'product_description' => 'Product Description',
         'product_attributes' => 'Product Attributes',
+        'product_recommended' => 'Product Recommended',
+        'product_title' => 'Product Title',
+        'product_price' => 'Product Price',
+        'product_delivery' => 'Product Delivery',
+        'product_reviews' => 'Product Reviews',
+        'product_offers' => 'Product Offers',
+        'product_scroll' => 'Product Scroll',
         'product_list' => 'Product List',
         'product_carousel' || 'product_slider' => 'Product Slider',
         _ => 'Product Grid',
