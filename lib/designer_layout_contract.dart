@@ -15,6 +15,7 @@ class DesignerLayoutSpec {
     required this.maxCrossAxisExtent,
     required this.mainAxisSpacing,
     required this.crossAxisSpacing,
+    required this.horizontalSpacing,
     required this.borderRadius,
     required this.horizontal,
     required this.crossAxisCount,
@@ -30,6 +31,7 @@ class DesignerLayoutSpec {
   final double? maxCrossAxisExtent;
   final double mainAxisSpacing;
   final double crossAxisSpacing;
+  final double horizontalSpacing;
   final double borderRadius;
   final bool horizontal;
   final int crossAxisCount;
@@ -75,10 +77,11 @@ class DesignerLayoutSpec {
         .clamp(.2, 1.0)
         .toDouble();
 
+    final horizontalSpacing = _number(values, const ['horizontal_spacing'], 0).clamp(0, 80).toDouble();
     final margin = EdgeInsets.fromLTRB(
-      _number(values, const ['margin_left'], 0),
+      _number(values, const ['margin_left'], 0) + horizontalSpacing,
       _number(values, const ['margin_top'], 0),
-      _number(values, const ['margin_right'], 0),
+      _number(values, const ['margin_right'], 0) + horizontalSpacing,
       _number(values, const ['margin_bottom'], 0),
     );
     final padding = EdgeInsets.fromLTRB(
@@ -107,6 +110,7 @@ class DesignerLayoutSpec {
         const ['cross_axis_spacing', 'item_gap'],
         10,
       ),
+      horizontalSpacing: horizontalSpacing,
       borderRadius: _number(
         values,
         const ['corner_radius', 'border_radius'],
@@ -172,6 +176,7 @@ class DesignerLayoutSpec {
       'main_axis_spacing': mainGap,
       'cross_axis_spacing': crossGap,
       'item_gap': crossGap,
+      'horizontal_spacing': horizontalSpacing.round(),
       'border_radius': radius,
       'corner_radius': radius,
       'cross_axis_count': columns,
