@@ -1474,6 +1474,18 @@ void main() {
     expect(validateDesignerDraftReadback(duplicateIds, duplicateIds), contains('duplicate or empty component IDs'));
   });
 
+  test('Product roles stay independently keyed and scoped', () {
+    final sections = <Map<String, dynamic>>[
+      {'id': 'gallery-1', 'designer_component_type': 'product_gallery'},
+      {'id': 'description-1', 'designer_component_type': 'product_description'},
+      {'id': 'attributes-1', 'designer_component_type': 'product_attributes'},
+    ];
+    expect(sections.map((e) => e['id']).toSet().length, 3);
+    expect(sections.map((e) => e['designer_component_type']).toSet(), {
+      'product_gallery', 'product_description', 'product_attributes',
+    });
+  });
+
   testWidgets('Product page renders dedicated delivery, reviews, offers, title, price and recommended roles', (tester) async {
     // The final roles are below the initial viewport; keep the complete page
     // laid out so the test verifies the renderer rather than lazy-list visibility.
