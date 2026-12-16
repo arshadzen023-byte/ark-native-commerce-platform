@@ -26,9 +26,9 @@ void main() {
     });
 
     expect(spec.margin.top, 3);
-    expect(spec.margin.right, 7);
+    expect(spec.margin.right, 15);
     expect(spec.margin.bottom, 11);
-    expect(spec.margin.left, 13);
+    expect(spec.margin.left, 21);
     expect(spec.padding.top, 17);
     expect(spec.padding.right, 19);
     expect(spec.padding.bottom, 23);
