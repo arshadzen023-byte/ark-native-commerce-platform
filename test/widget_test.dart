@@ -585,7 +585,7 @@ void main() {
     ).toPublishedSection();
 
     expect(productSlider['type'], 'product_carousel');
-    expect(productSlider['designer_component_type'], 'product_slider');
+    expect(productSlider['designer_component_type'], 'product_carousel');
     expect(productSlider['layout_variant'], 'slider');
     expect(productSlider['source'], 'best_selling');
 
@@ -1499,14 +1499,15 @@ void main() {
       'show_product_title': true,
       'show_product_price': true,
       'show_add_to_cart': true,
-    }, 160), 283);
+    }, 160), 336);
     expect(productCardPreviewHeight({
       'product_image_height': 180,
       'show_product_image': false,
       'show_product_title': true,
       'show_product_price': false,
+      'show_product_discount': false,
       'show_add_to_cart': false,
-    }, 160), 39);
+    }, 160), 47);
   });
 
 
