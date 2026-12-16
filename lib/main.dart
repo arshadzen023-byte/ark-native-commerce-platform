@@ -1151,6 +1151,9 @@ class _StoreHomeState extends State<StoreHome> {
     final liked = wishlist.any((e) => e['id'] == id);
     final cardSettings = settings ?? const <String, dynamic>{};
     final showCardImage = cardSettings['show_product_image'] != false;
+    final showCardTitle = cardSettings['show_product_title'] != false;
+    final showCardPrice = cardSettings['show_product_price'] != false;
+    final showCardDiscount = cardSettings['show_product_discount'] != false;
     final showCardWishlist = cardSettings['show_wishlist'] != false;
     final showCardShare = cardSettings['show_share'] != false;
     final showCardAddToCart = cardSettings['show_add_to_cart'] != false;
@@ -1178,8 +1181,8 @@ class _StoreHomeState extends State<StoreHome> {
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(height: productImageHeight, child: Stack(fit: StackFit.expand, children: [
-            if (showCardImage) Container(
+          if (showCardImage) SizedBox(height: productImageHeight, child: Stack(fit: StackFit.expand, children: [
+            Container(
               color: Colors.white,
               child: imageUrl(p).isEmpty
                 ? const Icon(Icons.image_outlined, size: 44, color: Colors.black26)
@@ -1195,9 +1198,9 @@ class _StoreHomeState extends State<StoreHome> {
               if (showCardShare) IconButton.filledTonal(onPressed: () => Share.share('${p['name']}\\n${p['permalink'] ?? storeUrl}'), icon: const Icon(Icons.share_outlined)),
             ])),
           ])),
-          if (cardSettings['show_product_title'] != false) Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2), child: Text((p['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-          if (cardSettings['show_product_price'] != false) Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: Text(price(p), style: const TextStyle(fontWeight: FontWeight.w800, color: purple))),
-          if (cardSettings['show_product_discount'] == true && cardDiscount > 0) Padding(padding: const EdgeInsets.fromLTRB(9, 2, 9, 2), child: Text('$cardDiscount% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w700, fontSize: 11))),
+          if (showCardTitle) Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2), child: Text((p['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
+          if (showCardPrice) Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: Text(price(p), style: const TextStyle(fontWeight: FontWeight.w800, color: purple))),
+          if (showCardDiscount && cardDiscount > 0) Padding(padding: const EdgeInsets.fromLTRB(9, 2, 9, 2), child: Text('$cardDiscount% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w700, fontSize: 11))),
           if (showCardAddToCart) Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 7), child: SizedBox(width: double.infinity, child: FilledButton.tonal(onPressed: () => _addToCart(p), child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))))),
         ]),
       ),
@@ -1915,7 +1918,7 @@ class _StoreHomeState extends State<StoreHome> {
             )).toList())
           else if (layout.contains('slider') || layout.contains('scroll'))
             SizedBox(
-              height: cardHeight,
+              height: liveProductCardHeight,
               child: ListView.separated(
                 scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
                 itemCount: cards.length,
@@ -1958,17 +1961,25 @@ class _StoreHomeState extends State<StoreHome> {
       final rows = _designerProducts(config);
       if (rows.isEmpty) return const SizedBox.shrink();
       final layout = (config['layout_variant'] ?? config['designer_component_type'] ?? type).toString().toLowerCase();
-      final childWidthFactor = layoutSpec.widthFactor;
-      final cardWidth = layoutSpec.maxCrossAxisExtent ?? 174;
+      final maxCardWidth = layoutSpec.maxCrossAxisExtent ?? 174;
       final cardHeight = layoutSpec.height;
       final productAspect = layoutSpec.crossAspectRatio.clamp(.4, 2.5);
-      final productRowExtent = (cardHeight * (.66 / productAspect)).clamp(40, 700).toDouble();
+      final productRowExtentBase = (cardHeight * (.66 / productAspect)).clamp(40, 700).toDouble();
+      final requestedCardFraction = ((config['card_width'] ?? config['view_fraction']) as num?)?.toDouble() ?? .46;
+      final cardFraction = requestedCardFraction.clamp(.32, .82).toDouble();
+      final availableCardWidth = (MediaQuery.of(context).size.width -
+          margin.horizontal - paddingLeft - paddingRight).clamp(0, MediaQuery.of(context).size.width).toDouble();
+      final requestedCardWidth = (availableCardWidth * cardFraction).clamp(0, maxCardWidth).toDouble();
+      final liveProductCardHeight = productCardPreviewHeight(config, cardHeight).clamp(72, 700).toDouble();
+      final productRowExtent = productRowExtentBase > liveProductCardHeight
+          ? productRowExtentBase : liveProductCardHeight;
       final cardRadius = layoutSpec.borderRadius.clamp(0, 32).toDouble();
       final cardElevation = layoutSpec.elevation;
+      // Grid, List and Carousel all receive the same component settings.
       final cards = rows.map((product) => SizedBox(
-        width: cardWidth * childWidthFactor,
-        height: cardHeight,
-        child: productCard(product, radius: cardRadius, elevation: cardElevation),
+        width: requestedCardWidth,
+        height: liveProductCardHeight,
+        child: productCard(product, radius: cardRadius, elevation: cardElevation, settings: config),
       )).toList();
       return Container(
         width: (MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble(),
@@ -2005,8 +2016,8 @@ class _StoreHomeState extends State<StoreHome> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: SizedBox(
-                  width: cardWidth * childWidthFactor,
-                  height: cardHeight,
+                  width: requestedCardWidth,
+                  height: liveProductCardHeight,
                   child: productCard(entry.value, radius: cardRadius, elevation: cardElevation, settings: config),
                 ),
               ),
@@ -2024,13 +2035,16 @@ class _StoreHomeState extends State<StoreHome> {
               ),
               itemBuilder: (_, index) => LayoutBuilder(
                 builder: (context, constraints) {
-                  final childWidth = layoutSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: cardWidth);
+                  final childWidth = layoutSpec.childWidthFor(
+                    constraints.maxWidth,
+                    fallbackMaxCrossAxisExtent: maxCardWidth,
+                  ).clamp(0, requestedCardWidth).toDouble();
                   return Align(
                     alignment: Alignment.centerLeft,
                     child: SizedBox(
                       width: childWidth,
-                      height: productRowExtent,
-                      child: productCard(rows[index], radius: cardRadius, elevation: cardElevation),
+                      height: liveProductCardHeight,
+                      child: productCard(rows[index], radius: cardRadius, elevation: cardElevation, settings: config),
                     ),
                   );
                 },
