@@ -995,17 +995,23 @@ void main() {
     }, 'Wishlist'), 'product_scroll');
   });
 
-  test('Product native roles remain Product-page scoped', () {
-    final searchRole = resolveDesignerComponentRole({
+  test('Native Product roles can be placed on any page with a product source', () {
+    final staleSearchRole = resolveDesignerComponentRole({
       'type': 'product_carousel',
       'designer_component_type': 'product_recommended',
     }, 'Search');
+    final homeAttributesRole = resolveDesignerComponentRole({
+      'type': 'product_attributes',
+      'designer_component_type': 'product_attributes',
+    }, 'Home');
     final productRole = resolveDesignerComponentRole({
       'type': 'product_details',
       'designer_component_type': 'product_attributes',
     }, 'Product');
-    expect(searchRole, 'product_carousel');
+    expect(staleSearchRole, 'product_carousel');
+    expect(homeAttributesRole, 'product_attributes');
     expect(productRole, 'product_attributes');
+    expect(DesignerComponentCatalog.isPageScopedRoleSupported('product_gallery', 'Wishlist'), isTrue);
   });
 
   test('Product card width is normalized before publish to WordPress range', () {
