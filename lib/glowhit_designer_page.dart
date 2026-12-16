@@ -346,11 +346,18 @@ List<Map<String, dynamic>> restoreLegacyHomeSections(
 
 double productCardPreviewHeight(Map<String, dynamic> properties, double fallbackImageHeight) {
   final imageHeight = (properties['product_image_height'] as num?)?.toDouble() ?? fallbackImageHeight;
-  final image = properties['show_product_image'] != false ? imageHeight.clamp(72, 360).toDouble() : 0.0;
+  final image = properties['show_product_image'] != false
+      ? imageHeight.clamp(72, 360).toDouble()
+      : 0.0;
   final title = properties['show_product_title'] == false ? 0.0 : 39.0;
-  final price = properties['show_product_price'] == false ? 0.0 : 24.0;
-  final cart = properties['show_add_to_cart'] == false ? 0.0 : 40.0;
-  return image + title + price + cart;
+  final price = properties['show_product_price'] == false ? 0.0 : 28.0;
+  final discount = properties['show_product_discount'] == false ? 0.0 : 22.0;
+  final cart = properties['show_add_to_cart'] == false ? 0.0 : 44.0;
+  final spacing = (title > 0 ? 8.0 : 0.0) +
+      (price > 0 ? 5.0 : 0.0) +
+      (discount > 0 ? 4.0 : 0.0) +
+      (cart > 0 ? 6.0 : 0.0);
+  return image + title + price + discount + cart + spacing;
 }
 
 class DesignerComponent {
