@@ -1968,7 +1968,6 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final isCategory = component.type == 'Category';
     final layout = component.layout.toLowerCase();
     final productPreviewLayout = resolveNativeProductPreviewLayout(properties, layout);
-    final isNativeProductRole = isNativeProductDesignerRole(properties);
     final isSlider = layout.contains('slider');
     final isScroll = layout.contains('scroll') || isSlider;
     final isList = layout.contains('list');
