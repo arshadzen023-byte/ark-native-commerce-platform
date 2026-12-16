@@ -1445,7 +1445,7 @@ class _StoreHomeState extends State<StoreHome> {
   ) {
     final name = (product['name'] ?? 'Product').toString();
     final description = (product['description'] ?? product['short_description'] ?? '')
-        .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\\s+'), ' ').trim();
+        .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
     final attributes = product['attributes'] is List
         ? (product['attributes'] as List).whereType<Map>().toList()
         : const <Map>[];
@@ -1594,8 +1594,7 @@ class _StoreHomeState extends State<StoreHome> {
                     : wishlist.add(product);
               }), icon: const Icon(Icons.favorite_border), label: const Text('Wishlist')),
             if (config['show_share'] != false)
-              OutlinedButton.icon(onPressed: () => Share.share('$name
-${product['permalink'] ?? storeUrl}'),
+              OutlinedButton.icon(onPressed: () => Share.share('$name\n${product['permalink'] ?? storeUrl}'),
                 icon: const Icon(Icons.share_outlined), label: const Text('Share')),
             if (config['show_add_to_cart'] != false)
               FilledButton.tonal(onPressed: () => _addToCart(product), child: const Text('ADD TO CART')),
@@ -1620,7 +1619,7 @@ ${product['permalink'] ?? storeUrl}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (role != 'product_gallery' && role != 'product_title' && sectionTitle.isNotEmpty && role != 'product_details')
+          if ((role == 'product_price' || role == 'product_details') && sectionTitle.isNotEmpty)
             Padding(padding: EdgeInsets.only(bottom: spacing), child: heading(sectionTitle)),
           content,
         ],
