@@ -95,8 +95,12 @@ class DesignerComponentCatalog {
   }.contains(role.toLowerCase());
 
   static bool isPageScopedRoleSupported(String role, String page) {
-    if (isNativeProductRole(role)) return page == 'Product';
-    return layoutsByGroup.values.expand((items) => items)
-        .any((layout) => roleForLayout(layout) == role);
+    // Every catalogued component can be placed on every built-in page. Native
+    // Product roles resolve their product from the page's configured source
+    // when there is no current ProductDetailsPage context.
+    if (!supportedPages.contains(page)) return false;
+    return isNativeProductRole(role) ||
+        layoutsByGroup.values.expand((items) => items)
+            .any((layout) => roleForLayout(layout) == role);
   }
 }
