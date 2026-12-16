@@ -558,6 +558,10 @@ class _GlowHitPinnedSearchAddressHeaderDelegate extends SliverPersistentHeaderDe
       childBuilder != oldDelegate.childBuilder;
 }
 
+/// Home uses the configurable Designer app bar inside the scroll view.
+/// Never add a second native "Shopping" toolbar above it.
+bool shouldShowDefaultStoreAppBar(int tab) => tab != 0;
+
 class StoreHome extends StatefulWidget {
   const StoreHome({super.key, this.initialToken});
   final String? initialToken;
@@ -2749,20 +2753,37 @@ class _StoreHomeState extends State<StoreHome> {
         ((designerConfig['pages'] as Map)['home'] as Map)['sections'] is List;
     final useHomeSliverHeader = tab == 0 && hasHomeDesignerSections &&
         configuredAppBar != null;
-    final PreferredSizeWidget activeAppBar = configuredAppBar ?? AppBar(title: Text(titles[tab]), actions: [
-      if (tab == 0 && _designerAdminCheckComplete && _designerAdminVerified)
-        IconButton(tooltip: 'ARK Designer', onPressed: _openDesigner, icon: const Icon(Icons.design_services_rounded)),
-      if (tab == 0) IconButton(tooltip: 'Sync published layout', onPressed: _loadDesignerConfig, icon: const Icon(Icons.sync_rounded)),
-      if (tab == 0) IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
-      IconButton(
-        tooltip: 'Notifications',
-        onPressed: _openNotifications,
-        icon: Stack(clipBehavior: Clip.none, children: [
-          const Icon(Icons.notifications_none_rounded),
-          if (notificationCount > 0) Positioned(right: -2, top: -2, child: Container(width: 10, height: 10, decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle, border: Border.fromBorderSide(BorderSide(color: Colors.white, width: 1.5))))),
-        ]),
-      ),
-    ]);
+    final PreferredSizeWidget? activeAppBar = configuredAppBar ??
+        (shouldShowDefaultStoreAppBar(tab)
+            ? AppBar(
+                title: Text(titles[tab]),
+                actions: [
+                  IconButton(
+                    tooltip: 'Notifications',
+                    onPressed: _openNotifications,
+                    icon: Stack(clipBehavior: Clip.none, children: [
+                      const Icon(Icons.notifications_none_rounded),
+                      if (notificationCount > 0)
+                        Positioned(
+                          right: -2,
+                          top: -2,
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: const BoxDecoration(
+                              color: Colors.red,
+                              shape: BoxShape.circle,
+                              border: Border.fromBorderSide(
+                                BorderSide(color: Colors.white, width: 1.5),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ],
+              )
+            : null);
     return PopScope<void>(
       canPop: tab == 0 && !searchFocusNode.hasFocus,
       onPopInvokedWithResult: (didPop, result) {
