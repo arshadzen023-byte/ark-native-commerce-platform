@@ -21,6 +21,7 @@ import 'woo_store_api.dart';
 import 'notification_service.dart';
 import 'notification_inbox_page.dart';
 import 'glowhit_designer_page.dart';
+import 'designer_component_catalog.dart';
 import 'designer_layout_contract.dart';
 import 'designer_navigation_bar.dart';
 import 'designer_app_bar.dart';
@@ -556,6 +557,10 @@ class _GlowHitPinnedSearchAddressHeaderDelegate extends SliverPersistentHeaderDe
       backgroundColor != oldDelegate.backgroundColor ||
       childBuilder != oldDelegate.childBuilder;
 }
+
+/// Home uses the configurable Designer app bar inside the scroll view.
+/// Never add a second native "Shopping" toolbar above it.
+bool shouldShowDefaultStoreAppBar(int tab) => tab != 0;
 
 class StoreHome extends StatefulWidget {
   const StoreHome({super.key, this.initialToken});
@@ -1151,6 +1156,9 @@ class _StoreHomeState extends State<StoreHome> {
     final liked = wishlist.any((e) => e['id'] == id);
     final cardSettings = settings ?? const <String, dynamic>{};
     final showCardImage = cardSettings['show_product_image'] != false;
+    final showCardTitle = cardSettings['show_product_title'] != false;
+    final showCardPrice = cardSettings['show_product_price'] != false;
+    final showCardDiscount = cardSettings['show_product_discount'] != false;
     final showCardWishlist = cardSettings['show_wishlist'] != false;
     final showCardShare = cardSettings['show_share'] != false;
     final showCardAddToCart = cardSettings['show_add_to_cart'] != false;
@@ -1178,8 +1186,8 @@ class _StoreHomeState extends State<StoreHome> {
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(height: productImageHeight, child: Stack(fit: StackFit.expand, children: [
-            if (showCardImage) Container(
+          if (showCardImage) SizedBox(height: productImageHeight, child: Stack(fit: StackFit.expand, children: [
+            Container(
               color: Colors.white,
               child: imageUrl(p).isEmpty
                 ? const Icon(Icons.image_outlined, size: 44, color: Colors.black26)
@@ -1195,9 +1203,9 @@ class _StoreHomeState extends State<StoreHome> {
               if (showCardShare) IconButton.filledTonal(onPressed: () => Share.share('${p['name']}\\n${p['permalink'] ?? storeUrl}'), icon: const Icon(Icons.share_outlined)),
             ])),
           ])),
-          if (cardSettings['show_product_title'] != false) Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2), child: Text((p['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-          if (cardSettings['show_product_price'] != false) Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: Text(price(p), style: const TextStyle(fontWeight: FontWeight.w800, color: purple))),
-          if (cardSettings['show_product_discount'] == true && cardDiscount > 0) Padding(padding: const EdgeInsets.fromLTRB(9, 2, 9, 2), child: Text('$cardDiscount% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w700, fontSize: 11))),
+          if (showCardTitle) Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2), child: Text((p['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
+          if (showCardPrice) Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: Text(price(p), style: const TextStyle(fontWeight: FontWeight.w800, color: purple))),
+          if (showCardDiscount && cardDiscount > 0) Padding(padding: const EdgeInsets.fromLTRB(9, 2, 9, 2), child: Text('$cardDiscount% OFF', style: const TextStyle(color: Color(0xFF16734A), fontWeight: FontWeight.w700, fontSize: 11))),
           if (showCardAddToCart) Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 7), child: SizedBox(width: double.infinity, child: FilledButton.tonal(onPressed: () => _addToCart(p), child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))))),
         ]),
       ),
@@ -1433,6 +1441,205 @@ class _StoreHomeState extends State<StoreHome> {
     return rows.take(limit.clamp(1, 40)).toList();
   }
 
+  Widget _designerNativeProductRole(
+    String role,
+    Map<String, dynamic> product,
+    Map<String, dynamic> config,
+    DesignerLayoutSpec layoutSpec,
+  ) {
+    final name = (product['name'] ?? 'Product').toString();
+    final description = (product['description'] ?? product['short_description'] ?? '')
+        .toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final attributes = product['attributes'] is List
+        ? (product['attributes'] as List).whereType<Map>().toList()
+        : const <Map>[];
+    final imageRows = product['images'] is List
+        ? (product['images'] as List).whereType<Map>().toList()
+        : const <Map>[];
+    final imageUrls = imageRows
+        .map((image) => (image['src'] ?? image['thumbnail'] ?? '').toString())
+        .where((url) => url.isNotEmpty)
+        .toList();
+    final priceText = price(product);
+    final regularText = (product['regular_price_html'] ?? '').toString()
+        .replaceAll(RegExp(r'<[^>]*>'), '').trim();
+    final prices = product['prices'] is Map ? product['prices'] as Map : const {};
+    final regularMinor = int.tryParse((prices['regular_price'] ?? product['regular_price'] ?? '').toString()) ?? 0;
+    final saleMinor = int.tryParse((prices['sale_price'] ?? product['sale_price'] ?? '').toString()) ?? 0;
+    final discount = regularMinor > 0 && saleMinor > 0 && saleMinor < regularMinor
+        ? (((regularMinor - saleMinor) * 100) / regularMinor).round()
+        : 0;
+    final titleColor = _safeColor((config['title_color'] ?? config['text_color'] ?? '#24212B').toString());
+    final sectionTitle = (config['section_title'] ?? config['title'] ?? '').toString();
+    final radius = layoutSpec.borderRadius.clamp(0, 32).toDouble();
+    final padding = layoutSpec.padding;
+    final spacing = layoutSpec.mainAxisSpacing.clamp(0, 48).toDouble();
+
+    Widget productImage(String url) => url.isEmpty
+        ? const ColoredBox(color: Color(0xFFF3F1F6), child: Center(child: Icon(Icons.image_outlined)))
+        : Image.network(url, fit: BoxFit.contain, width: double.infinity,
+            errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)));
+
+    Widget heading(String value) => Text(
+      value,
+      style: TextStyle(
+        color: titleColor,
+        fontSize: (config['title_font_size'] as num?)?.toDouble() ?? 18,
+        fontWeight: FontWeight.w700,
+      ),
+      textAlign: switch ((config['title_text_align'] ?? 'left').toString()) {
+        'center' => TextAlign.center,
+        'right' => TextAlign.right,
+        _ => TextAlign.left,
+      },
+    );
+
+    final content = switch (role) {
+      'product_gallery' => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (config['show_title'] != false && sectionTitle.isNotEmpty) heading(sectionTitle),
+          SizedBox(
+            height: ((config['gallery_height'] as num?)?.toDouble() ?? layoutSpec.height)
+                .clamp(120, 600).toDouble(),
+            child: imageUrls.length > 1
+                ? PageView.builder(
+                    itemCount: imageUrls.length,
+                    itemBuilder: (_, index) => productImage(imageUrls[index]),
+                  )
+                : productImage(imageUrls.isNotEmpty ? imageUrls.first : imageUrl(product)),
+          ),
+        ],
+      ),
+      'product_description' => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          heading(sectionTitle.isEmpty ? 'Description' : sectionTitle),
+          const SizedBox(height: 8),
+          if (config['show_description'] != false)
+            Text(
+              description.isEmpty ? 'Product description is not available.' : description,
+              style: TextStyle(color: titleColor, fontSize: (config['description_font_size'] as num?)?.toDouble() ?? 15),
+            ),
+        ],
+      ),
+      'product_attributes' || 'product_specs' => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          heading(sectionTitle.isEmpty ? 'Specifications' : sectionTitle),
+          const SizedBox(height: 8),
+          if (config['show_sku'] != false && (product['sku'] ?? '').toString().isNotEmpty)
+            _productInfoRow('SKU', product['sku'].toString()),
+          if (config['show_vendor'] != false && (product['store_name'] ?? product['vendor_name'] ?? '').toString().isNotEmpty)
+            _productInfoRow('Vendor', (product['store_name'] ?? product['vendor_name']).toString()),
+          if (config['show_category'] != false && product['categories'] is List)
+            _productInfoRow('Category', (product['categories'] as List).whereType<Map>()
+                .map((item) => (item['name'] ?? '').toString()).where((value) => value.isNotEmpty).join(', ')),
+          if (config['show_weight'] != false && (product['weight'] ?? '').toString().isNotEmpty)
+            _productInfoRow('Weight', product['weight'].toString()),
+          if (config['show_attributes'] != false)
+            ...attributes.map((attribute) => _productInfoRow(
+              (attribute['name'] ?? 'Attribute').toString(),
+              (attribute['options'] is List ? (attribute['options'] as List).join(', ') : '').toString(),
+            )),
+        ],
+      ),
+      'product_delivery' => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          heading((config['delivery_title'] ?? sectionTitle).toString().trim().isEmpty
+              ? 'Delivery information' : (config['delivery_title'] ?? sectionTitle).toString()),
+          const SizedBox(height: 6),
+          Text((config['delivery_subtitle'] ?? 'Check delivery availability at your address.').toString()),
+        ],
+      ),
+      'product_reviews' => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          heading(sectionTitle.isEmpty ? 'Customer reviews' : sectionTitle),
+          const SizedBox(height: 6),
+          Text('${product['average_rating'] ?? '0.0'} ★  ·  ${product['review_count'] ?? 0} reviews'),
+        ],
+      ),
+      'product_offers' || 'product_recommended' => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          heading(sectionTitle.isEmpty ? 'Offers' : sectionTitle),
+          const SizedBox(height: 6),
+          Text(discount > 0 ? '$discount% OFF' : 'Offers will appear when available'),
+        ],
+      ),
+      'product_title' => heading(name),
+      'product_price' => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(priceText, style: const TextStyle(color: purple, fontSize: 24, fontWeight: FontWeight.w800)),
+          if (config['show_regular_price'] != false && regularText.isNotEmpty)
+            Text(regularText, style: const TextStyle(decoration: TextDecoration.lineThrough)),
+          if (config['show_discount'] != false && discount > 0)
+            Text('$discount% OFF', style: const TextStyle(color: Color(0xFF16734A))),
+        ],
+      ),
+      _ => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (config['show_title'] != false) heading(name),
+          if (config['show_price'] != false)
+            Text(priceText, style: const TextStyle(color: purple, fontWeight: FontWeight.w800, fontSize: 22)),
+          if (config['show_discount'] != false && discount > 0)
+            Text('$discount% OFF', style: const TextStyle(color: Color(0xFF16734A))),
+          if (config['show_description'] == true && description.isNotEmpty)
+            Text(description, maxLines: 4, overflow: TextOverflow.ellipsis),
+          Wrap(spacing: 8, children: [
+            if (config['show_wishlist'] != false)
+              OutlinedButton.icon(onPressed: () => setState(() {
+                wishlist.any((item) => item['id'] == product['id'])
+                    ? wishlist.removeWhere((item) => item['id'] == product['id'])
+                    : wishlist.add(product);
+              }), icon: const Icon(Icons.favorite_border), label: const Text('Wishlist')),
+            if (config['show_share'] != false)
+              OutlinedButton.icon(onPressed: () => Share.share('$name\n${product['permalink'] ?? storeUrl}'),
+                icon: const Icon(Icons.share_outlined), label: const Text('Share')),
+            if (config['show_add_to_cart'] != false)
+              FilledButton.tonal(onPressed: () => _addToCart(product), child: const Text('ADD TO CART')),
+            if (config['show_buy_now'] == true)
+              FilledButton(onPressed: () => _buyNow(product), child: const Text('BUY NOW')),
+          ]),
+        ],
+      ),
+    };
+
+    return Container(
+      width: double.infinity,
+      margin: layoutSpec.margin,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: _safeColor((config['section_background'] ?? config['background_color'] ?? '#FFFFFF').toString()),
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: (layoutSpec.elevation > 0)
+            ? [BoxShadow(color: Colors.black.withValues(alpha: .06), blurRadius: layoutSpec.elevation * 2, offset: const Offset(0, 2))]
+            : const [],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if ((role == 'product_price' || role == 'product_details') && sectionTitle.isNotEmpty)
+            Padding(padding: EdgeInsets.only(bottom: spacing), child: heading(sectionTitle)),
+          content,
+        ],
+      ),
+    );
+  }
+
+  Widget _productInfoRow(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: Text(label, style: const TextStyle(color: Colors.black54))),
+      const SizedBox(width: 12),
+      Expanded(child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w600))),
+    ]),
+  );
+
   Widget _designerSection(Map<String, dynamic> section) {
     final imageCacheWidth = (MediaQuery.of(context).size.width *
         MediaQuery.of(context).devicePixelRatio).round().clamp(320, 2048);
@@ -1466,7 +1673,7 @@ class _StoreHomeState extends State<StoreHome> {
     final background = (config['section_background'] ?? 'transparent').toString();
     final backgroundImageUrl = (config['background_image_url'] ?? '').toString().trim();
     final textColor = (config['text_color'] ?? config['title_color'] ?? '#202733').toString();
-    final titleAlignment = switch ((config['title_text_align'] ?? 'left').toString()) {
+    final titleAlignment = switch ((config['title_text_align'] ?? config['title_alignment'] ?? 'left').toString().toLowerCase()) {
       'center' => TextAlign.center,
       'right' => TextAlign.right,
       _ => TextAlign.left,
@@ -1510,8 +1717,7 @@ class _StoreHomeState extends State<StoreHome> {
             )
           : const SizedBox.shrink();
       final titleWidget = showTitle
-          ? Flexible(
-              fit: FlexFit.loose,
+          ? Expanded(
               child: Text(
                 title,
                 maxLines: (config['title_max_lines'] as num?)?.toInt() ?? 2,
@@ -1955,21 +2161,35 @@ class _StoreHomeState extends State<StoreHome> {
       );
     }
 
+    if (DesignerComponentCatalog.isNativeProductRole(type)) {
+      final rows = _designerProducts(config);
+      if (rows.isEmpty) return const SizedBox.shrink();
+      return _designerNativeProductRole(type, rows.first, config, layoutSpec);
+    }
+
     if (type == 'product_grid' || type == 'product_carousel' || type.startsWith('product_')) {
       final rows = _designerProducts(config);
       if (rows.isEmpty) return const SizedBox.shrink();
       final layout = (config['layout_variant'] ?? config['designer_component_type'] ?? type).toString().toLowerCase();
-      final childWidthFactor = layoutSpec.widthFactor;
-      final cardWidth = layoutSpec.maxCrossAxisExtent ?? 174;
+      final maxCardWidth = layoutSpec.maxCrossAxisExtent ?? 174;
       final cardHeight = layoutSpec.height;
       final productAspect = layoutSpec.crossAspectRatio.clamp(.4, 2.5);
-      final productRowExtent = (cardHeight * (.66 / productAspect)).clamp(40, 700).toDouble();
+      final productRowExtentBase = (cardHeight * (.66 / productAspect)).clamp(40, 700).toDouble();
+      final requestedCardFraction = ((config['card_width'] ?? config['view_fraction']) as num?)?.toDouble() ?? .46;
+      final cardFraction = requestedCardFraction.clamp(.32, .82).toDouble();
+      final availableCardWidth = (MediaQuery.of(context).size.width -
+          margin.horizontal - paddingLeft - paddingRight).clamp(0, MediaQuery.of(context).size.width).toDouble();
+      final requestedCardWidth = (availableCardWidth * cardFraction).clamp(0, maxCardWidth).toDouble();
+      final liveProductCardHeight = productCardPreviewHeight(config, cardHeight).clamp(72, 700).toDouble();
+      final productRowExtent = productRowExtentBase > liveProductCardHeight
+          ? productRowExtentBase : liveProductCardHeight;
       final cardRadius = layoutSpec.borderRadius.clamp(0, 32).toDouble();
       final cardElevation = layoutSpec.elevation;
+      // Grid, List and Carousel all receive the same component settings.
       final cards = rows.map((product) => SizedBox(
-        width: cardWidth * childWidthFactor,
-        height: cardHeight,
-        child: productCard(product, radius: cardRadius, elevation: cardElevation),
+        width: requestedCardWidth,
+        height: liveProductCardHeight,
+        child: productCard(product, radius: cardRadius, elevation: cardElevation, settings: config),
       )).toList();
       return Container(
         width: (MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble(),
@@ -1990,7 +2210,7 @@ class _StoreHomeState extends State<StoreHome> {
           if (showTitle || (countdownEnabled && countdownExpiry != null)) buildSectionHeading(),
           if (layout.contains('carousel') || layout.contains('slider') || layout.contains('scroll'))
             SizedBox(
-              height: cardHeight,
+              height: liveProductCardHeight,
               child: ListView.separated(
                 scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
                 itemCount: cards.length,
@@ -2006,8 +2226,8 @@ class _StoreHomeState extends State<StoreHome> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: SizedBox(
-                  width: cardWidth * childWidthFactor,
-                  height: cardHeight,
+                  width: requestedCardWidth,
+                  height: liveProductCardHeight,
                   child: productCard(entry.value, radius: cardRadius, elevation: cardElevation, settings: config),
                 ),
               ),
@@ -2025,13 +2245,16 @@ class _StoreHomeState extends State<StoreHome> {
               ),
               itemBuilder: (_, index) => LayoutBuilder(
                 builder: (context, constraints) {
-                  final childWidth = layoutSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: cardWidth);
+                  final childWidth = layoutSpec.childWidthFor(
+                    constraints.maxWidth,
+                    fallbackMaxCrossAxisExtent: maxCardWidth,
+                  ).clamp(0, requestedCardWidth).toDouble();
                   return Align(
                     alignment: Alignment.centerLeft,
                     child: SizedBox(
                       width: childWidth,
-                      height: productRowExtent,
-                      child: productCard(rows[index], radius: cardRadius, elevation: cardElevation),
+                      height: liveProductCardHeight,
+                      child: productCard(rows[index], radius: cardRadius, elevation: cardElevation, settings: config),
                     ),
                   );
                 },
@@ -2530,20 +2753,37 @@ class _StoreHomeState extends State<StoreHome> {
         ((designerConfig['pages'] as Map)['home'] as Map)['sections'] is List;
     final useHomeSliverHeader = tab == 0 && hasHomeDesignerSections &&
         configuredAppBar != null;
-    final PreferredSizeWidget activeAppBar = configuredAppBar ?? AppBar(title: Text(titles[tab]), actions: [
-      if (tab == 0 && _designerAdminCheckComplete && _designerAdminVerified)
-        IconButton(tooltip: 'ARK Designer', onPressed: _openDesigner, icon: const Icon(Icons.design_services_rounded)),
-      if (tab == 0) IconButton(tooltip: 'Sync published layout', onPressed: _loadDesignerConfig, icon: const Icon(Icons.sync_rounded)),
-      if (tab == 0) IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
-      IconButton(
-        tooltip: 'Notifications',
-        onPressed: _openNotifications,
-        icon: Stack(clipBehavior: Clip.none, children: [
-          const Icon(Icons.notifications_none_rounded),
-          if (notificationCount > 0) Positioned(right: -2, top: -2, child: Container(width: 10, height: 10, decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle, border: Border.fromBorderSide(BorderSide(color: Colors.white, width: 1.5))))),
-        ]),
-      ),
-    ]);
+    final PreferredSizeWidget? activeAppBar = configuredAppBar ??
+        (shouldShowDefaultStoreAppBar(tab)
+            ? AppBar(
+                title: Text(titles[tab]),
+                actions: [
+                  IconButton(
+                    tooltip: 'Notifications',
+                    onPressed: _openNotifications,
+                    icon: Stack(clipBehavior: Clip.none, children: [
+                      const Icon(Icons.notifications_none_rounded),
+                      if (notificationCount > 0)
+                        Positioned(
+                          right: -2,
+                          top: -2,
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: const BoxDecoration(
+                              color: Colors.red,
+                              shape: BoxShape.circle,
+                              border: Border.fromBorderSide(
+                                BorderSide(color: Colors.white, width: 1.5),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ],
+              )
+            : null);
     return PopScope<void>(
       canPop: tab == 0 && !searchFocusNode.hasFocus,
       onPopInvokedWithResult: (didPop, result) {

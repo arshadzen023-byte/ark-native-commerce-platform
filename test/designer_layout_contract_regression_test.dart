@@ -17,6 +17,7 @@ void main() {
       'max_cross_axis_extent': 287,
       'main_axis_spacing': 9,
       'cross_axis_spacing': 15,
+      'horizontal_spacing': 8,
       'border_radius': 21,
       'cross_axis_count': 3,
       'cross_aspect_ratio': 1.35,
@@ -25,9 +26,9 @@ void main() {
     });
 
     expect(spec.margin.top, 3);
-    expect(spec.margin.right, 7);
+    expect(spec.margin.right, 15);
     expect(spec.margin.bottom, 11);
-    expect(spec.margin.left, 13);
+    expect(spec.margin.left, 21);
     expect(spec.padding.top, 17);
     expect(spec.padding.right, 19);
     expect(spec.padding.bottom, 23);
@@ -37,6 +38,9 @@ void main() {
     expect(spec.maxCrossAxisExtent, 287);
     expect(spec.mainAxisSpacing, 9);
     expect(spec.crossAxisSpacing, 15);
+    expect(spec.horizontalSpacing, 8);
+    expect(spec.margin.left, 21);
+    expect(spec.margin.right, 15);
     expect(spec.borderRadius, 21);
     expect(spec.crossAxisCount, 3);
     expect(spec.crossAspectRatio, 1.35);
@@ -50,6 +54,7 @@ void main() {
     expect(aliases['main_axis_spacing'], 9);
     expect(aliases['cross_axis_spacing'], 15);
     expect(aliases['item_gap'], 15);
+    expect(aliases['horizontal_spacing'], 8);
     expect(aliases['border_radius'], aliases['corner_radius']);
     expect(aliases['cross_axis_count'], aliases['columns']);
   });

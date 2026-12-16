@@ -10,6 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'customer_account_page.dart';
 import 'designer_banner_carousel.dart';
 import 'designer_layout_contract.dart';
+import 'designer_component_catalog.dart';
 import 'designer_countdown.dart';
 import 'designer_navigation_bar.dart';
 import 'designer_floating_action.dart';
@@ -30,16 +31,17 @@ Map<String, dynamic> resolveDesignerSectionProperties(Map<String, dynamic> secti
 String resolveDesignerComponentRole(Map<String, dynamic> section, String page) {
   final normalized = resolveDesignerSectionProperties(section);
   final storedType = (normalized['type'] ?? '').toString().toLowerCase();
-  final requestedRole = (normalized['designer_component_type'] ?? '').toString().toLowerCase();
-  const nativeProductRoles = <String>{
-    'product_gallery', 'product_details', 'product_description',
-    'product_attributes', 'product_title', 'product_price',
-    'product_delivery', 'product_specs', 'product_reviews',
-    'product_offers', 'product_recommended',
-  };
-  // Native roles belong only to the Product page. Other pages keep the
-  // WooCommerce collection type as the authoritative component identity.
-  if (page == 'Product' && nativeProductRoles.contains(requestedRole)) {
+  var requestedRole = (normalized['designer_component_type'] ?? '').toString().toLowerCase();
+  if (requestedRole == 'product_slider') requestedRole = 'product_carousel';
+  if (requestedRole == 'product_specs') requestedRole = 'product_attributes';
+  if (requestedRole.startsWith('banner_') ||
+      requestedRole.startsWith('category_') ||
+      DesignerComponentCatalog.isProductCollectionRole(requestedRole)) {
+    return requestedRole;
+  }
+  // Native Product detail roles need a product context and must not leak into
+  // Home/Search collection rails through stale legacy metadata.
+  if (page == 'Product' && DesignerComponentCatalog.isNativeProductRole(requestedRole)) {
     return requestedRole;
   }
   return storedType.isNotEmpty ? storedType : requestedRole;
@@ -344,11 +346,18 @@ List<Map<String, dynamic>> restoreLegacyHomeSections(
 
 double productCardPreviewHeight(Map<String, dynamic> properties, double fallbackImageHeight) {
   final imageHeight = (properties['product_image_height'] as num?)?.toDouble() ?? fallbackImageHeight;
-  final image = properties['show_product_image'] != false ? imageHeight.clamp(72, 360).toDouble() : 0.0;
+  final image = properties['show_product_image'] != false
+      ? imageHeight.clamp(72, 360).toDouble()
+      : 0.0;
   final title = properties['show_product_title'] == false ? 0.0 : 39.0;
-  final price = properties['show_product_price'] == false ? 0.0 : 24.0;
-  final cart = properties['show_add_to_cart'] == false ? 0.0 : 40.0;
-  return image + title + price + cart;
+  final price = properties['show_product_price'] == false ? 0.0 : 28.0;
+  final discount = properties['show_product_discount'] == false ? 0.0 : 22.0;
+  final cart = properties['show_add_to_cart'] == false ? 0.0 : 44.0;
+  final spacing = (title > 0 ? 8.0 : 0.0) +
+      (price > 0 ? 5.0 : 0.0) +
+      (discount > 0 ? 4.0 : 0.0) +
+      (cart > 0 ? 6.0 : 0.0);
+  return image + title + price + discount + cart + spacing;
 }
 
 class DesignerComponent {
@@ -412,38 +421,56 @@ class DesignerComponent {
       storedType = 'category_grid';
       storedVariant = variant;
     } else if (type == 'Product') {
+      final roleValue = (values['designer_component_type'] ?? '').toString().toLowerCase();
+      final normalizedRole = roleValue == 'product_slider'
+          ? 'product_carousel'
+          : roleValue == 'product_specs'
+              ? 'product_attributes'
+              : roleValue;
       const collectionTypes = <String>{
         'product_grid', 'product_carousel', 'product_list', 'product_scroll',
       };
-      final roleValue = (values['designer_component_type'] ?? '').toString().toLowerCase();
-      // Preserve the exact collection discriminator expected by WordPress
-      // (product_carousel, not product_slider) on Search/Home/Wishlist.
-      if (collectionTypes.contains(roleValue)) {
-        designerType = roleValue;
-        storedType = roleValue;
-      } else {
-      // Product Details is a distinct published role, not a Home product grid.
-      // Keep its identity so WordPress sanitization and ProductDetailsPage can
-      // read the gallery, description, pricing, actions and metadata settings.
-      // The shared product_detail_component flag is enabled on legacy
-      // Product page sections for backwards compatibility. It must not turn
-      // Gallery, Description and Attributes into Product Details. The selected
-      // layout is the authoritative native role.
-      if (variant == 'details' ||
+      const nativeRoles = <String>{
+        'product_gallery', 'product_details', 'product_description',
+        'product_attributes', 'product_title', 'product_price',
+        'product_delivery', 'product_reviews', 'product_offers',
+        'product_recommended',
+      };
+      if (collectionTypes.contains(normalizedRole)) {
+        designerType = normalizedRole;
+        storedType = normalizedRole;
+        storedVariant = switch (normalizedRole) {
+          'product_carousel' => 'slider',
+          'product_list' => 'list',
+          'product_scroll' => 'scroll',
+          _ => 'grid',
+        };
+      } else if (nativeRoles.contains(normalizedRole)) {
+        designerType = normalizedRole;
+        storedType = normalizedRole;
+        storedVariant = normalizedRole.replaceFirst('product_', '');
+      } else if (variant == 'details' ||
           (values['product_detail_component'] == true &&
               !const ['gallery', 'description', 'attributes'].contains(variant))) {
         designerType = 'product_details';
         storedType = 'product_details';
         storedVariant = 'details';
       } else {
-        designerType = 'product_${variant}';
-        storedType = switch (variant) {
-          'slider' => 'product_carousel',
-          'list' => 'product_list',
-          _ => 'product_grid',
+        designerType = DesignerComponentCatalog.roleForLayout(layout);
+        if (!collectionTypes.contains(designerType) && !nativeRoles.contains(designerType)) {
+          designerType = 'product_grid';
+        }
+        storedType = designerType;
+        storedVariant = switch (designerType) {
+          'product_carousel' => 'slider',
+          'product_list' => 'list',
+          'product_scroll' => 'scroll',
+          'product_gallery' => 'gallery',
+          'product_details' => 'details',
+          'product_description' => 'description',
+          'product_attributes' => 'attributes',
+          _ => 'grid',
         };
-        storedVariant = variant;
-      }
       }
     } else {
       storedType = (values['original_section_type'] ?? values['type'] ?? designerType).toString();
@@ -535,7 +562,11 @@ class DesignerComponent {
       'show_dots': values['control'] == false ? false : (values['dots'] ?? values['show_dots'] ?? true),
       'pause_on_interaction': values['pause'] ?? values['pause_on_interaction'] ?? true,
       'transition': values['fade'] == true ? 'fade' : (values['transition'] ?? 'slide'),
-      'card_width': values['view_fraction'] ?? values['card_width'] ?? 1,
+      if (type == 'Product' && DesignerComponentCatalog.isProductCollectionRole(designerType))
+        'card_width': ((values['card_width'] ?? values['view_fraction'] ?? .46) as num)
+            .toDouble().clamp(.32, .82)
+      else
+        'card_width': values['view_fraction'] ?? values['card_width'] ?? .9,
       'interval_ms': values['interval_ms'] ??
           ((((values['autoplay_seconds'] as num?)?.toDouble() ?? 4) * 1000).round()),
       'category_id': type == 'Category'
@@ -575,12 +606,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   // A server-rejected publish must not cause _loadDraft to discard the local edits.
   static String get _pendingSyncKey => ArkTenantScope.key('designer_pending_server_sync_v1');
   static const _pages = ['Home', 'Search', 'Categories', 'Wishlist', 'Product', 'Account'];
-  static const _layoutTypes = <String, List<String>>{
-    'Banner': ['Banner Grid', 'Banner List', 'Banner Scroll', 'Banner Slider'],
-    'Category': ['Category List', 'Category Grid', 'Category List Tile', 'Category Slider', 'Category Scroll'],
-    'Product': ['Product Grid', 'Product Slider', 'Product List', 'Product Gallery', 'Product Details', 'Product Description', 'Product Attributes'],
-    'Other': ['Existing section'],
-  };
+  static const _layoutTypes = DesignerComponentCatalog.layoutsByGroup;
   static const _defaultComponents = <String, List<Map<String, dynamic>>>{
     'Home': [
       {'type': 'Banner', 'title': 'Main promotional banner', 'layout': 'Banner Slider'},
@@ -1300,7 +1326,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           const propertyKeys = <String>[
             'width', 'width_pct', 'height', 'height_px', 'min_height_px',
             'max_width_px', 'max_cross_axis_extent', 'main_axis_spacing',
-            'cross_axis_spacing', 'item_gap', 'corner_radius', 'border_radius',
+            'cross_axis_spacing', 'item_gap', 'horizontal_spacing', 'corner_radius', 'border_radius',
             'columns', 'cross_axis_count', 'cross_aspect_ratio',
             'card_aspect_ratio', 'card_depth', 'elevation', 'card_image_fit',
             'margin_top', 'margin_bottom', 'margin_left', 'margin_right',
@@ -1334,6 +1360,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           const aliasGroups = <String, List<String>>{
             'main_axis_spacing': ['main_axis_spacing'],
             'cross_axis_spacing': ['cross_axis_spacing', 'item_gap'],
+            'horizontal_spacing': ['horizontal_spacing'],
             'height_px': ['height_px', 'height'],
             'max_width_px': ['max_width_px', 'max_cross_axis_extent'],
             'corner_radius': ['corner_radius', 'border_radius'],
@@ -1521,7 +1548,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'padding_top': 12.0, 'padding_bottom': 12.0, 'padding_left': 12.0, 'padding_right': 12.0,
         'margin_top': 0.0, 'margin_bottom': 0.0, 'margin_left': 0.0, 'margin_right': 0.0,
         'height': 180.0, 'width': 1.0, 'max_cross_axis_extent': 300.0,
-        'main_axis_spacing': 10.0, 'cross_axis_spacing': 10.0, 'border_radius': 16.0,
+        'main_axis_spacing': 10.0, 'cross_axis_spacing': 10.0, 'horizontal_spacing': 0.0, 'border_radius': 16.0,
         'horizontal': true, 'cross_axis_count': 2, 'cross_aspect_ratio': 1.0,
         'elevation': 1.0, 'fixed_grid_view_count': 2,
         'control': true, 'autoplay': false, 'autoplay_seconds': 4.0,
@@ -1548,10 +1575,17 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final variant = selectedLayout.toLowerCase()
         .replaceFirst('${type.toLowerCase()} ', '')
         .replaceAll(' ', '_');
-    item.properties['designer_component_type'] = '${type.toLowerCase()}_${variant}';
+    final canonicalRole = DesignerComponentCatalog.roleForLayout(selectedLayout);
+    item.properties['designer_component_type'] = canonicalRole;
     item.properties['layout_variant'] = variant;
     if (type == 'Category') item.properties['category_layout'] = variant;
-    if (type == 'Product' && selectedPage == 'Product') {
+    if (type == 'Product' && DesignerComponentCatalog.isProductCollectionRole(canonicalRole)) {
+      item.properties['card_width'] = .46;
+      item.properties['view_fraction'] = .46;
+      item.properties['product_image_height'] = 160;
+      item.properties['source'] = 'latest';
+    }
+    if (type == 'Product' && selectedPage == 'Product' && canonicalRole == 'product_details') {
       item.properties.addAll(<String, dynamic>{
         'width': 1.0,
         'width_pct': 100.0,
@@ -1934,7 +1968,6 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final isCategory = component.type == 'Category';
     final layout = component.layout.toLowerCase();
     final productPreviewLayout = resolveNativeProductPreviewLayout(properties, layout);
-    final isNativeProductRole = isNativeProductDesignerRole(properties);
     final isSlider = layout.contains('slider');
     final isScroll = layout.contains('scroll') || isSlider;
     final isList = layout.contains('list');
@@ -2150,15 +2183,17 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final descriptionLimit = ((properties['description_max_chars'] as num?)?.toInt() ?? 100).clamp(20, 2000).toInt();
       final galleryFit = (properties['gallery_fit'] ?? 'contain').toString() == 'cover'
           ? BoxFit.cover : BoxFit.contain;
+      // Product-page roles are independent sections. Do not wrap Gallery,
+      // Description, Attributes and other roles in one shared card surface.
       final previewCard = Container(
+        key: ValueKey('designer-native-product-role-preview-$productPreviewLayout'),
         width: double.infinity,
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.zero,
         decoration: BoxDecoration(
-          color: bg,
+          color: bg == Colors.white ? Colors.transparent : bg,
           borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
-          border: Border.all(color: _designerBorder),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           if (productPreviewLayout.contains('gallery')) ...[
             SizedBox(
               height: (properties['gallery_height'] as num?)?.toDouble() ?? height.clamp(140, 360).toDouble(),
@@ -2382,7 +2417,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       } else {
         final shown = slides.take(previewLimit).toList();
         final bannerAspect = layoutSpec.crossAspectRatio.clamp(.4, 3).toDouble();
-        final bannerChildHeight = (height * (1.2 / bannerAspect)).clamp(40, 600).toDouble();
+        // Keep the Designer banner tile extent consistent with the live Home
+        // renderer; the old 1.2 multiplier made the preview too tall.
+        final bannerChildHeight = (height.clamp(40, 500) / bannerAspect)
+            .clamp(40, 600).toDouble();
         content = GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -2520,16 +2558,19 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ));
       }
     } else {
-      content = SizedBox(height: height.clamp(90, 500).toDouble(), child: imageChildren.isNotEmpty
-        ? imageTile(imageChildren.first)
-        : Center(child: _componentIcon(component.type, size: 34)));
+      content = SizedBox(
+        height: height.clamp(40, 500).toDouble(),
+        child: imageChildren.isNotEmpty
+            ? imageTile(imageChildren.first)
+            : Center(child: _componentIcon(component.type, size: 34)),
+      );
     }
 
     final title = (properties['show_title'] == false) ? '' : component.title;
     final countdownEnabled = properties['countdown_enabled'] == true;
     final countdownExpiry = DateTime.tryParse((properties['countdown_time'] ?? '').toString());
     final titleFontSize = compact ? 12.0 : (properties['title_font_size'] as num?)?.toDouble() ?? 18.0;
-    final titleAlignment = switch ((properties['title_text_align'] ?? 'left').toString()) {
+    final titleAlignment = switch ((properties['title_text_align'] ?? properties['title_alignment'] ?? 'left').toString().toLowerCase()) {
       'center' => TextAlign.center,
       'right' => TextAlign.right,
       _ => TextAlign.left,
@@ -2610,10 +2651,16 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                                 if (title.isNotEmpty)
                                   GestureDetector(
                                     onTap: isBanner && isSlider ? onEdit : null,
-                                    child: SizedBox(
-                                      width: double.infinity,
-                                      child: Text(
-                                        title,
+                                    child: Align(
+                                      alignment: titleAlignment == TextAlign.center
+                                          ? Alignment.center
+                                          : titleAlignment == TextAlign.right
+                                              ? Alignment.centerRight
+                                              : Alignment.centerLeft,
+                                      child: SizedBox(
+                                        width: double.infinity,
+                                        child: Text(
+                                          title,
                                         maxLines: ((properties['title_max_lines'] as num?)?.toInt() ?? 2).clamp(1, 4).toInt(),
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: titleAlignment,
@@ -2631,6 +2678,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                                             letterSpacing: (properties['letter_spacing'] as num?)?.toDouble() ?? 0,
                                             wordSpacing: (properties['word_spacing'] as num?)?.toDouble() ?? 0,
                                           ),
+                                        ),
                                         ),
                                       ),
                                     ),
@@ -2667,9 +2715,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                                     fit: FlexFit.loose,
                                     child: GestureDetector(
                                       onTap: isBanner && isSlider ? onEdit : null,
-                                      child: Text(
-                                        title,
-                                        maxLines: ((properties['title_max_lines'] as num?)?.toInt() ?? 2).clamp(1, 4).toInt(),
+                                      child: Align(
+                                        alignment: titleAlignment == TextAlign.center
+                                            ? Alignment.center
+                                            : titleAlignment == TextAlign.right
+                                                ? Alignment.centerRight
+                                                : Alignment.centerLeft,
+                                        child: Text(
+                                          title,
+                                          maxLines: ((properties['title_max_lines'] as num?)?.toInt() ?? 2).clamp(1, 4).toInt(),
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: titleAlignment,
                                         style: _designerFontStyle(
@@ -2687,6 +2741,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                                             wordSpacing: (properties['word_spacing'] as num?)?.toDouble() ?? 0,
                                           ),
                                         ),
+                                      ),
                                       ),
                                     ),
                                   ),
@@ -4345,6 +4400,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                     _slider('Max Cross Axis Extent', 'max_cross_axis_extent', min: 80, max: 600),
                     _slider('Main Axis Spacing', 'main_axis_spacing', max: 60),
                     _slider('Cross Axis Spacing', 'cross_axis_spacing', max: 60),
+                    _slider('Horizontal Side Gap', 'horizontal_spacing', max: 48),
                     _slider('Border Radius', 'border_radius', max: 60),
                     _switch('Horizontal', 'horizontal'),
                     _slider('Cross Axis Count', 'cross_axis_count', min: 1, max: 6),
