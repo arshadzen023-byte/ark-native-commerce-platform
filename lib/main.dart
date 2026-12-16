@@ -2118,7 +2118,7 @@ class _StoreHomeState extends State<StoreHome> {
             )).toList())
           else if (layout.contains('slider') || layout.contains('scroll'))
             SizedBox(
-              height: liveProductCardHeight,
+              height: cardHeight,
               child: ListView.separated(
                 scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
                 itemCount: cards.length,
@@ -2206,7 +2206,7 @@ class _StoreHomeState extends State<StoreHome> {
           if (showTitle || (countdownEnabled && countdownExpiry != null)) buildSectionHeading(),
           if (layout.contains('carousel') || layout.contains('slider') || layout.contains('scroll'))
             SizedBox(
-              height: cardHeight,
+              height: liveProductCardHeight,
               child: ListView.separated(
                 scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
                 itemCount: cards.length,
