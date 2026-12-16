@@ -42,7 +42,7 @@ Published /wp-json/ark-designer/v1/config
 
 `Home`, `Search`, `Categories`, `Wishlist`, `Product`, `Account`.
 
-Banner, Category and WooCommerce Product collection components may be placed on any of these pages. Native Product detail roles (Gallery, Details, Description and Attributes) are Product-context components; they are intentionally page-scoped to Product until a non-Product page has an explicit product context selector.
+Banner, Category and WooCommerce Product collection components may be placed on any of these pages. Native Product detail roles (Gallery, Details, Description and Attributes) can be placed on any configured page. On Product, they use the current product context; on Home/Search/Categories/Wishlist/Account, they resolve the first product matching that component's configured source/filter.
 
 ## 3. Component registry and published roles
 
