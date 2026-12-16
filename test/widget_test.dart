@@ -958,6 +958,14 @@ void main() {
     expect(find.textContaining('7 available'), findsOneWidget);
     expect(find.text('Footwear'), findsOneWidget);
   });
+  test('Home does not create the duplicate native Shopping AppBar', () {
+    expect(shouldShowDefaultStoreAppBar(0), isFalse);
+    expect(shouldShowDefaultStoreAppBar(1), isTrue);
+    expect(shouldShowDefaultStoreAppBar(2), isTrue);
+    expect(shouldShowDefaultStoreAppBar(3), isTrue);
+    expect(shouldShowDefaultStoreAppBar(4), isTrue);
+  });
+
   test('Designer catalog exposes every requested page and layout variant', () {
     expect(DesignerComponentCatalog.supportedPages, [
       'Home', 'Search', 'Categories', 'Wishlist', 'Product', 'Account',
