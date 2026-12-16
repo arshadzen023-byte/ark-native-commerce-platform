@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glowhit_shopping/glowhit_designer_page.dart';
 import 'package:glowhit_shopping/designer_banner_carousel.dart';
 import 'package:glowhit_shopping/designer_layout_contract.dart';
+import 'package:glowhit_shopping/designer_component_catalog.dart';
 import 'package:glowhit_shopping/designer_navigation_bar.dart';
 import 'package:glowhit_shopping/main.dart';
 import 'package:glowhit_shopping/product_details_page.dart';
@@ -584,7 +585,7 @@ void main() {
     ).toPublishedSection();
 
     expect(productSlider['type'], 'product_carousel');
-    expect(productSlider['designer_component_type'], 'product_slider');
+    expect(productSlider['designer_component_type'], 'product_carousel');
     expect(productSlider['layout_variant'], 'slider');
     expect(productSlider['source'], 'best_selling');
 
@@ -957,6 +958,108 @@ void main() {
     expect(find.textContaining('7 available'), findsOneWidget);
     expect(find.text('Footwear'), findsOneWidget);
   });
+  test('Home does not create the duplicate native Shopping AppBar', () {
+    expect(shouldShowDefaultStoreAppBar(0), isFalse);
+    expect(shouldShowDefaultStoreAppBar(1), isTrue);
+    expect(shouldShowDefaultStoreAppBar(2), isTrue);
+    expect(shouldShowDefaultStoreAppBar(3), isTrue);
+    expect(shouldShowDefaultStoreAppBar(4), isTrue);
+  });
+
+  test('Designer catalog exposes every requested page and layout variant', () {
+    expect(DesignerComponentCatalog.supportedPages, [
+      'Home', 'Search', 'Categories', 'Wishlist', 'Product', 'Account',
+    ]);
+    expect(DesignerComponentCatalog.layoutsByGroup['Banner'], containsAll([
+      'Banner Grid', 'Banner List', 'Banner Scroll', 'Banner Slider',
+    ]));
+    expect(DesignerComponentCatalog.layoutsByGroup['Category'], containsAll([
+      'Category List', 'Category Grid', 'Category List Tile',
+      'Category Slider', 'Category Scroll',
+    ]));
+    expect(DesignerComponentCatalog.layoutsByGroup['Product'], containsAll([
+      'Product Grid', 'Product Slider', 'Product List', 'Product Scroll',
+      'Product Gallery', 'Product Details', 'Product Description',
+      'Product Attributes',
+    ]));
+    expect(DesignerComponentCatalog.propertyGroups.keys, containsAll([
+      'Color', 'Title', 'Padding', 'Margin', 'Dimension',
+      'Settings', 'Children', 'Style',
+    ]));
+  });
+
+  test('Published component roles retain Banner and Category layout variants', () {
+    expect(resolveDesignerComponentRole({
+      'type': 'ark_live_slider',
+      'designer_component_type': 'banner_grid',
+    }, 'Home'), 'banner_grid');
+    expect(resolveDesignerComponentRole({
+      'type': 'category_grid',
+      'designer_component_type': 'category_list_tile',
+    }, 'Categories'), 'category_list_tile');
+    expect(resolveDesignerComponentRole({
+      'type': 'product_carousel',
+      'designer_component_type': 'product_scroll',
+    }, 'Wishlist'), 'product_scroll');
+  });
+
+  test('Native Product roles can be placed on any page with a product source', () {
+    final staleSearchRole = resolveDesignerComponentRole({
+      'type': 'product_carousel',
+      'designer_component_type': 'product_recommended',
+    }, 'Search');
+    final homeAttributesRole = resolveDesignerComponentRole({
+      'type': 'product_attributes',
+      'designer_component_type': 'product_attributes',
+    }, 'Home');
+    final productRole = resolveDesignerComponentRole({
+      'type': 'product_details',
+      'designer_component_type': 'product_attributes',
+    }, 'Product');
+    expect(staleSearchRole, 'product_carousel');
+    expect(homeAttributesRole, 'product_attributes');
+    expect(productRole, 'product_attributes');
+    expect(DesignerComponentCatalog.isPageScopedRoleSupported('product_gallery', 'Wishlist'), isTrue);
+  });
+
+  test('Product card width is normalized before publish to WordPress range', () {
+    final component = DesignerComponent(
+      id: 'product-grid-width',
+      type: 'Product',
+      title: 'Product Grid',
+      layout: 'Product Grid',
+      properties: const {
+        'designer_component_type': 'product_grid',
+        'card_width': .9,
+        'view_fraction': .9,
+      },
+    );
+    final published = component.toPublishedSection();
+    expect(published['designer_component_type'], 'product_grid');
+    expect(published['card_width'], .82);
+  });
+
+  test('Product Slider and Product Scroll publish distinct canonical roles', () {
+    final slider = DesignerComponent(
+      id: 'product-slider',
+      type: 'Product',
+      title: 'Product Slider',
+      layout: 'Product Slider',
+      properties: const {'designer_component_type': 'product_slider'},
+    ).toPublishedSection();
+    final scroll = DesignerComponent(
+      id: 'product-scroll',
+      type: 'Product',
+      title: 'Product Scroll',
+      layout: 'Product Scroll',
+      properties: const {'designer_component_type': 'product_scroll'},
+    ).toPublishedSection();
+    expect(slider['designer_component_type'], 'product_carousel');
+    expect(slider['type'], 'product_carousel');
+    expect(scroll['designer_component_type'], 'product_scroll');
+    expect(scroll['type'], 'product_scroll');
+  });
+
   test('Product List visibility switches serialize explicit false values for Publish', () {
     final component = DesignerComponent(
       id: 'new-product-component',
@@ -1404,14 +1507,15 @@ void main() {
       'show_product_title': true,
       'show_product_price': true,
       'show_add_to_cart': true,
-    }, 160), 283);
+    }, 160), 336);
     expect(productCardPreviewHeight({
       'product_image_height': 180,
       'show_product_image': false,
       'show_product_title': true,
       'show_product_price': false,
+      'show_product_discount': false,
       'show_add_to_cart': false,
-    }, 160), 39);
+    }, 160), 47);
   });
 
 
