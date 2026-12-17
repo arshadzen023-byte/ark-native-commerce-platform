@@ -811,7 +811,13 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       // rule and a 600 px maximum; narrow phones still use the complete width.
       final contentAvailableWidth = (constraints.maxWidth - spec.margin.horizontal)
           .clamp(0.0, constraints.maxWidth).toDouble();
-      final width = spec.childWidthFor(contentAvailableWidth);
+      // This Product page LayoutBuilder sits inside SafeArea/ListView padding,
+      // so the available constraints are already narrower than MediaQuery.
+      // The section itself must apply Width to the true viewport minus margins.
+      final viewportWidth = MediaQuery.sizeOf(context).width;
+      final width = spec.childWidthFor(
+        (viewportWidth - spec.margin.horizontal).clamp(0.0, viewportWidth).toDouble(),
+      );
       Widget child = _renderSection(section);
       if (sectionTitle.isNotEmpty) {
         child = Column(
