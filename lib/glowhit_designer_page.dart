@@ -1529,7 +1529,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       title: 'New $type component',
       layout: selectedLayout,
       properties: <String, dynamic>{
-        'background_color': '#FFFFFF',
+        'background_color': '#00000000',
         'title_color': '#241D33',
         'description': '',
         'show_title': true,
@@ -1556,7 +1556,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'fade': false, 'pause': true, 'dots': true, 'arrows': true,
         'view_fraction': .9,
         'children': <dynamic>[],
-        'section_background': '#FFFFFF',
+        'section_background': '#00000000',
         'text_color': '#241D33',
         'height_px': 180.0,
         'width_pct': 100.0,
@@ -3685,7 +3685,9 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(label)),
-          Text(value.toStringAsFixed(decimals),
+          Text(key == 'width'
+              ? '${(value * 100).round()}%'
+              : value.toStringAsFixed(decimals),
               style: const TextStyle(fontWeight: FontWeight.w700)),
         ]),
         Slider(
