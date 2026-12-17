@@ -479,9 +479,10 @@ class DesignerComponent {
     final width = layoutSpec.widthFactor;
     final showAllCategories = values['show_all_categories'] == true;
     final rawSource = (values['source'] ?? 'latest').toString();
+    // `new_arrival` is a first-class WordPress/native filter. Keep it distinct
+    // from `latest`; only the historical `on_sale` input is normalized to `sale`.
     final publishedSource = switch (rawSource) {
       'on_sale' => 'sale',
-      'new_arrival' => 'latest',
       _ => rawSource,
     };
     final sourceId = (values['source_id'] as num?)?.toInt() ??
@@ -4189,14 +4190,17 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               _switch('Show Add to Cart button', 'show_add_to_cart'),
             ]),
             DropdownButtonFormField<String>(
-              initialValue: (item.properties['source'] ?? 'latest').toString(),
+              initialValue: (item.properties['source'] ?? 'latest').toString() == 'on_sale'
+                  ? 'sale'
+                  : (item.properties['source'] ?? 'latest').toString(),
               decoration: const InputDecoration(labelText: 'Product source'),
               items: const [
-                DropdownMenuItem(value: 'latest', child: Text('Latest / New Arrival')),
+                DropdownMenuItem(value: 'latest', child: Text('Latest')),
+                DropdownMenuItem(value: 'new_arrival', child: Text('New Arrival')),
                 DropdownMenuItem(value: 'featured', child: Text('Featured')),
                 DropdownMenuItem(value: 'category', child: Text('Category')),
                 DropdownMenuItem(value: 'tag', child: Text('Product Tag')),
-                DropdownMenuItem(value: 'on_sale', child: Text('On Sale')),
+                DropdownMenuItem(value: 'sale', child: Text('On Sale')),
                 DropdownMenuItem(value: 'wishlist', child: Text('Wishlist')),
                 DropdownMenuItem(value: 'best_selling', child: Text('Best Selling')),
                 DropdownMenuItem(value: 'top_rated', child: Text('Top Rated')),
