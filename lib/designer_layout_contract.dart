@@ -74,7 +74,7 @@ class DesignerLayoutSpec {
     final widthPct = _firstNumber(values, const ['width_pct']);
     final resolvedWidth = rawWidth ?? (widthPct == null ? 1.0 : widthPct / 100);
     final widthFactor = (resolvedWidth > 1 ? resolvedWidth / 100 : resolvedWidth)
-        .clamp(.2, 1.0)
+        .clamp(.05, 1.0)
         .toDouble();
 
     final horizontalSpacing = _number(values, const ['horizontal_spacing'], 0).clamp(0, 80).toDouble();
