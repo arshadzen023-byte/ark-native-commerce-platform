@@ -1870,7 +1870,7 @@ class _StoreHomeState extends State<StoreHome> {
                         final slide = bannerGridSlides[index];
                         final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
                         return LayoutBuilder(builder: (context, constraints) {
-                          final childWidth = renderSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
+                          final childWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
                           return Align(alignment: Alignment.centerLeft, child: SizedBox(width: childWidth, child: ClipRRect(
                             borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
                             child: InkWell(
@@ -1889,7 +1889,7 @@ class _StoreHomeState extends State<StoreHome> {
                     // Keep the published Banner Scroll child geometry identical
                     // to Designer preview: size from the inner content viewport,
                     // not the full device width (which ignores section margin/padding).
-                    final childWidth = renderSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
+                    final childWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
                     // Banner List is a full vertical stack; Banner Scroll
                     // remains a bounded scroll viewport even when vertical.
                     final verticalList = layout == 'banner_list';
@@ -1974,7 +1974,7 @@ class _StoreHomeState extends State<StoreHome> {
                     );
                   })
                 : LayoutBuilder(builder: (context, constraints) {
-                    final carouselWidth = renderSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
+                    final carouselWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
                     return Align(
                       alignment: Alignment.centerLeft,
                       child: SizedBox(
@@ -2139,7 +2139,7 @@ class _StoreHomeState extends State<StoreHome> {
               ),
               itemBuilder: (_, index) => LayoutBuilder(
                 builder: (context, constraints) {
-                  final childWidth = layoutSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: categoryCardWidth);
+                  final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: categoryCardWidth);
                   return Align(
                     alignment: Alignment.centerLeft,
                     child: SizedBox(width: childWidth, height: categoryRowExtent, child: cards[index]),
@@ -2235,7 +2235,7 @@ class _StoreHomeState extends State<StoreHome> {
               ),
               itemBuilder: (_, index) => LayoutBuilder(
                 builder: (context, constraints) {
-                  final childWidth = layoutSpec.childWidthFor(
+                  final childWidth = layoutSpec.childTileWidthFor(
                     constraints.maxWidth,
                     fallbackMaxCrossAxisExtent: maxCardWidth,
                   ).clamp(0, requestedCardWidth).toDouble();
