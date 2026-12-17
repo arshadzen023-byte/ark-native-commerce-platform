@@ -4465,6 +4465,11 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Component JSON copied')));
                   },
                 ),
+                IconButton(
+                  tooltip: 'Close JSON preview',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.pop(ctx),
+                ),
               ]),
             ),
             Expanded(
