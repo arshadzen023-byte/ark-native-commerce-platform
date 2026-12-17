@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -577,6 +578,35 @@ class DesignerComponent {
       'tag_id': publishedSource == 'tag' ? sourceId : (values['tag_id'] ?? 0),
       'source': publishedSource,
       'source_id': sourceId,
+      // Publish the same effective values consumed by the native Home renderer.
+      // Keep every visibility toggle explicit (including false) at the section root.
+      'show_product_image': values['show_product_image'] != false,
+      'show_product_title': values['show_product_title'] != false,
+      'show_product_price': values['show_product_price'] != false,
+      'show_product_discount': values['show_product_discount'] != false,
+      'show_wishlist': values['show_wishlist'] != false,
+      'show_share': values['show_share'] != false,
+      'show_add_to_cart': values['show_add_to_cart'] != false,
+      'show_buy_now': values['show_buy_now'] != false,
+      'show_title': values['show_title'] != false,
+      'show_price': values['show_price'] != false,
+      'show_sale_price': values['show_sale_price'] != false,
+      'show_regular_price': values['show_regular_price'] != false,
+      'show_discount': values['show_discount'] != false,
+      'show_description': values['show_description'] != false,
+      'show_description_images': values['show_description_images'] != false,
+      'show_sku': values['show_sku'] != false,
+      'show_weight': values['show_weight'] != false,
+      'show_vendor': values['show_vendor'] != false,
+      'show_category': values['show_category'] != false,
+      'show_gst': values['show_gst'] != false,
+      'show_stock': values['show_stock'] != false,
+      'show_attributes': values['show_attributes'] != false,
+      'show_gallery': values['show_gallery'] != false,
+      'gallery_autoplay': values['gallery_autoplay'] != false,
+      'auto_slide': (values['auto_slide'] ?? values['gallery_autoplay']) != false,
+      'auto_slide_interval_ms': values['auto_slide_interval_ms'] ??
+          ((((values['gallery_interval_seconds'] as num?)?.toDouble() ?? 3) * 1000).round()),
       'children': children,
     };
   }
@@ -842,9 +872,54 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           final payload = jsonDecode(response.body);
           if (payload is Map && payload['slides'] is List) {
             properties['children'] = payload['slides'];
-            properties['slider_settings'] = payload['settings'] is Map
+            final sliderSettings = payload['settings'] is Map
                 ? Map<String, dynamic>.from(payload['settings'] as Map)
                 : <String, dynamic>{};
+            properties['slider_settings'] = sliderSettings;
+            // Hydrate the SQL slider settings back into the exact Designer
+            // fields consumed by the editor preview and toPublishedSection().
+            // Keeping only a nested slider_settings map made controls appear
+            // reset on the next Designer open even though SQL held the values.
+            if (sliderSettings.containsKey('autoplay')) {
+              properties['autoplay'] = sliderSettings['autoplay'] == true;
+            }
+            if (sliderSettings['interval_ms'] is num) {
+              properties['interval_ms'] = (sliderSettings['interval_ms'] as num).toInt();
+              properties['autoplay_seconds'] = (sliderSettings['interval_ms'] as num).toDouble() / 1000;
+            }
+            final transition = (sliderSettings['transition'] ?? '').toString();
+            if (transition.isNotEmpty) {
+              properties['transition'] = transition;
+              properties['fade'] = transition == 'fade';
+            }
+            if (sliderSettings.containsKey('pause_on_interaction')) {
+              properties['pause_on_interaction'] = sliderSettings['pause_on_interaction'] == true;
+              properties['pause'] = sliderSettings['pause_on_interaction'] == true;
+            }
+            if (sliderSettings.containsKey('show_arrows')) {
+              properties['show_arrows'] = sliderSettings['show_arrows'] == true;
+              properties['arrows'] = sliderSettings['show_arrows'] == true;
+            }
+            final pagination = (sliderSettings['pagination'] ?? '').toString();
+            if (pagination.isNotEmpty) {
+              properties['show_dots'] = pagination == 'dots';
+              properties['dots'] = pagination == 'dots';
+            }
+            if (sliderSettings['card_width'] is num) {
+              properties['card_width'] = (sliderSettings['card_width'] as num).toDouble();
+              properties['view_fraction'] = (sliderSettings['card_width'] as num).toDouble();
+            }
+            if (sliderSettings['height_px'] is num) {
+              properties['height_px'] = (sliderSettings['height_px'] as num).toDouble();
+              properties['height'] = (sliderSettings['height_px'] as num).toDouble();
+            }
+            if (sliderSettings['image_fit'] != null) {
+              properties['image_fit'] = sliderSettings['image_fit'];
+              properties['fit'] = sliderSettings['image_fit'];
+            }
+            if (sliderSettings['slide_gap'] is num) {
+              properties['slide_gap'] = (sliderSettings['slide_gap'] as num).toInt();
+            }
           }
         }
       } catch (_) {
@@ -1152,8 +1227,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     return null;
   }
 
-  Future<void> _persist({bool publish = false}) async {
-    if (saving || publishing) return;
+  Future<bool> _persist({bool publish = false}) async {
+    if (saving || publishing) return false;
     setState(() { saving = !publish; publishing = publish; error = null; });
     try {
       final now = DateTime.now().toUtc().toIso8601String();
@@ -1494,17 +1569,19 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             duration: const Duration(seconds: 6),
           ));
         }
-        return;
+        return false;
       }
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(publish ? 'Published configuration synced to WordPress.' : 'Draft synced to WordPress.'),
       ));
+      return true;
     } catch (e) {
       if (mounted) {
         final message = _friendlyDesignerError(e);
         setState(() => error = message);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
+      return false;
     } finally {
       if (mounted) setState(() { saving = false; publishing = false; });
     }
@@ -2033,50 +2110,85 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ? Map<String, dynamic>.from(images.first as Map)
           : <String, dynamic>{};
       final imageUrl = (first['thumbnail'] ?? first['src'] ?? '').toString();
-      final imageHeight = (properties['product_image_height'] as num?)?.toDouble() ?? height;
+      final imageHeight = ((properties['product_image_height'] as num?)?.toDouble() ?? height).clamp(72, 500).toDouble();
+      final prices = product['prices'] is Map ? product['prices'] as Map : const {};
+      final minor = (prices['currency_minor_unit'] as num?)?.toInt() ?? 2;
+      final divisor = minor == 0 ? 1 : (minor == 1 ? 10 : 100);
+      final currency = (prices['currency_symbol'] ?? '₹').toString();
+      final rawPrice = double.tryParse((prices['price'] ?? '').toString()) ?? 0;
+      final priceText = prices.isEmpty
+          ? (product['price_html'] ?? product['price'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), '')
+          : '$currency${(rawPrice / divisor).toStringAsFixed(minor)}';
+      final regularRaw = double.tryParse((prices['regular_price'] ?? '').toString()) ?? 0;
+      final saleRaw = double.tryParse((prices['sale_price'] ?? '').toString()) ?? rawPrice;
+      final discount = regularRaw > saleRaw && regularRaw > 0 ? (((regularRaw - saleRaw) * 100) / regularRaw).round() : 0;
+      final showImage = properties['show_product_image'] != false;
+      final showTitle = properties['show_product_title'] != false;
+      final showPrice = properties['show_product_price'] != false;
+      final showDiscount = properties['show_product_discount'] != false;
+      final showWishlist = properties['show_wishlist'] != false;
+      final showShare = properties['show_share'] != false;
+      final showAddToCart = properties['show_add_to_cart'] != false;
+      if (mediaOnly) {
+        return SizedBox(
+          width: tileWidth,
+          height: imageHeight,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+            child: imageUrl.isEmpty
+                ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 34))
+                : Image.network(
+                    imageUrl,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.contain,
+                    cacheWidth: imageCacheWidth,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                  ),
+          ),
+        );
+      }
       return SizedBox(
         width: tileWidth,
-        height: imageHeight.clamp(72, 500).toDouble(),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
-          child: imageUrl.isEmpty
-              ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 34))
-              : Image.network(
-                  imageUrl,
-                  width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.contain,
-                  cacheWidth: imageCacheWidth,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.medium,
-                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
-                ),
-        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          if (showImage) SizedBox(height: imageHeight, child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+            child: imageUrl.isEmpty ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 34))
+                : Image.network(imageUrl, width: double.infinity, height: double.infinity, fit: BoxFit.contain, cacheWidth: imageCacheWidth, gaplessPlayback: true, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined))),
+          )),
+          if (showTitle) Padding(padding: const EdgeInsets.fromLTRB(8, 7, 8, 2), child: Text((product['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+          if (showPrice) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), child: Text(priceText, style: const TextStyle(fontWeight: FontWeight.w800, color: _designerPurple))),
+          if (showDiscount && discount > 0) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), child: Text('$discount% OFF', style: const TextStyle(color: Color(0xFF16734A), fontSize: 11, fontWeight: FontWeight.w700))),
+          if (showWishlist || showShare || showAddToCart) Padding(padding: const EdgeInsets.fromLTRB(6, 2, 6, 7), child: Wrap(spacing: 4, runSpacing: 2, children: [
+            if (showWishlist) IconButton(tooltip: 'Wishlist preview', visualDensity: VisualDensity.compact, onPressed: onEdit, icon: const Icon(Icons.favorite_border, size: 18)),
+            if (showShare) IconButton(tooltip: 'Share preview', visualDensity: VisualDensity.compact, onPressed: onEdit, icon: const Icon(Icons.share_outlined, size: 18)),
+            if (showAddToCart) OutlinedButton(onPressed: onEdit, style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact), child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))),
+          ])),
+        ]),
       );
     }
 
     Widget categoryTile(Map<String, dynamic> category, {double? tileWidth}) {
-      final image = category['image'] is Map
-          ? Map<String, dynamic>.from(category['image'] as Map)
-          : <String, dynamic>{};
-      final url = (image['src'] ?? '').toString();
+      final image = category['image'] is Map ? Map<String, dynamic>.from(category['image'] as Map) : <String, dynamic>{};
+      final url = (image['src'] ?? category['image_url'] ?? category['thumbnail'] ?? '').toString();
+      final imageHeight = height.clamp(40, 500).toDouble();
+      final showTitle = properties['show_category_title'] != false && properties['show_title'] != false;
+      final showCount = properties['show_category_count'] == true;
+      final name = (category['name'] ?? 'Category').toString();
+      final count = (category['count'] as num?)?.toInt();
       return SizedBox(
         width: tileWidth,
-        height: height.clamp(40, 500).toDouble(),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
-          child: url.isEmpty
-              ? const Center(child: Icon(Icons.category_outlined, size: 32))
-              : Image.network(
-                  url,
-                  width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.cover,
-                  cacheWidth: imageCacheWidth,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.category_outlined)),
-                ),
-        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(height: imageHeight, child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
+            child: url.isEmpty ? const Center(child: Icon(Icons.category_outlined, size: 32))
+                : Image.network(url, width: double.infinity, height: double.infinity, fit: BoxFit.cover, cacheWidth: imageCacheWidth, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.category_outlined))),
+          )),
+          if (!mediaOnly && showTitle) Padding(padding: const EdgeInsets.only(top: 6, left: 6, right: 6), child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: titleColor, fontSize: (properties['category_title_font_size'] as num?)?.toDouble() ?? 12, fontWeight: FontWeight.w600))),
+          if (!mediaOnly && showCount && count != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text('$count items', textAlign: TextAlign.center, style: TextStyle(color: titleColor.withValues(alpha: .7), fontSize: 10))),
+        ]),
       );
     }
 
@@ -2110,22 +2222,24 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           .where((url) => url.isNotEmpty).toList();
       if (mediaOnly) {
         final previewHeight = ((properties['gallery_height'] as num?)?.toDouble() ?? height).clamp(72, 500).toDouble();
+        if (imageUrls.length > 1) {
+          return _DesignerGalleryMediaPreview(
+            key: ValueKey('designer-gallery-media-' + component.id),
+            imageUrls: imageUrls,
+            height: previewHeight,
+            radius: radius,
+            autoplay: (properties['auto_slide'] ?? properties['gallery_autoplay']) == true,
+            interval: Duration(milliseconds: ((properties['auto_slide_interval_ms'] as num?)?.toInt() ?? ((((properties['gallery_interval_seconds'] as num?)?.toDouble() ?? 3) * 1000).round())).clamp(1000, 15000)),
+            fit: (properties['gallery_fit'] ?? 'contain').toString(),
+          );
+        }
         return SizedBox(
           width: double.infinity,
           height: previewHeight,
-          child: imageUrls.isEmpty
-              ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 42))
+          child: imageUrls.isEmpty ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 42))
               : ClipRRect(
                   borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
-                  child: Image.network(
-                    imageUrls.first,
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.contain,
-                    cacheWidth: imageCacheWidth,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
-                  ),
+                  child: Image.network(imageUrls.first, width: double.infinity, height: double.infinity, fit: BoxFit.contain, cacheWidth: imageCacheWidth, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined))),
                 ),
         );
       }
@@ -2328,8 +2442,32 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       // The Properties live preview is intentionally media-only: no title,
       // product-card surface, category label, elevation or decorative shell.
       if (isBanner) {
-        final first = imageChildren.isNotEmpty ? imageChildren.first : <String, dynamic>{'image_url': fallbackImage};
-        content = imageTile(first, tileWidth: double.infinity);
+        final mediaSlides = (imageChildren.isNotEmpty
+            ? imageChildren
+            : <Map<String, dynamic>>[if (fallbackImage.isNotEmpty) <String, dynamic>{'image_url': fallbackImage}])
+            .map((slide) => <String, dynamic>{...slide, 'title': '', 'subtitle': '', 'button_label': ''})
+            .toList();
+        if (isSlider && mediaSlides.length > 1) {
+          content = ArkDesignerBannerCarousel(
+            key: ValueKey('designer-media-banner-${component.id}'),
+            slides: mediaSlides,
+            height: height.clamp(40, 500).toDouble(),
+            radius: radius,
+            autoplay: properties['autoplay'] != false,
+            interval: Duration(milliseconds: (((properties['autoplay_seconds'] as num?)?.toDouble() ?? 4) * 1000).round().clamp(1000, 30000).toInt()),
+            pauseOnInteraction: properties['pause'] != false,
+            showDots: properties['control'] != false && properties['dots'] != false,
+            showArrows: properties['control'] != false && properties['arrows'] == true,
+            fade: properties['fade'] == true,
+            viewFraction: ((properties['view_fraction'] as num?)?.toDouble() ?? .9).clamp(.4, 1).toDouble(),
+            elevation: 0,
+            onTap: null,
+          );
+        } else {
+          content = mediaSlides.isEmpty
+              ? SizedBox(height: height, child: const Center(child: Icon(Icons.image_outlined)))
+              : imageTile(mediaSlides.first, tileWidth: double.infinity);
+        }
       } else if (isProduct && selectedPage == 'Product') {
         content = productRolePreview();
       } else if (isProduct && visibleProductItems.isNotEmpty) {
@@ -2769,7 +2907,12 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _DesignerComponentEditor(
         component: item,
         onChanged: () { if (mounted) setState(() {}); },
-        onSave: () => _persist(),
+        onSave: () async {
+          final saved = await _persist();
+          if (!saved) {
+            throw StateError(error ?? 'WordPress did not confirm this component save.');
+          }
+        },
         onDelete: () => _removeComponent(item),
         visualBuilder: () => _componentVisual(item, mediaOnly: true),
         onChooseMedia: _chooseMedia,
@@ -3571,6 +3714,61 @@ class _DesignerAppSettingsPageState extends State<_DesignerAppSettingsPage> {
   }
 }
 
+class _DesignerGalleryMediaPreview extends StatefulWidget {
+  const _DesignerGalleryMediaPreview({
+    super.key, required this.imageUrls, required this.height, required this.radius,
+    required this.autoplay, required this.interval, required this.fit,
+  });
+  final List<String> imageUrls;
+  final double height;
+  final double radius;
+  final bool autoplay;
+  final Duration interval;
+  final String fit;
+  @override
+  State<_DesignerGalleryMediaPreview> createState() => _DesignerGalleryMediaPreviewState();
+}
+
+class _DesignerGalleryMediaPreviewState extends State<_DesignerGalleryMediaPreview> {
+  late final PageController _controller;
+  Timer? _timer;
+  int _index = 0;
+  @override
+  void initState() { super.initState(); _controller = PageController(); _restartTimer(); }
+  @override
+  void didUpdateWidget(covariant _DesignerGalleryMediaPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.autoplay != widget.autoplay || oldWidget.interval != widget.interval || oldWidget.imageUrls.length != widget.imageUrls.length) _restartTimer();
+  }
+  void _restartTimer() {
+    _timer?.cancel();
+    if (!widget.autoplay || widget.imageUrls.length < 2) return;
+    _timer = Timer.periodic(widget.interval, (_) {
+      if (!mounted || !_controller.hasClients) return;
+      final next = (_index + 1) % widget.imageUrls.length;
+      _controller.animateToPage(next, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+    });
+  }
+  @override
+  void dispose() { _timer?.cancel(); _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity, height: widget.height,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(widget.radius.clamp(0, 60).toDouble()),
+      child: PageView.builder(
+        controller: _controller, itemCount: widget.imageUrls.length,
+        onPageChanged: (value) => setState(() => _index = value),
+        itemBuilder: (_, index) => Image.network(
+          widget.imageUrls[index],
+          fit: widget.fit == 'cover' ? BoxFit.cover : BoxFit.contain,
+          width: double.infinity, height: double.infinity, gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+        ),
+      ),
+    ),
+  );
+}
 class _DesignerComponentEditor extends StatefulWidget {
   const _DesignerComponentEditor({
     required this.component,
@@ -3605,6 +3803,13 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     try {
       await widget.onSave();
       return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Component was not closed because save failed: ' + _friendlyDesignerError(error))),
+        );
+      }
+      return false;
     } finally {
       if (mounted) setState(() => _savingNow = false);
     }
@@ -4259,6 +4464,11 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                     Clipboard.setData(ClipboardData(text: const JsonEncoder.withIndent('  ').convert(item.toPublishedSection())));
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Component JSON copied')));
                   },
+                ),
+                IconButton(
+                  tooltip: 'Close JSON preview',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.pop(ctx),
                 ),
               ]),
             ),
