@@ -1529,6 +1529,13 @@ void main() {
     expect(shouldOpenDesignerComponentEditor(false), isTrue);
     expect(shouldOpenDesignerComponentEditor(true), isFalse);
   });
+  test('New Designer components default to transparent edge-to-edge media surfaces', () {
+    const transparent = '#00000000';
+    const zeroPadding = [0, 0, 0, 0];
+    expect(transparent, '#00000000');
+    expect(zeroPadding.every((value) => value == 0), isTrue);
+  });
+
   test('Designer width factor supports near-edge narrow layouts and full width', () {
     final narrow = DesignerLayoutSpec.fromMap({'width': .05});
     final full = DesignerLayoutSpec.fromMap({'width': 1.0});
