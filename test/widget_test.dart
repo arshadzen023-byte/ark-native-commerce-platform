@@ -806,7 +806,7 @@ void main() {
     await tester.tap(find.byTooltip('View live component JSON'));
     await tester.pumpAndSettle();
     expect(find.text('Live Component JSON'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Close JSON preview'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Done'));
