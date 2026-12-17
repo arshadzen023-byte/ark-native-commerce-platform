@@ -1871,11 +1871,8 @@ class _StoreHomeState extends State<StoreHome> {
                         final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
                         return LayoutBuilder(builder: (context, constraints) {
                           final childWidth = renderSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-                          return Align(alignment: Alignment.centerLeft, child: SizedBox(width: childWidth, child: Card(
-                            margin: EdgeInsets.zero,
-                            elevation: childElevation,
-                            clipBehavior: Clip.antiAlias,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble())),
+                          return Align(alignment: Alignment.centerLeft, child: SizedBox(width: childWidth, child: ClipRRect(
+                            borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
                             child: InkWell(
                               onTap: () => _openDesignerChildLink(slide),
                               child: url.isEmpty
@@ -1901,14 +1898,8 @@ class _StoreHomeState extends State<StoreHome> {
                       return SizedBox(
                         width: childWidth,
                         height: height.clamp(40, 500).toDouble(),
-                        child: Card(
-                          margin: EdgeInsets.zero,
-                          color: Colors.white,
-                          elevation: childElevation.clamp(0, 12).toDouble(),
-                          clipBehavior: Clip.antiAlias,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
-                          ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
                           child: InkWell(
                             onTap: () => _openDesignerChildLink(slide),
                             child: Stack(
@@ -2064,10 +2055,8 @@ class _StoreHomeState extends State<StoreHome> {
       final categoryRowExtent = (cardHeight * (.9 / categoryAspect)).clamp(40, 600).toDouble();
       final cards = rows.map((category) {
         final image = category['image'] is Map ? (category['image'] as Map)['src']?.toString() ?? '' : '';
-        final card = Card(
-          clipBehavior: Clip.antiAlias,
-          elevation: layoutSpec.elevation.clamp(0, 12).toDouble(),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(cardRadius)),
+        final card = ClipRRect(
+          borderRadius: BorderRadius.circular(cardRadius),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
               child: image.isNotEmpty
