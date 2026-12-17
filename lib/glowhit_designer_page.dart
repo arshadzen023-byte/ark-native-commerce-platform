@@ -2064,25 +2064,42 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ? Map<String, dynamic>.from(images.first as Map)
           : <String, dynamic>{};
       final imageUrl = (first['thumbnail'] ?? first['src'] ?? '').toString();
-      final imageHeight = (properties['product_image_height'] as num?)?.toDouble() ?? height;
+      final imageHeight = ((properties['product_image_height'] as num?)?.toDouble() ?? height).clamp(72, 500).toDouble();
+      final prices = product['prices'] is Map ? product['prices'] as Map : const {};
+      final minor = (prices['currency_minor_unit'] as num?)?.toInt() ?? 2;
+      final divisor = minor == 0 ? 1 : (minor == 1 ? 10 : 100);
+      final currency = (prices['currency_symbol'] ?? '₹').toString();
+      final rawPrice = double.tryParse((prices['price'] ?? '').toString()) ?? 0;
+      final priceText = prices.isEmpty
+          ? (product['price_html'] ?? product['price'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), '')
+          : '$currency${(rawPrice / divisor).toStringAsFixed(minor)}';
+      final regularRaw = double.tryParse((prices['regular_price'] ?? '').toString()) ?? 0;
+      final saleRaw = double.tryParse((prices['sale_price'] ?? '').toString()) ?? rawPrice;
+      final discount = regularRaw > saleRaw && regularRaw > 0 ? (((regularRaw - saleRaw) * 100) / regularRaw).round() : 0;
+      final showImage = properties['show_product_image'] != false;
+      final showTitle = properties['show_product_title'] != false;
+      final showPrice = properties['show_product_price'] != false;
+      final showDiscount = properties['show_product_discount'] != false;
+      final showWishlist = properties['show_wishlist'] != false;
+      final showShare = properties['show_share'] != false;
+      final showAddToCart = properties['show_add_to_cart'] != false;
       return SizedBox(
         width: tileWidth,
-        height: imageHeight.clamp(72, 500).toDouble(),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
-          child: imageUrl.isEmpty
-              ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 34))
-              : Image.network(
-                  imageUrl,
-                  width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.contain,
-                  cacheWidth: imageCacheWidth,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.medium,
-                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
-                ),
-        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          if (showImage) SizedBox(height: imageHeight, child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+            child: imageUrl.isEmpty ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 34))
+                : Image.network(imageUrl, width: double.infinity, height: double.infinity, fit: BoxFit.contain, cacheWidth: imageCacheWidth, gaplessPlayback: true, filterQuality: FilterQuality.medium, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined))),
+          )),
+          if (showTitle) Padding(padding: const EdgeInsets.fromLTRB(8, 7, 8, 2), child: Text((product['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+          if (showPrice) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), child: Text(priceText, style: const TextStyle(fontWeight: FontWeight.w800, color: _designerPurple))),
+          if (showDiscount && discount > 0) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), child: Text('$discount% OFF', style: const TextStyle(color: Color(0xFF16734A), fontSize: 11, fontWeight: FontWeight.w700))),
+          if (showWishlist || showShare || showAddToCart) Padding(padding: const EdgeInsets.fromLTRB(6, 2, 6, 7), child: Wrap(spacing: 4, runSpacing: 2, children: [
+            if (showWishlist) IconButton(tooltip: 'Wishlist preview', visualDensity: VisualDensity.compact, onPressed: onEdit, icon: const Icon(Icons.favorite_border, size: 18)),
+            if (showShare) IconButton(tooltip: 'Share preview', visualDensity: VisualDensity.compact, onPressed: onEdit, icon: const Icon(Icons.share_outlined, size: 18)),
+            if (showAddToCart) OutlinedButton(onPressed: onEdit, style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact), child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))),
+          ])),
+        ]),
       );
     }
 
