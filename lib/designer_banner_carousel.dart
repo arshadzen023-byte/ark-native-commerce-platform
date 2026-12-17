@@ -194,7 +194,7 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
                 ),
               ),
           ]),
-        ));
+        );
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: widget.viewFraction < 1 ? 5 : 8),
           child: widget.fade
