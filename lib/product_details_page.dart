@@ -279,10 +279,18 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final allowZoom = config['allow_zoom'] != false;
     final showDots = config['show_dots'] != false;
     final showImageCount = config['show_image_count'] != false;
+    final galleryRadius = ((config['gallery_border_radius'] ?? config['border_radius'] ?? 0) as num)
+        .toDouble().clamp(0, 60).toDouble();
     if (images.isEmpty) {
-      return Container(height: height, alignment: Alignment.center,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: const Icon(Icons.image_outlined, size: 64));
+      return Container(
+        height: height,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(galleryRadius),
+        ),
+        child: const Icon(Icons.image_outlined, size: 64),
+      );
     }
     return Column(children: [
       SizedBox(
@@ -296,10 +304,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
             return GestureDetector(
               onTap: allowZoom ? () => _openImage(index) : null,
               child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+                key: ValueKey('product-gallery-image-$index'),
+                margin: EdgeInsets.zero,
+                decoration: BoxDecoration(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(galleryRadius),
+                ),
                 child: Stack(fit: StackFit.expand, children: [
-                  ClipRRect(borderRadius: BorderRadius.circular(18),
+                  ClipRRect(borderRadius: BorderRadius.circular(galleryRadius),
                     child: Image.network(src, fit: fit,
                       cacheWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(480, 1200).toInt(),
                       gaplessPlayback: true,
