@@ -2618,7 +2618,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (title.isNotEmpty || (countdownEnabled && countdownExpiry != null))
+                  if (!mediaOnly && (title.isNotEmpty || (countdownEnabled && countdownExpiry != null)))
                     Padding(
                       padding: EdgeInsets.only(
                         bottom: ((properties['title_bottom_spacing'] as num?)?.toDouble() ?? 4).clamp(0, 60).toDouble(),
