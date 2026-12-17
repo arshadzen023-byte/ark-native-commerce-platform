@@ -139,3 +139,12 @@ component section on every page, not only Product. Section Alignment (Left,
 Center, Right) is applied consistently in preview. `max_cross_axis_extent`
 continues to constrain individual child tiles, independently of section width.
 The same width factor is consumed by the published native section renderer.
+
+
+### Width Publish minimum
+
+The Designer Width slider supports 5%–100%. WordPress publish sanitization must
+preserve the full 5–100 range rather than silently raising values below 10% to
+10%; the app's preview and published renderers both consume the same
+`width_pct` value. Section alignment (Left/Center/Right) applies to Banner,
+Category and Product collection sections, including the dedicated Product page.
