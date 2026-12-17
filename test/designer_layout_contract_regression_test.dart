@@ -91,4 +91,16 @@ void main() {
     expect(spec.childWidthFor(available, fallbackMaxCrossAxisExtent: 600), 340);
   });
 
+  test('full-width media sections default to zero horizontal inset', () {
+    final spec = DesignerLayoutSpec.fromMap({'width': 1.0});
+    expect(spec.widthFactor, 1.0);
+    expect(spec.padding.left, 0);
+    expect(spec.padding.right, 0);
+    expect(spec.padding.top, 12);
+    expect(spec.padding.bottom, 12);
+    expect(spec.childWidthFor(360), 360);
+    final aliases = spec.canonicalAliases();
+    expect(aliases['width_pct'], 100.0);
+  });
+
 }
