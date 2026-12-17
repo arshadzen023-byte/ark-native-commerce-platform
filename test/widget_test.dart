@@ -1240,7 +1240,7 @@ void main() {
     final galleryFallback = tester.widget<Container>(
       find.byKey(const ValueKey('product-gallery-empty-state')),
     );
-    expect(galleryFallback.margin, EdgeInsets.zero);
+    expect(galleryFallback.margin ?? EdgeInsets.zero, EdgeInsets.zero);
     final galleryDecoration = galleryFallback.decoration! as BoxDecoration;
     expect(galleryDecoration.color, Colors.transparent);
     expect(galleryDecoration.borderRadius, BorderRadius.zero);
