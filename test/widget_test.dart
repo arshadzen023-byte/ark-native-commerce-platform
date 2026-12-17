@@ -1216,12 +1216,12 @@ void main() {
     expect(find.text('PS-991'), findsOneWidget);
   });
 
-  testWidgets('Product Gallery image surface is transparent and has no default card margin', (tester) async {
+  testWidgets('Product Gallery empty state uses a transparent surface without network requests', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
       product: {
         'id': 997,
         'name': 'Edge-to-edge Gallery',
-        'images': [{'src': 'https://example.invalid/gallery.jpg'}],
+        'images': <Map<String, dynamic>>[],
       },
       designerSections: const [
         {
@@ -1235,14 +1235,16 @@ void main() {
       isWishlisted: false,
       onWishlist: () {},
     )));
-    await tester.pump();
-    final galleryImage = tester.widget<Container>(
-      find.byKey(const ValueKey('product-gallery-image-0')),
+    await tester.pumpAndSettle();
+
+    final galleryFallback = tester.widget<Container>(
+      find.byKey(const ValueKey('product-gallery-empty-state')),
     );
-    expect(galleryImage.margin, EdgeInsets.zero);
-    final decoration = galleryImage.decoration! as BoxDecoration;
-    expect(decoration.color, Colors.transparent);
-    expect(decoration.borderRadius, BorderRadius.zero);
+    expect(galleryFallback.margin, EdgeInsets.zero);
+    final galleryDecoration = galleryFallback.decoration! as BoxDecoration;
+    expect(galleryDecoration.color, Colors.transparent);
+    expect(galleryDecoration.borderRadius, BorderRadius.zero);
+
     final section = tester.widget<Container>(
       find.byKey(const ValueKey('product-designer-section-0')),
     );
@@ -1291,14 +1293,17 @@ void main() {
     final viewportWidth = MediaQuery.of(
       tester.element(find.byKey(const ValueKey('product-designer-section-layout-test'))),
     ).size.width;
-    final expectedWidth = DesignerLayoutSpec.fromMap({
+    final expectedContentWidth = DesignerLayoutSpec.fromMap({
       'width_pct': 60,
       'margin_left': 10,
       'margin_right': 20,
     }).childWidthFor(
       (viewportWidth - 30).clamp(0, viewportWidth).toDouble(),
     );
-    expect(renderedWidth, closeTo(expectedWidth, 1));
+    // Container's measured outer size includes its EdgeInsets margin. Its
+    // explicit width is the content width; getSize() includes the 10 + 20 px.
+    expect(section.width, closeTo(expectedContentWidth, 1));
+    expect(renderedWidth, closeTo(expectedContentWidth + 30, 1));
     expect(renderedWidth, lessThan(viewportWidth));
   });
 
