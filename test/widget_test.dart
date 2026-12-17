@@ -1039,6 +1039,35 @@ void main() {
     expect(published['card_width'], .82);
   });
 
+  test('Product filters serialize canonical source keys and category/tag IDs', () {
+    DesignerComponent makeProduct(String source, {int sourceId = 0}) => DesignerComponent(
+      id: 'source-$source',
+      type: 'Product',
+      title: 'Filtered products',
+      layout: 'Product Grid',
+      properties: {
+        'designer_component_type': 'product_grid',
+        'source': source,
+        'source_id': sourceId,
+      },
+    );
+
+    final newArrival = makeProduct('new_arrival').toPublishedSection();
+    expect(newArrival['source'], 'new_arrival');
+
+    // Old saved designs may still carry the former on_sale key.
+    final sale = makeProduct('on_sale').toPublishedSection();
+    expect(sale['source'], 'sale');
+
+    final tag = makeProduct('tag', sourceId: 23).toPublishedSection();
+    expect(tag['source'], 'tag');
+    expect(tag['tag_id'], 23);
+
+    final category = makeProduct('category', sourceId: 17).toPublishedSection();
+    expect(category['source'], 'category');
+    expect(category['category_id'], 17);
+  });
+
   test('Product Slider and Product Scroll publish distinct canonical roles', () {
     final slider = DesignerComponent(
       id: 'product-slider',
