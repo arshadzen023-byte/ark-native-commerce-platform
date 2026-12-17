@@ -808,10 +808,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       _ => FontWeight.bold,
     };
     return LayoutBuilder(builder: (context, constraints) {
-      // Product-page sections share the Designer's same default full-width
-      // rule and a 600 px maximum; narrow phones still use the complete width.
-      final contentAvailableWidth = (constraints.maxWidth - spec.margin.horizontal)
-          .clamp(0.0, constraints.maxWidth).toDouble();
+      // Product-page sections share the Designer's same viewport-based
+      // width rule and can reach the app's available outer edges.
       // This Product page LayoutBuilder sits inside SafeArea/ListView padding,
       // so the available constraints are already narrower than MediaQuery.
       // The section itself must apply Width to the true viewport minus margins.
