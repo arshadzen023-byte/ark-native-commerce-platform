@@ -1546,7 +1546,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'title_font_weight': 'bold',
         'title_text_align': 'left',
         'title_max_lines': 2,
-        'padding_top': 12.0, 'padding_bottom': 12.0, 'padding_left': 12.0, 'padding_right': 12.0,
+        'padding_top': 0.0, 'padding_bottom': 0.0, 'padding_left': 0.0, 'padding_right': 0.0,
         'margin_top': 0.0, 'margin_bottom': 0.0, 'margin_left': 0.0, 'margin_right': 0.0,
         'height': 180.0, 'width': 1.0, 'max_cross_axis_extent': 300.0,
         'main_axis_spacing': 10.0, 'cross_axis_spacing': 10.0, 'horizontal_spacing': 0.0, 'border_radius': 16.0,
@@ -2012,14 +2012,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       return SizedBox(
         width: tileWidth,
         height: height.clamp(40, 500).toDouble(),
-        child: Card(
-          margin: EdgeInsets.zero,
-          color: _designerSurface,
-          elevation: childElevation.clamp(0, 12).toDouble(),
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
-          ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
           child: Stack(fit: StackFit.expand, children: [
             image,
             if ((child['title'] ?? '').toString().isNotEmpty)
@@ -2054,19 +2048,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       return SizedBox(
         width: tileWidth,
         height: tileHeight.clamp(72, 700).toDouble(),
-        child: Card(
-          margin: EdgeInsets.zero,
-          color: _color((properties['card_background'] ?? '#FFFFFF').toString()),
-          clipBehavior: Clip.antiAlias,
-          elevation: childElevation.clamp(0, 12).toDouble(),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius.clamp(0, 60).toDouble())),
-          child: InkWell(
+        child: InkWell(
             onTap: onEdit,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (properties['show_product_image'] != false)
                 SizedBox(height: imageHeight.clamp(72, 360).toDouble(), child: Stack(fit: StackFit.expand, children: [
                   Container(
-                    color: Colors.white,
+                    color: Colors.transparent,
                     child: imageUrl.isEmpty
                       ? const Icon(Icons.shopping_bag_outlined, size: 34)
                       : Image.network(imageUrl, fit: BoxFit.contain, cacheWidth: imageCacheWidth,
@@ -2115,12 +2103,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       return SizedBox(
         width: tileWidth,
         height: height.clamp(40, 500).toDouble(),
-        child: Card(
-          margin: EdgeInsets.zero,
-          color: _designerSurface,
-          clipBehavior: Clip.antiAlias,
-          elevation: childElevation.clamp(0, 12).toDouble(),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble())),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
           child: Column(children: [
             Expanded(child: SizedBox(width: double.infinity, child: url.isEmpty
               ? const Icon(Icons.category_outlined, size: 32)
@@ -2594,14 +2578,12 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final availableWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width - 24;
-        final productPageSection = selectedPage == 'Product';
         final sectionAvailableWidth = (availableWidth - margin.horizontal).clamp(0, availableWidth).toDouble();
-        final sectionWidth = productPageSection
-            ? layoutSpec.childWidthFor(sectionAvailableWidth, fallbackMaxCrossAxisExtent: 600)
-            : sectionAvailableWidth;
-        final sectionAlignment = productPageSection
-            ? designerSectionAlignment(properties['alignment'])
-            : Alignment.center;
+        // Width controls the complete component shell on every page. Child
+        // Max Cross Axis Extent remains an independent per-item constraint.
+        final sectionWidth = (sectionAvailableWidth * layoutSpec.widthFactor)
+            .clamp(0, sectionAvailableWidth).toDouble();
+        final sectionAlignment = designerSectionAlignment(properties['alignment']);
         return Align(
           alignment: sectionAlignment,
           child: Container(
@@ -4400,7 +4382,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                 ListView(padding: const EdgeInsets.all(14), children: [
                   _section('Dimension', [
                     _slider('Height', 'height', min: 40, max: 500),
-                    _slider('Width', 'width', min: .25, max: 1),
+                    _slider('Width', 'width', min: .05, max: 1),
                     _slider('Max Cross Axis Extent', 'max_cross_axis_extent', min: 80, max: 600),
                     _slider('Main Axis Spacing', 'main_axis_spacing', max: 60),
                     _slider('Cross Axis Spacing', 'cross_axis_spacing', max: 60),
