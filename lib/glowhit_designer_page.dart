@@ -2129,6 +2129,27 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final showWishlist = properties['show_wishlist'] != false;
       final showShare = properties['show_share'] != false;
       final showAddToCart = properties['show_add_to_cart'] != false;
+      if (mediaOnly) {
+        return SizedBox(
+          width: tileWidth,
+          height: imageHeight,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+            child: imageUrl.isEmpty
+                ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 34))
+                : Image.network(
+                    imageUrl,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.contain,
+                    cacheWidth: imageCacheWidth,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                  ),
+          ),
+        );
+      }
       return SizedBox(
         width: tileWidth,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
@@ -2421,9 +2442,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       // The Properties live preview is intentionally media-only: no title,
       // product-card surface, category label, elevation or decorative shell.
       if (isBanner) {
-        final mediaSlides = imageChildren.isNotEmpty
+        final mediaSlides = (imageChildren.isNotEmpty
             ? imageChildren
-            : <Map<String, dynamic>>[if (fallbackImage.isNotEmpty) <String, dynamic>{'image_url': fallbackImage}];
+            : <Map<String, dynamic>>[if (fallbackImage.isNotEmpty) <String, dynamic>{'image_url': fallbackImage}])
+            .map((slide) => <String, dynamic>{...slide, 'title': '', 'subtitle': '', 'button_label': ''})
+            .toList();
         if (isSlider && mediaSlides.length > 1) {
           content = ArkDesignerBannerCarousel(
             key: ValueKey('designer-media-banner-${component.id}'),
