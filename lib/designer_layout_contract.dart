@@ -147,9 +147,13 @@ class DesignerLayoutSpec {
     final safeAvailable = availableWidth.isFinite
         ? math.max(0.0, availableWidth)
         : (maxCrossAxisExtent ?? fallbackMaxCrossAxisExtent ?? 0);
-    final proposed = safeAvailable * widthFactor;
+    // Width is applied once to the component section shell. Child width is
+    // controlled independently by Max Cross Axis Extent (and carousel
+    // viewportFraction / product card_width), avoiding accidental squaring
+    // of the Width percentage.
+    final proposed = safeAvailable;
     final maximum = maxCrossAxisExtent ?? fallbackMaxCrossAxisExtent ?? safeAvailable;
-    return math.min(math.min(proposed, maximum), safeAvailable).toDouble();
+    return math.min(proposed, math.min(maximum, safeAvailable)).toDouble();
   }
 
   /// Emits paired legacy aliases with one exact effective value.
