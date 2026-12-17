@@ -599,7 +599,7 @@ void main() {
 
     expect(productList['type'], 'product_list');
     expect(productList['layout_variant'], 'list');
-    expect(productList['source'], 'latest');
+    expect(productList['source'], 'new_arrival');
   });
 
   test('Show all categories and Product Tag selection keep their published filters', () {
