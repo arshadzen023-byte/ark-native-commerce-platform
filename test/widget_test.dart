@@ -1529,6 +1529,15 @@ void main() {
     expect(shouldOpenDesignerComponentEditor(false), isTrue);
     expect(shouldOpenDesignerComponentEditor(true), isFalse);
   });
+  test('Designer width factor supports near-edge narrow layouts and full width', () {
+    final narrow = DesignerLayoutSpec.fromMap({'width': .05});
+    final full = DesignerLayoutSpec.fromMap({'width': 1.0});
+    expect(narrow.widthFactor, .05);
+    expect(narrow.childWidthFor(400, fallbackMaxCrossAxisExtent: 600), 20);
+    expect(full.widthFactor, 1.0);
+    expect(full.childWidthFor(400, fallbackMaxCrossAxisExtent: 600), 400);
+  });
+
   test('Product card preview height separates image height from card content', () {
     expect(productCardPreviewHeight({
       'product_image_height': 180,
