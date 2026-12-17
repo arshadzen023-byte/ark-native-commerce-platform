@@ -1833,9 +1833,9 @@ class _StoreHomeState extends State<StoreHome> {
         final bannerGridRows = (bannerGridSlides.length / bannerGridColumns).ceil().clamp(1, 40);
         final bannerGridHeight = bannerGridRowExtent * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
         return Align(
-          alignment: Alignment.center,
+          alignment: designerSectionAlignment(config['alignment']),
           child: Container(
-            // Width belongs to each child image/card, not the section shell.
+            // Width is applied to the complete Banner section; children are sized independently.
             width: ((MediaQuery.of(context).size.width - sectionMargin.horizontal)
                 .clamp(0, MediaQuery.of(context).size.width).toDouble() * renderSpec.widthFactor),
             margin: sectionMargin,
@@ -2077,9 +2077,11 @@ class _StoreHomeState extends State<StoreHome> {
         );
         return card;
       }).toList();
-      return Container(
-        width: ((MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble() * layoutSpec.widthFactor),
-        margin: margin,
+      return Align(
+        alignment: designerSectionAlignment(config['alignment']),
+        child: Container(
+          width: ((MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble() * layoutSpec.widthFactor),
+          margin: margin,
         decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
           image: backgroundImageUrl.isNotEmpty
@@ -2148,6 +2150,7 @@ class _StoreHomeState extends State<StoreHome> {
               ),
             ),
         ]),
+        ),
       );
     }
 
@@ -2181,9 +2184,11 @@ class _StoreHomeState extends State<StoreHome> {
         height: liveProductCardHeight,
         child: productCard(product, radius: cardRadius, elevation: cardElevation, settings: config),
       )).toList();
-      return Container(
-        width: ((MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble() * layoutSpec.widthFactor),
-        margin: margin,
+      return Align(
+        alignment: designerSectionAlignment(config['alignment']),
+        child: Container(
+          width: ((MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble() * layoutSpec.widthFactor),
+          margin: margin,
         decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
           image: backgroundImageUrl.isNotEmpty
@@ -2251,6 +2256,7 @@ class _StoreHomeState extends State<StoreHome> {
               ),
             ),
         ]),
+        ),
       );
     }
     return const SizedBox.shrink();
