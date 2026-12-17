@@ -1930,7 +1930,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   }
 
 
-  Widget _componentVisual(DesignerComponent component, {bool compact = false, VoidCallback? onEdit}) {
+  Widget _componentVisual(DesignerComponent component, {bool compact = false, bool mediaOnly = false, VoidCallback? onEdit}) {
     final imageCacheWidth = (MediaQuery.of(context).size.width *
         MediaQuery.of(context).devicePixelRatio).round().clamp(320, 2048);
     final properties = component.properties;
@@ -1962,8 +1962,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final radius = layoutSpec.borderRadius;
     final childElevation = layoutSpec.elevation;
     final maxChildWidth = layoutSpec.maxCrossAxisExtent ?? (component.type == 'Category' ? 180 : component.type == 'Product' ? 174 : double.infinity);
-    final margin = layoutSpec.margin;
-    final padding = layoutSpec.padding;
+    final margin = mediaOnly ? EdgeInsets.zero : layoutSpec.margin;
+    final padding = mediaOnly ? EdgeInsets.zero : layoutSpec.padding;
     final isBanner = component.type == 'Banner';
     final isProduct = component.type == 'Product';
     final isCategory = component.type == 'Category';
@@ -2108,6 +2108,27 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final imageUrls = sampleImages.whereType<Map>()
           .map((image) => (image['thumbnail'] ?? image['src'] ?? '').toString())
           .where((url) => url.isNotEmpty).toList();
+      if (mediaOnly) {
+        final previewHeight = ((properties['gallery_height'] as num?)?.toDouble() ?? height).clamp(72, 500).toDouble();
+        return SizedBox(
+          width: double.infinity,
+          height: previewHeight,
+          child: imageUrls.isEmpty
+              ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 42))
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
+                  child: Image.network(
+                    imageUrls.first,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.contain,
+                    cacheWidth: imageCacheWidth,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                  ),
+                ),
+        );
+      }
       final prices = sample['prices'] is Map ? sample['prices'] as Map : const {};
       final minor = (prices['currency_minor_unit'] as num?)?.toInt() ?? 2;
       final divisor = minor == 0 ? 1 : (minor == 1 ? 10 : 100);
@@ -2303,7 +2324,24 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     }
 
     Widget content;
-    if (isBanner) {
+    if (mediaOnly) {
+      // The Properties live preview is intentionally media-only: no title,
+      // product-card surface, category label, elevation or decorative shell.
+      if (isBanner) {
+        final first = imageChildren.isNotEmpty ? imageChildren.first : <String, dynamic>{'image_url': fallbackImage};
+        content = imageTile(first, tileWidth: double.infinity);
+      } else if (isProduct && selectedPage == 'Product') {
+        content = productRolePreview();
+      } else if (isProduct && visibleProductItems.isNotEmpty) {
+        content = productTile(visibleProductItems.first, tileWidth: double.infinity);
+      } else if (isCategory && categoryItems.isNotEmpty) {
+        content = categoryTile(categoryItems.first, tileWidth: double.infinity);
+      } else if (imageChildren.isNotEmpty) {
+        content = imageTile(imageChildren.first, tileWidth: double.infinity);
+      } else {
+        content = SizedBox(height: height.clamp(72, 500).toDouble(), child: const Center(child: Icon(Icons.image_outlined, size: 42)));
+      }
+    } else if (isBanner) {
       final slides = imageChildren.isEmpty ? <Map<String, dynamic>>[{'image_url': '', 'title': ''}] : imageChildren;
       if (isSlider) {
         content = LayoutBuilder(builder: (context, constraints) {
@@ -2514,7 +2552,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       );
     }
 
-    final title = (properties['show_title'] == false) ? '' : component.title;
+    final title = mediaOnly || (properties['show_title'] == false) ? '' : component.title;
     final countdownEnabled = properties['countdown_enabled'] == true;
     final countdownExpiry = DateTime.tryParse((properties['countdown_time'] ?? '').toString());
     final titleFontSize = compact ? 12.0 : (properties['title_font_size'] as num?)?.toDouble() ?? 18.0;
@@ -2557,7 +2595,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             margin: margin,
             padding: padding,
             decoration: BoxDecoration(
-              color: (properties['background_image_url'] ?? '').toString().isNotEmpty
+              color: mediaOnly || (properties['background_image_url'] ?? '').toString().isNotEmpty
                   ? Colors.transparent
                   : bg,
               image: (properties['background_image_url'] ?? '').toString().isNotEmpty
