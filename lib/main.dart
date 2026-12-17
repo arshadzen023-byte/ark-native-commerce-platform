@@ -1167,10 +1167,11 @@ class _StoreHomeState extends State<StoreHome> {
     final regularMinor = int.tryParse((cardPrices['regular_price'] ?? p['regular_price'] ?? '').toString()) ?? 0;
     final saleMinor = int.tryParse((cardPrices['sale_price'] ?? p['sale_price'] ?? '').toString()) ?? 0;
     final cardDiscount = regularMinor > 0 && saleMinor > 0 && saleMinor < regularMinor ? (((regularMinor - saleMinor) * 100) / regularMinor).round() : 0;
-    return Card(
+    return Material(
+      color: Colors.transparent,
+      elevation: 0,
       clipBehavior: Clip.antiAlias,
-      elevation: elevation.clamp(0, 12).toDouble(),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius.clamp(0, 60).toDouble())),
+      borderRadius: BorderRadius.circular(radius.clamp(0, 60).toDouble()),
       child: InkWell(
         onTap: () {
           _rememberRecentlyViewed(p);
@@ -1188,7 +1189,7 @@ class _StoreHomeState extends State<StoreHome> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (showCardImage) SizedBox(height: productImageHeight, child: Stack(fit: StackFit.expand, children: [
             Container(
-              color: Colors.white,
+              color: Colors.transparent,
               child: imageUrl(p).isEmpty
                 ? const Icon(Icons.image_outlined, size: 44, color: Colors.black26)
                 : Image.network(imageUrl(p), fit: BoxFit.contain,
@@ -1835,8 +1836,8 @@ class _StoreHomeState extends State<StoreHome> {
           alignment: Alignment.center,
           child: Container(
             // Width belongs to each child image/card, not the section shell.
-            width: (MediaQuery.of(context).size.width - sectionMargin.horizontal)
-                .clamp(0, MediaQuery.of(context).size.width).toDouble(),
+            width: ((MediaQuery.of(context).size.width - sectionMargin.horizontal)
+                .clamp(0, MediaQuery.of(context).size.width).toDouble() * renderSpec.widthFactor),
             margin: sectionMargin,
             decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
@@ -2088,7 +2089,7 @@ class _StoreHomeState extends State<StoreHome> {
         return card;
       }).toList();
       return Container(
-        width: (MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble(),
+        width: ((MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble() * layoutSpec.widthFactor),
         margin: margin,
         decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
@@ -2192,7 +2193,7 @@ class _StoreHomeState extends State<StoreHome> {
         child: productCard(product, radius: cardRadius, elevation: cardElevation, settings: config),
       )).toList();
       return Container(
-        width: (MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble(),
+        width: ((MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble() * layoutSpec.widthFactor),
         margin: margin,
         decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
