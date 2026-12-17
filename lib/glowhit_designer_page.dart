@@ -479,9 +479,10 @@ class DesignerComponent {
     final width = layoutSpec.widthFactor;
     final showAllCategories = values['show_all_categories'] == true;
     final rawSource = (values['source'] ?? 'latest').toString();
+    // `new_arrival` is a first-class WordPress/native filter. Keep it distinct
+    // from `latest`; only the historical `on_sale` input is normalized to `sale`.
     final publishedSource = switch (rawSource) {
       'on_sale' => 'sale',
-      'new_arrival' => 'latest',
       _ => rawSource,
     };
     final sourceId = (values['source_id'] as num?)?.toInt() ??
@@ -550,7 +551,7 @@ class DesignerComponent {
       'layout_variant': storedVariant,
       'title': title.trim(),
       'visible': enabled && values['visible'] != false,
-      'section_background': values['background_color'] ?? values['section_background'] ?? '#FFFFFF',
+      'section_background': values['background_color'] ?? values['section_background'] ?? '#00000000',
       'text_color': values['title_color'] ?? values['text_color'] ?? '#24212B',
       ...layoutSpec.canonicalAliases(),
       'width': width,
@@ -1528,7 +1529,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       title: 'New $type component',
       layout: selectedLayout,
       properties: <String, dynamic>{
-        'background_color': '#FFFFFF',
+        'background_color': '#00000000',
         'title_color': '#241D33',
         'description': '',
         'show_title': true,
@@ -1545,7 +1546,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'title_font_weight': 'bold',
         'title_text_align': 'left',
         'title_max_lines': 2,
-        'padding_top': 12.0, 'padding_bottom': 12.0, 'padding_left': 12.0, 'padding_right': 12.0,
+        'padding_top': 0.0, 'padding_bottom': 0.0, 'padding_left': 0.0, 'padding_right': 0.0,
         'margin_top': 0.0, 'margin_bottom': 0.0, 'margin_left': 0.0, 'margin_right': 0.0,
         'height': 180.0, 'width': 1.0, 'max_cross_axis_extent': 300.0,
         'main_axis_spacing': 10.0, 'cross_axis_spacing': 10.0, 'horizontal_spacing': 0.0, 'border_radius': 16.0,
@@ -1555,7 +1556,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'fade': false, 'pause': true, 'dots': true, 'arrows': true,
         'view_fraction': .9,
         'children': <dynamic>[],
-        'section_background': '#FFFFFF',
+        'section_background': '#00000000',
         'text_color': '#241D33',
         'height_px': 180.0,
         'width_pct': 100.0,
@@ -1626,7 +1627,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'show_product_discount': true,
         'title_font_size': 24,
         'price_font_size': 27,
-        'background_color': '#FFFFFF',
+        'background_color': '#00000000',
         'title_color': '#24212B',
         'text_color': '#24212B',
       });
@@ -1929,11 +1930,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   }
 
 
-  Widget _componentVisual(DesignerComponent component, {bool compact = false, VoidCallback? onEdit}) {
+  Widget _componentVisual(DesignerComponent component, {bool compact = false, bool mediaOnly = false, VoidCallback? onEdit}) {
     final imageCacheWidth = (MediaQuery.of(context).size.width *
         MediaQuery.of(context).devicePixelRatio).round().clamp(320, 2048);
     final properties = component.properties;
-    final bg = _color((properties['background_color'] ?? properties['section_background'] ?? '#FFFFFF').toString());
+    final bg = _color((properties['background_color'] ?? properties['section_background'] ?? '#00000000').toString());
     final titleColor = _color((properties['title_color'] ?? properties['text_color'] ?? '#24212B').toString());
     final rawChildren = properties['children'] is List ? properties['children'] as List : const <dynamic>[];
     final activeChildren = rawChildren.where((child) => child is Map && child['active'] != false).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
@@ -1961,8 +1962,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final radius = layoutSpec.borderRadius;
     final childElevation = layoutSpec.elevation;
     final maxChildWidth = layoutSpec.maxCrossAxisExtent ?? (component.type == 'Category' ? 180 : component.type == 'Product' ? 174 : double.infinity);
-    final margin = layoutSpec.margin;
-    final padding = layoutSpec.padding;
+    final margin = mediaOnly ? EdgeInsets.zero : layoutSpec.margin;
+    final padding = mediaOnly ? EdgeInsets.zero : layoutSpec.padding;
     final isBanner = component.type == 'Banner';
     final isProduct = component.type == 'Product';
     final isCategory = component.type == 'Category';
@@ -2002,132 +2003,79 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       return (category['parent'] as num?)?.toInt() == parentCategoryId;
     }).take(categoryPreviewLimit).toList();
 
+    // Media-only property preview: show actual Banner, Product and
+    // Category images without decorative card shells, labels, prices or actions.
     Widget imageTile(Map<String, dynamic> child, {double? tileWidth}) {
       final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
-      final image = url.isEmpty
-          ? Container(color: titleColor.withValues(alpha: .08), child: const Icon(Icons.image_outlined))
-          : Image.network(url, width: double.infinity, height: double.infinity, fit: BoxFit.cover, cacheWidth: imageCacheWidth, gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => Container(color: titleColor.withValues(alpha: .08), child: const Icon(Icons.broken_image_outlined)));
       return SizedBox(
         width: tileWidth,
         height: height.clamp(40, 500).toDouble(),
-        child: Card(
-          margin: EdgeInsets.zero,
-          color: _designerSurface,
-          elevation: childElevation.clamp(0, 12).toDouble(),
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
-          ),
-          child: Stack(fit: StackFit.expand, children: [
-            image,
-            if ((child['title'] ?? '').toString().isNotEmpty)
-              Align(alignment: Alignment.bottomCenter, child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                color: Colors.black.withValues(alpha: .52),
-                child: Text(child['title'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
-              )),
-          ]),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+          child: url.isEmpty
+              ? const Center(child: Icon(Icons.image_outlined))
+              : Image.network(
+                  url,
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.cover,
+                  cacheWidth: imageCacheWidth,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                ),
         ),
       );
     }
 
     Widget productTile(Map<String, dynamic> product, {double? tileWidth}) {
       final images = product['images'] is List ? product['images'] as List : const [];
-      final first = images.isNotEmpty && images.first is Map ? Map<String, dynamic>.from(images.first as Map) : <String, dynamic>{};
+      final first = images.isNotEmpty && images.first is Map
+          ? Map<String, dynamic>.from(images.first as Map)
+          : <String, dynamic>{};
       final imageUrl = (first['thumbnail'] ?? first['src'] ?? '').toString();
-      final name = (product['name'] ?? 'Product').toString();
-      final prices = product['prices'] is Map ? Map<String, dynamic>.from(product['prices'] as Map) : <String, dynamic>{};
-      final minor = (prices['currency_minor_unit'] as num?)?.toInt() ?? 2;
-      final raw = double.tryParse((prices['price'] ?? '').toString()) ?? 0;
-      final divisor = minor == 0 ? 1 : (minor == 1 ? 10 : 100);
-      final amount = prices.isEmpty ? (product['price_html'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), '') :
-        '${prices['currency_symbol'] ?? '₹'}${(raw / divisor).toStringAsFixed(minor)}';
       final imageHeight = (properties['product_image_height'] as num?)?.toDouble() ?? height;
-      final tileHeight = productCardPreviewHeight(properties, height);
-      final regular = double.tryParse((prices['regular_price'] ?? '').toString()) ?? 0;
-      final sale = double.tryParse((prices['sale_price'] ?? '').toString()) ?? 0;
-      final discount = regular > 0 && sale > 0 && sale < regular ? (((regular - sale) * 100) / regular).round() : 0;
       return SizedBox(
         width: tileWidth,
-        height: tileHeight.clamp(72, 700).toDouble(),
-        child: Card(
-          margin: EdgeInsets.zero,
-          color: _color((properties['card_background'] ?? '#FFFFFF').toString()),
-          clipBehavior: Clip.antiAlias,
-          elevation: childElevation.clamp(0, 12).toDouble(),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius.clamp(0, 60).toDouble())),
-          child: InkWell(
-            onTap: onEdit,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (properties['show_product_image'] != false)
-                SizedBox(height: imageHeight.clamp(72, 360).toDouble(), child: Stack(fit: StackFit.expand, children: [
-                  Container(
-                    color: Colors.white,
-                    child: imageUrl.isEmpty
-                      ? const Icon(Icons.shopping_bag_outlined, size: 34)
-                      : Image.network(imageUrl, fit: BoxFit.contain, cacheWidth: imageCacheWidth,
-                          gaplessPlayback: true, filterQuality: FilterQuality.medium,
-                          errorBuilder: (_, __, ___) => Container(color: _designerField, child: const Icon(Icons.broken_image_outlined))),
-                  ),
-                  if (properties['show_wishlist'] != false || properties['show_share'] != false)
-                    Positioned(
-                      right: 4, top: 4,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (properties['show_wishlist'] != false)
-                          IconButton.filledTonal(onPressed: onEdit, icon: const Icon(Icons.favorite_border)),
-                        if (properties['show_share'] != false)
-                          IconButton.filledTonal(onPressed: onEdit, icon: const Icon(Icons.share_outlined)),
-                      ]),
-                    ),
-                  if (properties['show_product_discount'] != false && discount > 0)
-                    Positioned(left: 7, top: 7, child: DecoratedBox(
-                      decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(6)),
-                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                        child: Text('$discount% OFF', style: const TextStyle(color: Color(0xFF16734A), fontSize: 10, fontWeight: FontWeight.w800))),
-                    )),
-                ])),
-              if (properties['show_product_title'] != false)
-                Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2),
-                  child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: _color((properties['product_title_color'] ?? properties['title_color'] ?? '#24212B').toString()), fontSize: (properties['product_title_font_size'] as num?)?.toDouble() ?? 12, fontWeight: FontWeight.w600))),
-              if (properties['show_product_price'] != false)
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 9),
-                  child: Text(amount, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: _color((properties['price_color'] ?? '#7650B8').toString()), fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 14, fontWeight: FontWeight.w800))),
-              if (properties['show_add_to_cart'] != false)
-                Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 7),
-                  child: SizedBox(width: double.infinity,
-                    child: FilledButton.tonal(onPressed: onEdit,
-                      child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))))),
-            ]),
-          ),
+        height: imageHeight.clamp(72, 500).toDouble(),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+          child: imageUrl.isEmpty
+              ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 34))
+              : Image.network(
+                  imageUrl,
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.contain,
+                  cacheWidth: imageCacheWidth,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                ),
         ),
       );
     }
 
     Widget categoryTile(Map<String, dynamic> category, {double? tileWidth}) {
-      final image = category['image'] is Map ? Map<String, dynamic>.from(category['image'] as Map) : <String, dynamic>{};
+      final image = category['image'] is Map
+          ? Map<String, dynamic>.from(category['image'] as Map)
+          : <String, dynamic>{};
       final url = (image['src'] ?? '').toString();
       return SizedBox(
         width: tileWidth,
         height: height.clamp(40, 500).toDouble(),
-        child: Card(
-          margin: EdgeInsets.zero,
-          color: _designerSurface,
-          clipBehavior: Clip.antiAlias,
-          elevation: childElevation.clamp(0, 12).toDouble(),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble())),
-          child: Column(children: [
-            Expanded(child: SizedBox(width: double.infinity, child: url.isEmpty
-              ? const Icon(Icons.category_outlined, size: 32)
-              : Image.network(url, fit: BoxFit.cover, cacheWidth: imageCacheWidth, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Icon(Icons.category_outlined)))),
-            Padding(padding: const EdgeInsets.all(7), child: Text((category['name'] ?? 'Category').toString(),
-              maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-          ]),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
+          child: url.isEmpty
+              ? const Center(child: Icon(Icons.category_outlined, size: 32))
+              : Image.network(
+                  url,
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.cover,
+                  cacheWidth: imageCacheWidth,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.category_outlined)),
+                ),
         ),
       );
     }
@@ -2160,6 +2108,27 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final imageUrls = sampleImages.whereType<Map>()
           .map((image) => (image['thumbnail'] ?? image['src'] ?? '').toString())
           .where((url) => url.isNotEmpty).toList();
+      if (mediaOnly) {
+        final previewHeight = ((properties['gallery_height'] as num?)?.toDouble() ?? height).clamp(72, 500).toDouble();
+        return SizedBox(
+          width: double.infinity,
+          height: previewHeight,
+          child: imageUrls.isEmpty
+              ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 42))
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
+                  child: Image.network(
+                    imageUrls.first,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.contain,
+                    cacheWidth: imageCacheWidth,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                  ),
+                ),
+        );
+      }
       final prices = sample['prices'] is Map ? sample['prices'] as Map : const {};
       final minor = (prices['currency_minor_unit'] as num?)?.toInt() ?? 2;
       final divisor = minor == 0 ? 1 : (minor == 1 ? 10 : 100);
@@ -2355,11 +2324,28 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     }
 
     Widget content;
-    if (isBanner) {
+    if (mediaOnly) {
+      // The Properties live preview is intentionally media-only: no title,
+      // product-card surface, category label, elevation or decorative shell.
+      if (isBanner) {
+        final first = imageChildren.isNotEmpty ? imageChildren.first : <String, dynamic>{'image_url': fallbackImage};
+        content = imageTile(first, tileWidth: double.infinity);
+      } else if (isProduct && selectedPage == 'Product') {
+        content = productRolePreview();
+      } else if (isProduct && visibleProductItems.isNotEmpty) {
+        content = productTile(visibleProductItems.first, tileWidth: double.infinity);
+      } else if (isCategory && categoryItems.isNotEmpty) {
+        content = categoryTile(categoryItems.first, tileWidth: double.infinity);
+      } else if (imageChildren.isNotEmpty) {
+        content = imageTile(imageChildren.first, tileWidth: double.infinity);
+      } else {
+        content = SizedBox(height: height.clamp(72, 500).toDouble(), child: const Center(child: Icon(Icons.image_outlined, size: 42)));
+      }
+    } else if (isBanner) {
       final slides = imageChildren.isEmpty ? <Map<String, dynamic>>[{'image_url': '', 'title': ''}] : imageChildren;
       if (isSlider) {
         content = LayoutBuilder(builder: (context, constraints) {
-          final childWidth = layoutSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
+          final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
           return Align(alignment: Alignment.centerLeft, child: SizedBox(
             width: childWidth,
             height: height.clamp(40, 500).toDouble(),
@@ -2389,7 +2375,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                 : SizedBox(height: mainGap),
             itemBuilder: (_, index) => imageTile(
               slides[index],
-              tileWidth: layoutSpec.childWidthFor(
+              tileWidth: layoutSpec.childTileWidthFor(
                 constraints.maxWidth,
                 fallbackMaxCrossAxisExtent: maxChildWidth,
               ),
@@ -2407,7 +2393,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             itemBuilder: (_, index) => Align(
               alignment: Alignment.centerLeft,
               child: SizedBox(
-                width: layoutSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth),
+                width: layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth),
                 height: height.clamp(40, 500).toDouble(),
                 child: imageTile(slides[index]),
               ),
@@ -2433,7 +2419,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ),
           itemBuilder: (_, index) => LayoutBuilder(
             builder: (context, constraints) {
-              final childWidth = layoutSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
+              final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
               return Align(
                 alignment: Alignment.centerLeft,
                 child: SizedBox(
@@ -2464,7 +2450,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           final cellWidth = constraints.maxWidth.isFinite
               ? constraints.maxWidth
               : cardWidth;
-          final childWidth = layoutSpec.childWidthFor(cellWidth, fallbackMaxCrossAxisExtent: cardWidth);
+          final childWidth = layoutSpec.childTileWidthFor(cellWidth, fallbackMaxCrossAxisExtent: cardWidth);
           return Align(
             alignment: Alignment.center,
             child: SizedBox(
@@ -2500,7 +2486,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
           itemCount: count,
           separatorBuilder: (_, __) => layoutSpec.horizontal ? SizedBox(width: gap) : SizedBox(height: mainGap),
-          itemBuilder: (_, index) => tile(index, width: layoutSpec.childWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth)),
+          itemBuilder: (_, index) => tile(index, width: layoutSpec.childTileWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth)),
         ));
       } else if (isCategory && layout.contains('list_tile')) {
         content = Column(
@@ -2536,9 +2522,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           itemBuilder: (_, index) => Align(
             alignment: Alignment.centerLeft,
             child: SizedBox(
-              width: layoutSpec.childWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth),
+              width: layoutSpec.childTileWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth),
               height: cardHeight,
-              child: tile(index, width: layoutSpec.childWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth)),
+              child: tile(index, width: layoutSpec.childTileWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth)),
             ),
           ),
         ));
@@ -2566,7 +2552,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       );
     }
 
-    final title = (properties['show_title'] == false) ? '' : component.title;
+    final title = mediaOnly || (properties['show_title'] == false) ? '' : component.title;
     final countdownEnabled = properties['countdown_enabled'] == true;
     final countdownExpiry = DateTime.tryParse((properties['countdown_time'] ?? '').toString());
     final titleFontSize = compact ? 12.0 : (properties['title_font_size'] as num?)?.toDouble() ?? 18.0;
@@ -2593,25 +2579,23 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final availableWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width - 24;
-        final productPageSection = selectedPage == 'Product';
         final sectionAvailableWidth = (availableWidth - margin.horizontal).clamp(0, availableWidth).toDouble();
-        final sectionWidth = productPageSection
-            ? layoutSpec.childWidthFor(sectionAvailableWidth, fallbackMaxCrossAxisExtent: 600)
-            : sectionAvailableWidth;
-        final sectionAlignment = productPageSection
-            ? designerSectionAlignment(properties['alignment'])
-            : Alignment.center;
+        // Width controls the complete component shell on every page. Child
+        // Max Cross Axis Extent remains an independent per-item constraint.
+        final sectionWidth = (sectionAvailableWidth * layoutSpec.widthFactor)
+            .clamp(0, sectionAvailableWidth).toDouble();
+        final sectionAlignment = designerSectionAlignment(properties['alignment']);
         return Align(
           alignment: sectionAlignment,
           child: Container(
             width: sectionWidth,
-            constraints: productPageSection && (properties.containsKey('height') || properties.containsKey('height_px'))
+            constraints: (properties.containsKey('height') || properties.containsKey('height_px'))
                 ? BoxConstraints(minHeight: layoutSpec.height)
                 : null,
             margin: margin,
             padding: padding,
             decoration: BoxDecoration(
-              color: (properties['background_image_url'] ?? '').toString().isNotEmpty
+              color: mediaOnly || (properties['background_image_url'] ?? '').toString().isNotEmpty
                   ? Colors.transparent
                   : bg,
               image: (properties['background_image_url'] ?? '').toString().isNotEmpty
@@ -2634,7 +2618,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (title.isNotEmpty || (countdownEnabled && countdownExpiry != null))
+                  if (!mediaOnly && (title.isNotEmpty || (countdownEnabled && countdownExpiry != null)))
                     Padding(
                       padding: EdgeInsets.only(
                         bottom: ((properties['title_bottom_spacing'] as num?)?.toDouble() ?? 4).clamp(0, 60).toDouble(),
@@ -2787,7 +2771,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         onChanged: () { if (mounted) setState(() {}); },
         onSave: () => _persist(),
         onDelete: () => _removeComponent(item),
-        visualBuilder: () => _componentVisual(item),
+        visualBuilder: () => _componentVisual(item, mediaOnly: true),
         onChooseMedia: _chooseMedia,
       )));
     } finally {
@@ -3702,7 +3686,9 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(label)),
-          Text(value.toStringAsFixed(decimals),
+          Text(key == 'width'
+              ? '${(value * 100).round()}%'
+              : value.toStringAsFixed(decimals),
               style: const TextStyle(fontWeight: FontWeight.w700)),
         ]),
         Slider(
@@ -4189,14 +4175,17 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               _switch('Show Add to Cart button', 'show_add_to_cart'),
             ]),
             DropdownButtonFormField<String>(
-              initialValue: (item.properties['source'] ?? 'latest').toString(),
+              initialValue: (item.properties['source'] ?? 'latest').toString() == 'on_sale'
+                  ? 'sale'
+                  : (item.properties['source'] ?? 'latest').toString(),
               decoration: const InputDecoration(labelText: 'Product source'),
               items: const [
-                DropdownMenuItem(value: 'latest', child: Text('Latest / New Arrival')),
+                DropdownMenuItem(value: 'latest', child: Text('Latest')),
+                DropdownMenuItem(value: 'new_arrival', child: Text('New Arrival')),
                 DropdownMenuItem(value: 'featured', child: Text('Featured')),
                 DropdownMenuItem(value: 'category', child: Text('Category')),
                 DropdownMenuItem(value: 'tag', child: Text('Product Tag')),
-                DropdownMenuItem(value: 'on_sale', child: Text('On Sale')),
+                DropdownMenuItem(value: 'sale', child: Text('On Sale')),
                 DropdownMenuItem(value: 'wishlist', child: Text('Wishlist')),
                 DropdownMenuItem(value: 'best_selling', child: Text('Best Selling')),
                 DropdownMenuItem(value: 'top_rated', child: Text('Top Rated')),
@@ -4396,7 +4385,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                 ListView(padding: const EdgeInsets.all(14), children: [
                   _section('Dimension', [
                     _slider('Height', 'height', min: 40, max: 500),
-                    _slider('Width', 'width', min: .25, max: 1),
+                    _slider('Width', 'width', min: .05, max: 1),
                     _slider('Max Cross Axis Extent', 'max_cross_axis_extent', min: 80, max: 600),
                     _slider('Main Axis Spacing', 'main_axis_spacing', max: 60),
                     _slider('Cross Axis Spacing', 'cross_axis_spacing', max: 60),

@@ -279,10 +279,19 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final allowZoom = config['allow_zoom'] != false;
     final showDots = config['show_dots'] != false;
     final showImageCount = config['show_image_count'] != false;
+    final galleryRadius = ((config['gallery_border_radius'] ?? config['border_radius'] ?? 0) as num)
+        .toDouble().clamp(0, 60).toDouble();
     if (images.isEmpty) {
-      return Container(height: height, alignment: Alignment.center,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: const Icon(Icons.image_outlined, size: 64));
+      return Container(
+        key: const ValueKey('product-gallery-empty-state'),
+        height: height,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(galleryRadius),
+        ),
+        child: const Icon(Icons.image_outlined, size: 64),
+      );
     }
     return Column(children: [
       SizedBox(
@@ -296,10 +305,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
             return GestureDetector(
               onTap: allowZoom ? () => _openImage(index) : null,
               child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+                key: ValueKey('product-gallery-image-$index'),
+                margin: EdgeInsets.zero,
+                decoration: BoxDecoration(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(galleryRadius),
+                ),
                 child: Stack(fit: StackFit.expand, children: [
-                  ClipRRect(borderRadius: BorderRadius.circular(18),
+                  ClipRRect(borderRadius: BorderRadius.circular(galleryRadius),
                     child: Image.network(src, fit: fit,
                       cacheWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round().clamp(480, 1200).toInt(),
                       gaplessPlayback: true,
@@ -723,6 +736,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Color _color(dynamic value, Color fallback) {
+    if ((value ?? '').toString().trim().toLowerCase() == 'transparent') {
+      return Colors.transparent;
+    }
     final raw = (value ?? '').toString().replaceFirst('#', '');
     if (raw.isEmpty) return fallback;
     final parsed = int.tryParse(raw, radix: 16);
@@ -792,13 +808,14 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       _ => FontWeight.bold,
     };
     return LayoutBuilder(builder: (context, constraints) {
-      // Product-page sections share the Designer's same default full-width
-      // rule and a 600 px maximum; narrow phones still use the complete width.
-      final contentAvailableWidth = (constraints.maxWidth - spec.margin.horizontal)
-          .clamp(0.0, constraints.maxWidth).toDouble();
+      // Product-page sections share the Designer's same viewport-based
+      // width rule and can reach the app's available outer edges.
+      // This Product page LayoutBuilder sits inside SafeArea/ListView padding,
+      // so the available constraints are already narrower than MediaQuery.
+      // The section itself must apply Width to the true viewport minus margins.
+      final viewportWidth = MediaQuery.sizeOf(context).width;
       final width = spec.childWidthFor(
-        contentAvailableWidth,
-        fallbackMaxCrossAxisExtent: 600,
+        (viewportWidth - spec.margin.horizontal).clamp(0.0, viewportWidth).toDouble(),
       );
       Widget child = _renderSection(section);
       if (sectionTitle.isNotEmpty) {
@@ -845,7 +862,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         decoration: BoxDecoration(
           color: backgroundImage.isNotEmpty
               ? Colors.transparent
-              : _color(sectionBackground, Colors.white),
+              : _color(sectionBackground, Colors.transparent),
           image: backgroundImage.startsWith('http')
               ? DecorationImage(
                   image: NetworkImage(backgroundImage),

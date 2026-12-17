@@ -1167,10 +1167,11 @@ class _StoreHomeState extends State<StoreHome> {
     final regularMinor = int.tryParse((cardPrices['regular_price'] ?? p['regular_price'] ?? '').toString()) ?? 0;
     final saleMinor = int.tryParse((cardPrices['sale_price'] ?? p['sale_price'] ?? '').toString()) ?? 0;
     final cardDiscount = regularMinor > 0 && saleMinor > 0 && saleMinor < regularMinor ? (((regularMinor - saleMinor) * 100) / regularMinor).round() : 0;
-    return Card(
+    return Material(
+      color: Colors.transparent,
+      elevation: 0,
       clipBehavior: Clip.antiAlias,
-      elevation: elevation.clamp(0, 12).toDouble(),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius.clamp(0, 60).toDouble())),
+      borderRadius: BorderRadius.circular(radius.clamp(0, 60).toDouble()),
       child: InkWell(
         onTap: () {
           _rememberRecentlyViewed(p);
@@ -1188,7 +1189,7 @@ class _StoreHomeState extends State<StoreHome> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (showCardImage) SizedBox(height: productImageHeight, child: Stack(fit: StackFit.expand, children: [
             Container(
-              color: Colors.white,
+              color: Colors.transparent,
               child: imageUrl(p).isEmpty
                 ? const Icon(Icons.image_outlined, size: 44, color: Colors.black26)
                 : Image.network(imageUrl(p), fit: BoxFit.contain,
@@ -1832,11 +1833,11 @@ class _StoreHomeState extends State<StoreHome> {
         final bannerGridRows = (bannerGridSlides.length / bannerGridColumns).ceil().clamp(1, 40);
         final bannerGridHeight = bannerGridRowExtent * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
         return Align(
-          alignment: Alignment.center,
+          alignment: designerSectionAlignment(config['alignment']),
           child: Container(
-            // Width belongs to each child image/card, not the section shell.
-            width: (MediaQuery.of(context).size.width - sectionMargin.horizontal)
-                .clamp(0, MediaQuery.of(context).size.width).toDouble(),
+            // Width is applied to the complete Banner section; children are sized independently.
+            width: ((MediaQuery.of(context).size.width - sectionMargin.horizontal)
+                .clamp(0, MediaQuery.of(context).size.width).toDouble() * renderSpec.widthFactor),
             margin: sectionMargin,
             decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
@@ -1869,12 +1870,9 @@ class _StoreHomeState extends State<StoreHome> {
                         final slide = bannerGridSlides[index];
                         final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
                         return LayoutBuilder(builder: (context, constraints) {
-                          final childWidth = renderSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-                          return Align(alignment: Alignment.centerLeft, child: SizedBox(width: childWidth, child: Card(
-                            margin: EdgeInsets.zero,
-                            elevation: childElevation,
-                            clipBehavior: Clip.antiAlias,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble())),
+                          final childWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
+                          return Align(alignment: Alignment.centerLeft, child: SizedBox(width: childWidth, child: ClipRRect(
+                            borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
                             child: InkWell(
                               onTap: () => _openDesignerChildLink(slide),
                               child: url.isEmpty
@@ -1891,7 +1889,7 @@ class _StoreHomeState extends State<StoreHome> {
                     // Keep the published Banner Scroll child geometry identical
                     // to Designer preview: size from the inner content viewport,
                     // not the full device width (which ignores section margin/padding).
-                    final childWidth = renderSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
+                    final childWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
                     // Banner List is a full vertical stack; Banner Scroll
                     // remains a bounded scroll viewport even when vertical.
                     final verticalList = layout == 'banner_list';
@@ -1900,14 +1898,8 @@ class _StoreHomeState extends State<StoreHome> {
                       return SizedBox(
                         width: childWidth,
                         height: height.clamp(40, 500).toDouble(),
-                        child: Card(
-                          margin: EdgeInsets.zero,
-                          color: Colors.white,
-                          elevation: childElevation.clamp(0, 12).toDouble(),
-                          clipBehavior: Clip.antiAlias,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
-                          ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
                           child: InkWell(
                             onTap: () => _openDesignerChildLink(slide),
                             child: Stack(
@@ -1982,7 +1974,7 @@ class _StoreHomeState extends State<StoreHome> {
                     );
                   })
                 : LayoutBuilder(builder: (context, constraints) {
-                    final carouselWidth = renderSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
+                    final carouselWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
                     return Align(
                       alignment: Alignment.centerLeft,
                       child: SizedBox(
@@ -2063,10 +2055,8 @@ class _StoreHomeState extends State<StoreHome> {
       final categoryRowExtent = (cardHeight * (.9 / categoryAspect)).clamp(40, 600).toDouble();
       final cards = rows.map((category) {
         final image = category['image'] is Map ? (category['image'] as Map)['src']?.toString() ?? '' : '';
-        final card = Card(
-          clipBehavior: Clip.antiAlias,
-          elevation: layoutSpec.elevation.clamp(0, 12).toDouble(),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(cardRadius)),
+        final card = ClipRRect(
+          borderRadius: BorderRadius.circular(cardRadius),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
               child: image.isNotEmpty
@@ -2087,9 +2077,11 @@ class _StoreHomeState extends State<StoreHome> {
         );
         return card;
       }).toList();
-      return Container(
-        width: (MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble(),
-        margin: margin,
+      return Align(
+        alignment: designerSectionAlignment(config['alignment']),
+        child: Container(
+          width: ((MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble() * layoutSpec.widthFactor),
+          margin: margin,
         decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
           image: backgroundImageUrl.isNotEmpty
@@ -2149,7 +2141,7 @@ class _StoreHomeState extends State<StoreHome> {
               ),
               itemBuilder: (_, index) => LayoutBuilder(
                 builder: (context, constraints) {
-                  final childWidth = layoutSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: categoryCardWidth);
+                  final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: categoryCardWidth);
                   return Align(
                     alignment: Alignment.centerLeft,
                     child: SizedBox(width: childWidth, height: categoryRowExtent, child: cards[index]),
@@ -2158,6 +2150,7 @@ class _StoreHomeState extends State<StoreHome> {
               ),
             ),
         ]),
+        ),
       );
     }
 
@@ -2191,9 +2184,11 @@ class _StoreHomeState extends State<StoreHome> {
         height: liveProductCardHeight,
         child: productCard(product, radius: cardRadius, elevation: cardElevation, settings: config),
       )).toList();
-      return Container(
-        width: (MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble(),
-        margin: margin,
+      return Align(
+        alignment: designerSectionAlignment(config['alignment']),
+        child: Container(
+          width: ((MediaQuery.of(context).size.width - margin.horizontal).clamp(0, MediaQuery.of(context).size.width).toDouble() * layoutSpec.widthFactor),
+          margin: margin,
         decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
           image: backgroundImageUrl.isNotEmpty
@@ -2245,7 +2240,7 @@ class _StoreHomeState extends State<StoreHome> {
               ),
               itemBuilder: (_, index) => LayoutBuilder(
                 builder: (context, constraints) {
-                  final childWidth = layoutSpec.childWidthFor(
+                  final childWidth = layoutSpec.childTileWidthFor(
                     constraints.maxWidth,
                     fallbackMaxCrossAxisExtent: maxCardWidth,
                   ).clamp(0, requestedCardWidth).toDouble();
@@ -2261,6 +2256,7 @@ class _StoreHomeState extends State<StoreHome> {
               ),
             ),
         ]),
+        ),
       );
     }
     return const SizedBox.shrink();

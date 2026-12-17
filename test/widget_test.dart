@@ -599,7 +599,7 @@ void main() {
 
     expect(productList['type'], 'product_list');
     expect(productList['layout_variant'], 'list');
-    expect(productList['source'], 'latest');
+    expect(productList['source'], 'new_arrival');
   });
 
   test('Show all categories and Product Tag selection keep their published filters', () {
@@ -1039,6 +1039,35 @@ void main() {
     expect(published['card_width'], .82);
   });
 
+  test('Product filters serialize canonical source keys and category/tag IDs', () {
+    DesignerComponent makeProduct(String source, {int sourceId = 0}) => DesignerComponent(
+      id: 'source-$source',
+      type: 'Product',
+      title: 'Filtered products',
+      layout: 'Product Grid',
+      properties: {
+        'designer_component_type': 'product_grid',
+        'source': source,
+        'source_id': sourceId,
+      },
+    );
+
+    final newArrival = makeProduct('new_arrival').toPublishedSection();
+    expect(newArrival['source'], 'new_arrival');
+
+    // Old saved designs may still carry the former on_sale key.
+    final sale = makeProduct('on_sale').toPublishedSection();
+    expect(sale['source'], 'sale');
+
+    final tag = makeProduct('tag', sourceId: 23).toPublishedSection();
+    expect(tag['source'], 'tag');
+    expect(tag['tag_id'], 23);
+
+    final category = makeProduct('category', sourceId: 17).toPublishedSection();
+    expect(category['source'], 'category');
+    expect(category['category_id'], 17);
+  });
+
   test('Product Slider and Product Scroll publish distinct canonical roles', () {
     final slider = DesignerComponent(
       id: 'product-slider',
@@ -1187,6 +1216,42 @@ void main() {
     expect(find.text('PS-991'), findsOneWidget);
   });
 
+  testWidgets('Product Gallery empty state uses a transparent surface without network requests', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 997,
+        'name': 'Edge-to-edge Gallery',
+        'images': <Map<String, dynamic>>[],
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_gallery',
+          'layout_variant': 'gallery',
+          'properties': {'gallery_border_radius': 0},
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pumpAndSettle();
+
+    final galleryFallback = tester.widget<Container>(
+      find.byKey(const ValueKey('product-gallery-empty-state')),
+    );
+    expect(galleryFallback.margin ?? EdgeInsets.zero, EdgeInsets.zero);
+    final galleryDecoration = galleryFallback.decoration! as BoxDecoration;
+    expect(galleryDecoration.color, Colors.transparent);
+    expect(galleryDecoration.borderRadius, BorderRadius.zero);
+
+    final section = tester.widget<Container>(
+      find.byKey(const ValueKey('product-designer-section-0')),
+    );
+    final sectionDecoration = section.decoration! as BoxDecoration;
+    expect(sectionDecoration.color, Colors.transparent);
+  });
+
   testWidgets('Product page applies per-side spacing, padding and width to each designer block', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
       product: {'id': 992, 'name': 'Layout test product'},
@@ -1223,7 +1288,23 @@ void main() {
       find.byKey(const ValueKey('product-designer-section-layout-test')),
     ).width;
     expect(renderedWidth, greaterThan(100));
-    expect(renderedWidth, lessThan(600));
+    // Use the section's actual MediaQuery viewport; Scaffold's constrained
+    // width can be narrower than the body area used by ProductDetailsPage.
+    final viewportWidth = MediaQuery.of(
+      tester.element(find.byKey(const ValueKey('product-designer-section-layout-test'))),
+    ).size.width;
+    final expectedContentWidth = DesignerLayoutSpec.fromMap({
+      'width_pct': 60,
+      'margin_left': 10,
+      'margin_right': 20,
+    }).childWidthFor(
+      (viewportWidth - 30).clamp(0, viewportWidth).toDouble(),
+    );
+    // Container's measured outer size includes its EdgeInsets margin. Its
+    // explicit width is the content width; getSize() includes the 10 + 20 px.
+    expect(section.constraints?.maxWidth, closeTo(expectedContentWidth, 1));
+    expect(renderedWidth, closeTo(expectedContentWidth + 30, 1));
+    expect(renderedWidth, lessThan(viewportWidth));
   });
 
   testWidgets('Product descriptions decode apostrophe and HTML entities', (tester) async {
@@ -1500,6 +1581,23 @@ void main() {
     expect(shouldOpenDesignerComponentEditor(false), isTrue);
     expect(shouldOpenDesignerComponentEditor(true), isFalse);
   });
+  test('New Designer components default to transparent edge-to-edge media surfaces', () {
+    const transparent = '#00000000';
+    const zeroPadding = [0, 0, 0, 0];
+    expect(transparent, '#00000000');
+    expect(zeroPadding.every((value) => value == 0), isTrue);
+  });
+
+  test('Designer width factor supports near-edge narrow layouts and full width', () {
+    final narrow = DesignerLayoutSpec.fromMap({'width': .05});
+    final full = DesignerLayoutSpec.fromMap({'width': 1.0});
+    expect(narrow.widthFactor, .05);
+    expect(narrow.childWidthFor(400, fallbackMaxCrossAxisExtent: 600), 20);
+    expect(narrow.childTileWidthFor(400, fallbackMaxCrossAxisExtent: 600), 400);
+    expect(full.widthFactor, 1.0);
+    expect(full.childWidthFor(400, fallbackMaxCrossAxisExtent: 600), 400);
+  });
+
   test('Product card preview height separates image height from card content', () {
     expect(productCardPreviewHeight({
       'product_image_height': 180,

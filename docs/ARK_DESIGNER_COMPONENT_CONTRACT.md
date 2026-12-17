@@ -111,3 +111,40 @@ WordPress:
 - Required CI: PHP syntax, JavaScript syntax and Designer persistence regression checks.
 
 A successful CI run proves analysis/tests/build packaging; it does not replace a real Test WordPress Save Draft/Publish/read-back check or a device screenshot comparison.
+
+
+## Product source filter values (Flutter ↔ WordPress contract)
+
+Product collection components publish one canonical `source` value:
+`latest`, `new_arrival`, `featured`, `category`, `tag`, `sale`, `top_rated`,
+`best_selling`, `wishlist`, or `recent`. `category_id` and `tag_id` identify
+the selected taxonomy term. The old `on_sale` value remains input-compatible
+and is written back as `sale`; `new_arrival` must remain distinct from `latest`
+so the renderer can sort by WooCommerce `date_created` without collapsing the
+user's explicit filter. The selected filter and IDs are part of the published
+component JSON and must pass publish/read-back equality.
+
+
+## Edge-to-edge media preview and section width
+
+Banner, Category and Product Designer previews render media without a default
+white Card surface or elevation. The image itself is clipped only by the
+configured radius. Product and category previews keep their content labels but
+do not add a decorative Card shell. New components default to zero padding and
+zero margin so uploaded media can reach the app viewport edges; users can add
+spacing explicitly in Padding/Margin.
+
+The shared `width` factor now supports 5%–100% and applies to the entire
+component section on every page, not only Product. Section Alignment (Left,
+Center, Right) is applied consistently in preview. `max_cross_axis_extent`
+continues to constrain individual child tiles, independently of section width.
+The same width factor is consumed by the published native section renderer.
+
+
+### Width Publish minimum
+
+The Designer Width slider supports 5%–100%. WordPress publish sanitization must
+preserve the full 5–100 range rather than silently raising values below 10% to
+10%; the app's preview and published renderers both consume the same
+`width_pct` value. Section alignment (Left/Center/Right) applies to Banner,
+Category and Product collection sections, including the dedicated Product page.

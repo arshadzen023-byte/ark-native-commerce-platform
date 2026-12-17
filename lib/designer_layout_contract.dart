@@ -74,7 +74,7 @@ class DesignerLayoutSpec {
     final widthPct = _firstNumber(values, const ['width_pct']);
     final resolvedWidth = rawWidth ?? (widthPct == null ? 1.0 : widthPct / 100);
     final widthFactor = (resolvedWidth > 1 ? resolvedWidth / 100 : resolvedWidth)
-        .clamp(.2, 1.0)
+        .clamp(.05, 1.0)
         .toDouble();
 
     final horizontalSpacing = _number(values, const ['horizontal_spacing'], 0).clamp(0, 80).toDouble();
@@ -85,9 +85,11 @@ class DesignerLayoutSpec {
       _number(values, const ['margin_bottom'], 0),
     );
     final padding = EdgeInsets.fromLTRB(
-      _number(values, const ['padding_left'], 12),
+      // Horizontal padding defaults to zero so 100% sections can reach
+      // the app viewport edges; users can add inset from the Padding tab.
+      _number(values, const ['padding_left'], 0),
       _number(values, const ['padding_top'], 12),
-      _number(values, const ['padding_right'], 12),
+      _number(values, const ['padding_right'], 0),
       _number(values, const ['padding_bottom'], 12),
     );
 
@@ -138,18 +140,38 @@ class DesignerLayoutSpec {
     );
   }
 
-  /// Width of one child inside its available cross-axis viewport.
-  /// The same rule is used by the editor preview and the published renderer.
+  /// Width of a complete page section. Applies the Designer Width percentage.
   double childWidthFor(
     double availableWidth, {
     double? fallbackMaxCrossAxisExtent,
+  }) => _boundedChildWidth(
+    availableWidth,
+    fallbackMaxCrossAxisExtent: fallbackMaxCrossAxisExtent,
+    applySectionWidth: true,
+  );
+
+  /// Width of an item inside a section whose outer Width percentage has
+  /// already been applied. This prevents applying Width twice to image tiles.
+  double childTileWidthFor(
+    double availableWidth, {
+    double? fallbackMaxCrossAxisExtent,
+  }) => _boundedChildWidth(
+    availableWidth,
+    fallbackMaxCrossAxisExtent: fallbackMaxCrossAxisExtent,
+    applySectionWidth: false,
+  );
+
+  double _boundedChildWidth(
+    double availableWidth, {
+    double? fallbackMaxCrossAxisExtent,
+    required bool applySectionWidth,
   }) {
     final safeAvailable = availableWidth.isFinite
         ? math.max(0.0, availableWidth)
         : (maxCrossAxisExtent ?? fallbackMaxCrossAxisExtent ?? 0);
-    final proposed = safeAvailable * widthFactor;
+    final proposed = applySectionWidth ? safeAvailable * widthFactor : safeAvailable;
     final maximum = maxCrossAxisExtent ?? fallbackMaxCrossAxisExtent ?? safeAvailable;
-    return math.min(math.min(proposed, maximum), safeAvailable).toDouble();
+    return math.min(proposed, math.min(maximum, safeAvailable)).toDouble();
   }
 
   /// Emits paired legacy aliases with one exact effective value.

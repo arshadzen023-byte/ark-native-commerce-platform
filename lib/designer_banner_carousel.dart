@@ -168,12 +168,7 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
         final image = (slide['image_url'] ?? slide['source_url'] ?? slide['url'] ?? '').toString();
         final title = (slide['title'] ?? '').toString();
         final radius = BorderRadius.circular(widget.radius);
-        final body = Card(
-          margin: EdgeInsets.zero,
-          elevation: widget.elevation.clamp(0, 20).toDouble(),
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(borderRadius: radius),
-          child: ClipRRect(
+        final body = ClipRRect(
           borderRadius: radius,
           child: Stack(fit: StackFit.expand, children: [
             image.isEmpty
@@ -199,7 +194,7 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
                 ),
               ),
           ]),
-        ));
+        );
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: widget.viewFraction < 1 ? 5 : 8),
           child: widget.fade
