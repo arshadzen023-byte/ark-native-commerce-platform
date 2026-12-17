@@ -111,3 +111,15 @@ WordPress:
 - Required CI: PHP syntax, JavaScript syntax and Designer persistence regression checks.
 
 A successful CI run proves analysis/tests/build packaging; it does not replace a real Test WordPress Save Draft/Publish/read-back check or a device screenshot comparison.
+
+
+## Product source filter values (Flutter ↔ WordPress contract)
+
+Product collection components publish one canonical `source` value:
+`latest`, `new_arrival`, `featured`, `category`, `tag`, `sale`, `top_rated`,
+`best_selling`, `wishlist`, or `recent`. `category_id` and `tag_id` identify
+the selected taxonomy term. The old `on_sale` value remains input-compatible
+and is written back as `sale`; `new_arrival` must remain distinct from `latest`
+so the renderer can sort by WooCommerce `date_created` without collapsing the
+user's explicit filter. The selected filter and IDs are part of the published
+component JSON and must pass publish/read-back equality.
