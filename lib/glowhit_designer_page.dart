@@ -2104,27 +2104,24 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     }
 
     Widget categoryTile(Map<String, dynamic> category, {double? tileWidth}) {
-      final image = category['image'] is Map
-          ? Map<String, dynamic>.from(category['image'] as Map)
-          : <String, dynamic>{};
-      final url = (image['src'] ?? '').toString();
+      final image = category['image'] is Map ? Map<String, dynamic>.from(category['image'] as Map) : <String, dynamic>{};
+      final url = (image['src'] ?? category['image_url'] ?? category['thumbnail'] ?? '').toString();
+      final imageHeight = height.clamp(40, 500).toDouble();
+      final showTitle = properties['show_category_title'] != false && properties['show_title'] != false;
+      final showCount = properties['show_category_count'] == true;
+      final name = (category['name'] ?? 'Category').toString();
+      final count = (category['count'] as num?)?.toInt();
       return SizedBox(
         width: tileWidth,
-        height: height.clamp(40, 500).toDouble(),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
-          child: url.isEmpty
-              ? const Center(child: Icon(Icons.category_outlined, size: 32))
-              : Image.network(
-                  url,
-                  width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.cover,
-                  cacheWidth: imageCacheWidth,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.category_outlined)),
-                ),
-        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(height: imageHeight, child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
+            child: url.isEmpty ? const Center(child: Icon(Icons.category_outlined, size: 32))
+                : Image.network(url, width: double.infinity, height: double.infinity, fit: BoxFit.cover, cacheWidth: imageCacheWidth, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.category_outlined))),
+          )),
+          if (!mediaOnly && showTitle) Padding(padding: const EdgeInsets.only(top: 6, left: 6, right: 6), child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: titleColor, fontSize: (properties['category_title_font_size'] as num?)?.toDouble() ?? 12, fontWeight: FontWeight.w600))),
+          if (!mediaOnly && showCount && count != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text('$count items', textAlign: TextAlign.center, style: TextStyle(color: titleColor.withValues(alpha: .7), fontSize: 10))),
+        ]),
       );
     }
 
