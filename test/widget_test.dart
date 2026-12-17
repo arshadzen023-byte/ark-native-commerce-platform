@@ -1243,6 +1243,11 @@ void main() {
     final decoration = galleryImage.decoration! as BoxDecoration;
     expect(decoration.color, Colors.transparent);
     expect(decoration.borderRadius, BorderRadius.zero);
+    final section = tester.widget<Container>(
+      find.byKey(const ValueKey('product-designer-section-0')),
+    );
+    final sectionDecoration = section.decoration! as BoxDecoration;
+    expect(sectionDecoration.color, Colors.transparent);
   });
 
   testWidgets('Product page applies per-side spacing, padding and width to each designer block', (tester) async {
