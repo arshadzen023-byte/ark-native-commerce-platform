@@ -2771,7 +2771,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         onChanged: () { if (mounted) setState(() {}); },
         onSave: () => _persist(),
         onDelete: () => _removeComponent(item),
-        visualBuilder: () => _componentVisual(item),
+        visualBuilder: () => _componentVisual(item, mediaOnly: true),
         onChooseMedia: _chooseMedia,
       )));
     } finally {
