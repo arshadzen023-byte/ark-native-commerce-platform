@@ -1302,7 +1302,7 @@ void main() {
     );
     // Container's measured outer size includes its EdgeInsets margin. Its
     // explicit width is the content width; getSize() includes the 10 + 20 px.
-    expect(section.width, closeTo(expectedContentWidth, 1));
+    expect(section.constraints?.maxWidth, closeTo(expectedContentWidth, 1));
     expect(renderedWidth, closeTo(expectedContentWidth + 30, 1));
     expect(renderedWidth, lessThan(viewportWidth));
   });
