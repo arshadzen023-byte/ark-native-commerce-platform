@@ -872,9 +872,54 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           final payload = jsonDecode(response.body);
           if (payload is Map && payload['slides'] is List) {
             properties['children'] = payload['slides'];
-            properties['slider_settings'] = payload['settings'] is Map
+            final sliderSettings = payload['settings'] is Map
                 ? Map<String, dynamic>.from(payload['settings'] as Map)
                 : <String, dynamic>{};
+            properties['slider_settings'] = sliderSettings;
+            // Hydrate the SQL slider settings back into the exact Designer
+            // fields consumed by the editor preview and toPublishedSection().
+            // Keeping only a nested slider_settings map made controls appear
+            // reset on the next Designer open even though SQL held the values.
+            if (sliderSettings.containsKey('autoplay')) {
+              properties['autoplay'] = sliderSettings['autoplay'] == true;
+            }
+            if (sliderSettings['interval_ms'] is num) {
+              properties['interval_ms'] = (sliderSettings['interval_ms'] as num).toInt();
+              properties['autoplay_seconds'] = (sliderSettings['interval_ms'] as num).toDouble() / 1000;
+            }
+            final transition = (sliderSettings['transition'] ?? '').toString();
+            if (transition.isNotEmpty) {
+              properties['transition'] = transition;
+              properties['fade'] = transition == 'fade';
+            }
+            if (sliderSettings.containsKey('pause_on_interaction')) {
+              properties['pause_on_interaction'] = sliderSettings['pause_on_interaction'] == true;
+              properties['pause'] = sliderSettings['pause_on_interaction'] == true;
+            }
+            if (sliderSettings.containsKey('show_arrows')) {
+              properties['show_arrows'] = sliderSettings['show_arrows'] == true;
+              properties['arrows'] = sliderSettings['show_arrows'] == true;
+            }
+            final pagination = (sliderSettings['pagination'] ?? '').toString();
+            if (pagination.isNotEmpty) {
+              properties['show_dots'] = pagination == 'dots';
+              properties['dots'] = pagination == 'dots';
+            }
+            if (sliderSettings['card_width'] is num) {
+              properties['card_width'] = (sliderSettings['card_width'] as num).toDouble();
+              properties['view_fraction'] = (sliderSettings['card_width'] as num).toDouble();
+            }
+            if (sliderSettings['height_px'] is num) {
+              properties['height_px'] = (sliderSettings['height_px'] as num).toDouble();
+              properties['height'] = (sliderSettings['height_px'] as num).toDouble();
+            }
+            if (sliderSettings['image_fit'] != null) {
+              properties['image_fit'] = sliderSettings['image_fit'];
+              properties['fit'] = sliderSettings['image_fit'];
+            }
+            if (sliderSettings['slide_gap'] is num) {
+              properties['slide_gap'] = (sliderSettings['slide_gap'] as num).toInt();
+            }
           }
         }
       } catch (_) {
