@@ -551,7 +551,7 @@ class DesignerComponent {
       'layout_variant': storedVariant,
       'title': title.trim(),
       'visible': enabled && values['visible'] != false,
-      'section_background': values['background_color'] ?? values['section_background'] ?? '#FFFFFF',
+      'section_background': values['background_color'] ?? values['section_background'] ?? '#00000000',
       'text_color': values['title_color'] ?? values['text_color'] ?? '#24212B',
       ...layoutSpec.canonicalAliases(),
       'width': width,
@@ -1627,7 +1627,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'show_product_discount': true,
         'title_font_size': 24,
         'price_font_size': 27,
-        'background_color': '#FFFFFF',
+        'background_color': '#00000000',
         'title_color': '#24212B',
         'text_color': '#24212B',
       });
@@ -1934,7 +1934,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final imageCacheWidth = (MediaQuery.of(context).size.width *
         MediaQuery.of(context).devicePixelRatio).round().clamp(320, 2048);
     final properties = component.properties;
-    final bg = _color((properties['background_color'] ?? properties['section_background'] ?? '#FFFFFF').toString());
+    final bg = _color((properties['background_color'] ?? properties['section_background'] ?? '#00000000').toString());
     final titleColor = _color((properties['title_color'] ?? properties['text_color'] ?? '#24212B').toString());
     final rawChildren = properties['children'] is List ? properties['children'] as List : const <dynamic>[];
     final activeChildren = rawChildren.where((child) => child is Map && child['active'] != false).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
