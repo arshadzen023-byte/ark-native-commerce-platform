@@ -2158,7 +2158,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final previewHeight = ((properties['gallery_height'] as num?)?.toDouble() ?? height).clamp(72, 500).toDouble();
         if (imageUrls.length > 1) {
           return _DesignerGalleryMediaPreview(
-            key: ValueKey('designer-gallery-media-' + item.id),
+            key: ValueKey('designer-gallery-media-' + component.id),
             imageUrls: imageUrls,
             height: previewHeight,
             radius: radius,
@@ -2381,7 +2381,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             : <Map<String, dynamic>>[if (fallbackImage.isNotEmpty) <String, dynamic>{'image_url': fallbackImage}];
         if (isSlider && mediaSlides.length > 1) {
           content = ArkDesignerBannerCarousel(
-            key: ValueKey('designer-media-banner-${item.id}'),
+            key: ValueKey('designer-media-banner-${component.id}'),
             slides: mediaSlides,
             height: height.clamp(40, 500).toDouble(),
             radius: radius,
