@@ -1216,6 +1216,35 @@ void main() {
     expect(find.text('PS-991'), findsOneWidget);
   });
 
+  testWidgets('Product Gallery image surface is transparent and has no default card margin', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
+      product: {
+        'id': 997,
+        'name': 'Edge-to-edge Gallery',
+        'images': [{'src': 'https://example.invalid/gallery.jpg'}],
+      },
+      designerSections: const [
+        {
+          'designer_component_type': 'product_gallery',
+          'layout_variant': 'gallery',
+          'properties': {'gallery_border_radius': 0},
+        },
+      ],
+      onAddToCart: () {},
+      onBuyNow: () {},
+      isWishlisted: false,
+      onWishlist: () {},
+    )));
+    await tester.pump();
+    final galleryImage = tester.widget<Container>(
+      find.byKey(const ValueKey('product-gallery-image-0')),
+    );
+    expect(galleryImage.margin, EdgeInsets.zero);
+    final decoration = galleryImage.decoration! as BoxDecoration;
+    expect(decoration.color, Colors.transparent);
+    expect(decoration.borderRadius, BorderRadius.zero);
+  });
+
   testWidgets('Product page applies per-side spacing, padding and width to each designer block', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ProductDetailsPage(
       product: {'id': 992, 'name': 'Layout test product'},
