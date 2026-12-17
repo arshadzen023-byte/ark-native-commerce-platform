@@ -204,6 +204,70 @@ void main() {
     expect(merged.any((section) => section['id'] == 'home-products'), isTrue);
   });
 
+  test('Published Product sections explicitly serialize every visibility toggle including false', () {
+    final component = DesignerComponent(
+      id: 'toggle-contract',
+      type: 'Product',
+      title: 'Toggle contract',
+      layout: 'Product Grid',
+      properties: const {
+        'source': 'tag',
+        'source_id': 41,
+        'show_product_image': false,
+        'show_product_title': true,
+        'show_product_price': false,
+        'show_product_discount': false,
+        'show_wishlist': false,
+        'show_share': true,
+        'show_add_to_cart': false,
+        'show_buy_now': false,
+      },
+    );
+    final section = component.toPublishedSection();
+    expect(section['source'], 'tag');
+    expect(section['tag_id'], 41);
+    expect(section['show_product_image'], isFalse);
+    expect(section['show_product_title'], isTrue);
+    expect(section['show_product_price'], isFalse);
+    expect(section['show_product_discount'], isFalse);
+    expect(section['show_wishlist'], isFalse);
+    expect(section['show_share'], isTrue);
+    expect(section['show_add_to_cart'], isFalse);
+    expect(section['show_buy_now'], isFalse);
+  });
+
+  test('Published Banner section serializes child media, autoplay and transition settings', () {
+    final component = DesignerComponent(
+      id: 'banner-slider-contract',
+      type: 'Banner',
+      title: 'Campaign banners',
+      layout: 'Banner Slider',
+      properties: const {
+        'children': [
+          {'type': 'image', 'image_url': 'https://example.test/one.jpg', 'active': true},
+          {'type': 'image', 'source_url': 'https://example.test/two.jpg', 'active': true},
+        ],
+        'autoplay': true,
+        'autoplay_seconds': 7,
+        'pause': true,
+        'fade': true,
+        'dots': true,
+        'arrows': false,
+        'control': true,
+        'view_fraction': .85,
+      },
+    );
+    final section = component.toPublishedSection();
+    expect(section['children'], hasLength(2));
+    expect(section['interval_ms'], 7000);
+    expect(section['autoplay'], isTrue);
+    expect(section['pause_on_interaction'], isTrue);
+    expect(section['transition'], 'fade');
+    expect(section['show_dots'], isTrue);
+    expect(section['show_arrows'], isFalse);
+    expect(section['card_width'], .85);
+  });
+
   test('Unrecognized published component type is preserved instead of becoming other_existing_section', () {
     final component = DesignerComponent(
       id: 'search-section',
