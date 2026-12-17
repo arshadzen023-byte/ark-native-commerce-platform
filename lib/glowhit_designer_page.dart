@@ -2003,115 +2003,79 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       return (category['parent'] as num?)?.toInt() == parentCategoryId;
     }).take(categoryPreviewLimit).toList();
 
+    // Media-only property preview: show actual Banner, Product and
+    // Category images without decorative card shells, labels, prices or actions.
     Widget imageTile(Map<String, dynamic> child, {double? tileWidth}) {
       final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
-      final image = url.isEmpty
-          ? Container(color: titleColor.withValues(alpha: .08), child: const Icon(Icons.image_outlined))
-          : Image.network(url, width: double.infinity, height: double.infinity, fit: BoxFit.cover, cacheWidth: imageCacheWidth, gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => Container(color: titleColor.withValues(alpha: .08), child: const Icon(Icons.broken_image_outlined)));
       return SizedBox(
         width: tileWidth,
         height: height.clamp(40, 500).toDouble(),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
-          child: Stack(fit: StackFit.expand, children: [
-            image,
-            if ((child['title'] ?? '').toString().isNotEmpty)
-              Align(alignment: Alignment.bottomCenter, child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                color: Colors.black.withValues(alpha: .52),
-                child: Text(child['title'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
-              )),
-          ]),
+          child: url.isEmpty
+              ? const Center(child: Icon(Icons.image_outlined))
+              : Image.network(
+                  url,
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.cover,
+                  cacheWidth: imageCacheWidth,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                ),
         ),
       );
     }
 
     Widget productTile(Map<String, dynamic> product, {double? tileWidth}) {
       final images = product['images'] is List ? product['images'] as List : const [];
-      final first = images.isNotEmpty && images.first is Map ? Map<String, dynamic>.from(images.first as Map) : <String, dynamic>{};
+      final first = images.isNotEmpty && images.first is Map
+          ? Map<String, dynamic>.from(images.first as Map)
+          : <String, dynamic>{};
       final imageUrl = (first['thumbnail'] ?? first['src'] ?? '').toString();
-      final name = (product['name'] ?? 'Product').toString();
-      final prices = product['prices'] is Map ? Map<String, dynamic>.from(product['prices'] as Map) : <String, dynamic>{};
-      final minor = (prices['currency_minor_unit'] as num?)?.toInt() ?? 2;
-      final raw = double.tryParse((prices['price'] ?? '').toString()) ?? 0;
-      final divisor = minor == 0 ? 1 : (minor == 1 ? 10 : 100);
-      final amount = prices.isEmpty ? (product['price_html'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), '') :
-        '${prices['currency_symbol'] ?? '₹'}${(raw / divisor).toStringAsFixed(minor)}';
       final imageHeight = (properties['product_image_height'] as num?)?.toDouble() ?? height;
-      final tileHeight = productCardPreviewHeight(properties, height);
-      final regular = double.tryParse((prices['regular_price'] ?? '').toString()) ?? 0;
-      final sale = double.tryParse((prices['sale_price'] ?? '').toString()) ?? 0;
-      final discount = regular > 0 && sale > 0 && sale < regular ? (((regular - sale) * 100) / regular).round() : 0;
       return SizedBox(
         width: tileWidth,
-        height: tileHeight.clamp(72, 700).toDouble(),
-        child: InkWell(
-            onTap: onEdit,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (properties['show_product_image'] != false)
-                SizedBox(height: imageHeight.clamp(72, 360).toDouble(), child: Stack(fit: StackFit.expand, children: [
-                  Container(
-                    color: Colors.transparent,
-                    child: imageUrl.isEmpty
-                      ? const Icon(Icons.shopping_bag_outlined, size: 34)
-                      : Image.network(imageUrl, fit: BoxFit.contain, cacheWidth: imageCacheWidth,
-                          gaplessPlayback: true, filterQuality: FilterQuality.medium,
-                          errorBuilder: (_, __, ___) => Container(color: _designerField, child: const Icon(Icons.broken_image_outlined))),
-                  ),
-                  if (properties['show_wishlist'] != false || properties['show_share'] != false)
-                    Positioned(
-                      right: 4, top: 4,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (properties['show_wishlist'] != false)
-                          IconButton.filledTonal(onPressed: onEdit, icon: const Icon(Icons.favorite_border)),
-                        if (properties['show_share'] != false)
-                          IconButton.filledTonal(onPressed: onEdit, icon: const Icon(Icons.share_outlined)),
-                      ]),
-                    ),
-                  if (properties['show_product_discount'] != false && discount > 0)
-                    Positioned(left: 7, top: 7, child: DecoratedBox(
-                      decoration: BoxDecoration(color: const Color(0xFFE8F6EE), borderRadius: BorderRadius.circular(6)),
-                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                        child: Text('$discount% OFF', style: const TextStyle(color: Color(0xFF16734A), fontSize: 10, fontWeight: FontWeight.w800))),
-                    )),
-                ])),
-              if (properties['show_product_title'] != false)
-                Padding(padding: const EdgeInsets.fromLTRB(9, 7, 9, 2),
-                  child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: _color((properties['product_title_color'] ?? properties['title_color'] ?? '#24212B').toString()), fontSize: (properties['product_title_font_size'] as num?)?.toDouble() ?? 12, fontWeight: FontWeight.w600))),
-              if (properties['show_product_price'] != false)
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 9),
-                  child: Text(amount, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: _color((properties['price_color'] ?? '#7650B8').toString()), fontSize: (properties['price_font_size'] as num?)?.toDouble() ?? 14, fontWeight: FontWeight.w800))),
-              if (properties['show_add_to_cart'] != false)
-                Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 7),
-                  child: SizedBox(width: double.infinity,
-                    child: FilledButton.tonal(onPressed: onEdit,
-                      child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))))),
-            ]),
-          ),
-        );
+        height: imageHeight.clamp(72, 500).toDouble(),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+          child: imageUrl.isEmpty
+              ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 34))
+              : Image.network(
+                  imageUrl,
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.contain,
+                  cacheWidth: imageCacheWidth,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                ),
+        ),
+      );
     }
 
     Widget categoryTile(Map<String, dynamic> category, {double? tileWidth}) {
-      final image = category['image'] is Map ? Map<String, dynamic>.from(category['image'] as Map) : <String, dynamic>{};
+      final image = category['image'] is Map
+          ? Map<String, dynamic>.from(category['image'] as Map)
+          : <String, dynamic>{};
       final url = (image['src'] ?? '').toString();
       return SizedBox(
         width: tileWidth,
         height: height.clamp(40, 500).toDouble(),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
-          child: Column(children: [
-            Expanded(child: SizedBox(width: double.infinity, child: url.isEmpty
-              ? const Icon(Icons.category_outlined, size: 32)
-              : Image.network(url, fit: BoxFit.cover, cacheWidth: imageCacheWidth, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Icon(Icons.category_outlined)))),
-            Padding(padding: const EdgeInsets.all(7), child: Text((category['name'] ?? 'Category').toString(),
-              maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-          ]),
+          child: url.isEmpty
+              ? const Center(child: Icon(Icons.category_outlined, size: 32))
+              : Image.network(
+                  url,
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.cover,
+                  cacheWidth: imageCacheWidth,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.category_outlined)),
+                ),
         ),
       );
     }
