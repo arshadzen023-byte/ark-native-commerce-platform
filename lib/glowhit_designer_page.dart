@@ -2800,7 +2800,12 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _DesignerComponentEditor(
         component: item,
         onChanged: () { if (mounted) setState(() {}); },
-        onSave: () => _persist(),
+        onSave: () async {
+          final saved = await _persist();
+          if (!saved) {
+            throw StateError(error ?? 'WordPress did not confirm this component save.');
+          }
+        },
         onDelete: () => _removeComponent(item),
         visualBuilder: () => _componentVisual(item, mediaOnly: true),
         onChooseMedia: _chooseMedia,
@@ -3636,6 +3641,13 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     try {
       await widget.onSave();
       return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Component was not closed because save failed: ' + _friendlyDesignerError(error))),
+        );
+      }
+      return false;
     } finally {
       if (mounted) setState(() => _savingNow = false);
     }
