@@ -2343,7 +2343,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final slides = imageChildren.isEmpty ? <Map<String, dynamic>>[{'image_url': '', 'title': ''}] : imageChildren;
       if (isSlider) {
         content = LayoutBuilder(builder: (context, constraints) {
-          final childWidth = layoutSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
+          final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
           return Align(alignment: Alignment.centerLeft, child: SizedBox(
             width: childWidth,
             height: height.clamp(40, 500).toDouble(),
@@ -2373,7 +2373,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                 : SizedBox(height: mainGap),
             itemBuilder: (_, index) => imageTile(
               slides[index],
-              tileWidth: layoutSpec.childWidthFor(
+              tileWidth: layoutSpec.childTileWidthFor(
                 constraints.maxWidth,
                 fallbackMaxCrossAxisExtent: maxChildWidth,
               ),
@@ -2391,7 +2391,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             itemBuilder: (_, index) => Align(
               alignment: Alignment.centerLeft,
               child: SizedBox(
-                width: layoutSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth),
+                width: layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth),
                 height: height.clamp(40, 500).toDouble(),
                 child: imageTile(slides[index]),
               ),
@@ -2417,7 +2417,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ),
           itemBuilder: (_, index) => LayoutBuilder(
             builder: (context, constraints) {
-              final childWidth = layoutSpec.childWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
+              final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
               return Align(
                 alignment: Alignment.centerLeft,
                 child: SizedBox(
@@ -2448,7 +2448,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           final cellWidth = constraints.maxWidth.isFinite
               ? constraints.maxWidth
               : cardWidth;
-          final childWidth = layoutSpec.childWidthFor(cellWidth, fallbackMaxCrossAxisExtent: cardWidth);
+          final childWidth = layoutSpec.childTileWidthFor(cellWidth, fallbackMaxCrossAxisExtent: cardWidth);
           return Align(
             alignment: Alignment.center,
             child: SizedBox(
@@ -2484,7 +2484,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
           itemCount: count,
           separatorBuilder: (_, __) => layoutSpec.horizontal ? SizedBox(width: gap) : SizedBox(height: mainGap),
-          itemBuilder: (_, index) => tile(index, width: layoutSpec.childWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth)),
+          itemBuilder: (_, index) => tile(index, width: layoutSpec.childTileWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth)),
         ));
       } else if (isCategory && layout.contains('list_tile')) {
         content = Column(
@@ -2520,9 +2520,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           itemBuilder: (_, index) => Align(
             alignment: Alignment.centerLeft,
             child: SizedBox(
-              width: layoutSpec.childWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth),
+              width: layoutSpec.childTileWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth),
               height: cardHeight,
-              child: tile(index, width: layoutSpec.childWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth)),
+              child: tile(index, width: layoutSpec.childTileWidthFor(cardWidth, fallbackMaxCrossAxisExtent: maxChildWidth)),
             ),
           ),
         ));
