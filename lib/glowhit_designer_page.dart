@@ -1181,8 +1181,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     return null;
   }
 
-  Future<void> _persist({bool publish = false}) async {
-    if (saving || publishing) return;
+  Future<bool> _persist({bool publish = false}) async {
+    if (saving || publishing) return false;
     setState(() { saving = !publish; publishing = publish; error = null; });
     try {
       final now = DateTime.now().toUtc().toIso8601String();
@@ -1523,17 +1523,19 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             duration: const Duration(seconds: 6),
           ));
         }
-        return;
+        return false;
       }
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(publish ? 'Published configuration synced to WordPress.' : 'Draft synced to WordPress.'),
       ));
+      return true;
     } catch (e) {
       if (mounted) {
         final message = _friendlyDesignerError(e);
         setState(() => error = message);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
+      return false;
     } finally {
       if (mounted) setState(() { saving = false; publishing = false; });
     }
