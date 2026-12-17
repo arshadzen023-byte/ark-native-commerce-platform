@@ -138,20 +138,36 @@ class DesignerLayoutSpec {
     );
   }
 
-  /// Width of one child inside its available cross-axis viewport.
-  /// The same rule is used by the editor preview and the published renderer.
+  /// Width of a complete page section. Applies the Designer Width percentage.
   double childWidthFor(
     double availableWidth, {
     double? fallbackMaxCrossAxisExtent,
+  }) => _boundedChildWidth(
+    availableWidth,
+    fallbackMaxCrossAxisExtent: fallbackMaxCrossAxisExtent,
+    applySectionWidth: true,
+  );
+
+  /// Width of an item inside a section whose outer Width percentage has
+  /// already been applied. This prevents applying Width twice to image tiles.
+  double childTileWidthFor(
+    double availableWidth, {
+    double? fallbackMaxCrossAxisExtent,
+  }) => _boundedChildWidth(
+    availableWidth,
+    fallbackMaxCrossAxisExtent: fallbackMaxCrossAxisExtent,
+    applySectionWidth: false,
+  );
+
+  double _boundedChildWidth(
+    double availableWidth, {
+    double? fallbackMaxCrossAxisExtent,
+    required bool applySectionWidth,
   }) {
     final safeAvailable = availableWidth.isFinite
         ? math.max(0.0, availableWidth)
         : (maxCrossAxisExtent ?? fallbackMaxCrossAxisExtent ?? 0);
-    // Width is applied once to the component section shell. Child width is
-    // controlled independently by Max Cross Axis Extent (and carousel
-    // viewportFraction / product card_width), avoiding accidental squaring
-    // of the Width percentage.
-    final proposed = safeAvailable;
+    final proposed = applySectionWidth ? safeAvailable * widthFactor : safeAvailable;
     final maximum = maxCrossAxisExtent ?? fallbackMaxCrossAxisExtent ?? safeAvailable;
     return math.min(proposed, math.min(maximum, safeAvailable)).toDouble();
   }
