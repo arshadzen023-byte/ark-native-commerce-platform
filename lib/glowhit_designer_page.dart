@@ -2093,8 +2093,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                       child: const Text('ADD TO CART', style: TextStyle(fontSize: 10))))),
             ]),
           ),
-        ),
-      );
+        );
     }
 
     Widget categoryTile(Map<String, dynamic> category, {double? tileWidth}) {
@@ -2588,7 +2587,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           alignment: sectionAlignment,
           child: Container(
             width: sectionWidth,
-            constraints: productPageSection && (properties.containsKey('height') || properties.containsKey('height_px'))
+            constraints: (properties.containsKey('height') || properties.containsKey('height_px'))
                 ? BoxConstraints(minHeight: layoutSpec.height)
                 : null,
             margin: margin,
