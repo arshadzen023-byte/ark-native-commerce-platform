@@ -735,6 +735,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   }
 
   Color _color(dynamic value, Color fallback) {
+    if ((value ?? '').toString().trim().toLowerCase() == 'transparent') {
+      return Colors.transparent;
+    }
     final raw = (value ?? '').toString().replaceFirst('#', '');
     if (raw.isEmpty) return fallback;
     final parsed = int.tryParse(raw, radix: 16);
@@ -854,7 +857,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         decoration: BoxDecoration(
           color: backgroundImage.isNotEmpty
               ? Colors.transparent
-              : _color(sectionBackground, Colors.white),
+              : _color(sectionBackground, Colors.transparent),
           image: backgroundImage.startsWith('http')
               ? DecorationImage(
                   image: NetworkImage(backgroundImage),
