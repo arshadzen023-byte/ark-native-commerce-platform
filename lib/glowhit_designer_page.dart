@@ -2155,22 +2155,24 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           .where((url) => url.isNotEmpty).toList();
       if (mediaOnly) {
         final previewHeight = ((properties['gallery_height'] as num?)?.toDouble() ?? height).clamp(72, 500).toDouble();
+        if (imageUrls.length > 1) {
+          return _DesignerGalleryMediaPreview(
+            key: ValueKey('designer-gallery-media-' + item.id),
+            imageUrls: imageUrls,
+            height: previewHeight,
+            radius: radius,
+            autoplay: (properties['auto_slide'] ?? properties['gallery_autoplay']) == true,
+            interval: Duration(milliseconds: ((properties['auto_slide_interval_ms'] as num?)?.toInt() ?? ((((properties['gallery_interval_seconds'] as num?)?.toDouble() ?? 3) * 1000).round())).clamp(1000, 15000)),
+            fit: (properties['gallery_fit'] ?? 'contain').toString(),
+          );
+        }
         return SizedBox(
           width: double.infinity,
           height: previewHeight,
-          child: imageUrls.isEmpty
-              ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 42))
+          child: imageUrls.isEmpty ? const Center(child: Icon(Icons.shopping_bag_outlined, size: 42))
               : ClipRRect(
                   borderRadius: BorderRadius.circular(radius.clamp(0, 28).toDouble()),
-                  child: Image.network(
-                    imageUrls.first,
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.contain,
-                    cacheWidth: imageCacheWidth,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
-                  ),
+                  child: Image.network(imageUrls.first, width: double.infinity, height: double.infinity, fit: BoxFit.contain, cacheWidth: imageCacheWidth, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined))),
                 ),
         );
       }
@@ -3643,6 +3645,61 @@ class _DesignerAppSettingsPageState extends State<_DesignerAppSettingsPage> {
   }
 }
 
+class _DesignerGalleryMediaPreview extends StatefulWidget {
+  const _DesignerGalleryMediaPreview({
+    super.key, required this.imageUrls, required this.height, required this.radius,
+    required this.autoplay, required this.interval, required this.fit,
+  });
+  final List<String> imageUrls;
+  final double height;
+  final double radius;
+  final bool autoplay;
+  final Duration interval;
+  final String fit;
+  @override
+  State<_DesignerGalleryMediaPreview> createState() => _DesignerGalleryMediaPreviewState();
+}
+
+class _DesignerGalleryMediaPreviewState extends State<_DesignerGalleryMediaPreview> {
+  late final PageController _controller;
+  Timer? _timer;
+  int _index = 0;
+  @override
+  void initState() { super.initState(); _controller = PageController(); _restartTimer(); }
+  @override
+  void didUpdateWidget(covariant _DesignerGalleryMediaPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.autoplay != widget.autoplay || oldWidget.interval != widget.interval || oldWidget.imageUrls.length != widget.imageUrls.length) _restartTimer();
+  }
+  void _restartTimer() {
+    _timer?.cancel();
+    if (!widget.autoplay || widget.imageUrls.length < 2) return;
+    _timer = Timer.periodic(widget.interval, (_) {
+      if (!mounted || !_controller.hasClients) return;
+      final next = (_index + 1) % widget.imageUrls.length;
+      _controller.animateToPage(next, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+    });
+  }
+  @override
+  void dispose() { _timer?.cancel(); _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity, height: widget.height,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(widget.radius.clamp(0, 60).toDouble()),
+      child: PageView.builder(
+        controller: _controller, itemCount: widget.imageUrls.length,
+        onPageChanged: (value) => setState(() => _index = value),
+        itemBuilder: (_, index) => Image.network(
+          widget.imageUrls[index],
+          fit: widget.fit == 'cover' ? BoxFit.cover : BoxFit.contain,
+          width: double.infinity, height: double.infinity, gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+        ),
+      ),
+    ),
+  );
+}
 class _DesignerComponentEditor extends StatefulWidget {
   const _DesignerComponentEditor({
     required this.component,
