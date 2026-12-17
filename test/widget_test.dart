@@ -1252,14 +1252,17 @@ void main() {
       find.byKey(const ValueKey('product-designer-section-layout-test')),
     ).width;
     expect(renderedWidth, greaterThan(100));
-    final viewportWidth = tester.getSize(find.byType(Scaffold).first).width;
+    // Use the section's actual MediaQuery viewport; Scaffold's constrained
+    // width can be narrower than the body area used by ProductDetailsPage.
+    final viewportWidth = MediaQuery.of(
+      tester.element(find.byKey(const ValueKey('product-designer-section-layout-test'))),
+    ).size.width;
     final expectedWidth = DesignerLayoutSpec.fromMap({
       'width_pct': 60,
       'margin_left': 10,
       'margin_right': 20,
     }).childWidthFor(
       (viewportWidth - 30).clamp(0, viewportWidth).toDouble(),
-      fallbackMaxCrossAxisExtent: 600,
     );
     expect(renderedWidth, closeTo(expectedWidth, 1));
     expect(renderedWidth, lessThan(viewportWidth));
