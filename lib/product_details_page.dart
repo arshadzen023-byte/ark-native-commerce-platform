@@ -283,6 +283,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         .toDouble().clamp(0, 60).toDouble();
     if (images.isEmpty) {
       return Container(
+        key: const ValueKey('product-gallery-empty-state'),
         height: height,
         alignment: Alignment.center,
         decoration: BoxDecoration(
