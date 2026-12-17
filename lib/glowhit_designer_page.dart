@@ -2373,8 +2373,30 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       // The Properties live preview is intentionally media-only: no title,
       // product-card surface, category label, elevation or decorative shell.
       if (isBanner) {
-        final first = imageChildren.isNotEmpty ? imageChildren.first : <String, dynamic>{'image_url': fallbackImage};
-        content = imageTile(first, tileWidth: double.infinity);
+        final mediaSlides = imageChildren.isNotEmpty
+            ? imageChildren
+            : <Map<String, dynamic>>[if (fallbackImage.isNotEmpty) <String, dynamic>{'image_url': fallbackImage}];
+        if (isSlider && mediaSlides.length > 1) {
+          content = ArkDesignerBannerCarousel(
+            key: ValueKey('designer-media-banner-${item.id}'),
+            slides: mediaSlides,
+            height: height.clamp(40, 500).toDouble(),
+            radius: radius,
+            autoplay: properties['autoplay'] != false,
+            interval: Duration(milliseconds: (((properties['autoplay_seconds'] as num?)?.toDouble() ?? 4) * 1000).round().clamp(1000, 30000).toInt()),
+            pauseOnInteraction: properties['pause'] != false,
+            showDots: properties['control'] != false && properties['dots'] != false,
+            showArrows: properties['control'] != false && properties['arrows'] == true,
+            fade: properties['fade'] == true,
+            viewFraction: ((properties['view_fraction'] as num?)?.toDouble() ?? .9).clamp(.4, 1).toDouble(),
+            elevation: 0,
+            onTap: null,
+          );
+        } else {
+          content = mediaSlides.isEmpty
+              ? SizedBox(height: height, child: const Center(child: Icon(Icons.image_outlined)))
+              : imageTile(mediaSlides.first, tileWidth: double.infinity);
+        }
       } else if (isProduct && selectedPage == 'Product') {
         content = productRolePreview();
       } else if (isProduct && visibleProductItems.isNotEmpty) {
