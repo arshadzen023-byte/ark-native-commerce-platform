@@ -1252,7 +1252,17 @@ void main() {
       find.byKey(const ValueKey('product-designer-section-layout-test')),
     ).width;
     expect(renderedWidth, greaterThan(100));
-    expect(renderedWidth, lessThan(600));
+    final viewportWidth = tester.getSize(find.byType(Scaffold).first).width;
+    final expectedWidth = DesignerLayoutSpec.fromMap({
+      'width_pct': 60,
+      'margin_left': 10,
+      'margin_right': 20,
+    }).childWidthFor(
+      (viewportWidth - 30).clamp(0, viewportWidth).toDouble(),
+      fallbackMaxCrossAxisExtent: 600,
+    );
+    expect(renderedWidth, closeTo(expectedWidth, 1));
+    expect(renderedWidth, lessThan(viewportWidth));
   });
 
   testWidgets('Product descriptions decode apostrophe and HTML entities', (tester) async {
@@ -1540,7 +1550,8 @@ void main() {
     final narrow = DesignerLayoutSpec.fromMap({'width': .05});
     final full = DesignerLayoutSpec.fromMap({'width': 1.0});
     expect(narrow.widthFactor, .05);
-    expect(narrow.childWidthFor(20, fallbackMaxCrossAxisExtent: 600), 20);
+    expect(narrow.childWidthFor(400, fallbackMaxCrossAxisExtent: 600), 20);
+    expect(narrow.childTileWidthFor(400, fallbackMaxCrossAxisExtent: 600), 400);
     expect(full.widthFactor, 1.0);
     expect(full.childWidthFor(400, fallbackMaxCrossAxisExtent: 600), 400);
   });
