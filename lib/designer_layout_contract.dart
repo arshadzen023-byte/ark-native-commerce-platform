@@ -85,9 +85,11 @@ class DesignerLayoutSpec {
       _number(values, const ['margin_bottom'], 0),
     );
     final padding = EdgeInsets.fromLTRB(
-      _number(values, const ['padding_left'], 12),
+      // Horizontal padding defaults to zero so 100% sections can reach
+      // the app viewport edges; users can add inset from the Padding tab.
+      _number(values, const ['padding_left'], 0),
       _number(values, const ['padding_top'], 12),
-      _number(values, const ['padding_right'], 12),
+      _number(values, const ['padding_right'], 0),
       _number(values, const ['padding_bottom'], 12),
     );
 
