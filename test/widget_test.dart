@@ -809,7 +809,9 @@ void main() {
     await tester.tap(find.byTooltip('Close JSON preview'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Done'));
+    // This UI contract test has no WordPress mock. Use system Back rather
+    // than Done, because Done must remain open when server save is unconfirmed.
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('ARK Designer'), findsOneWidget);
   });
