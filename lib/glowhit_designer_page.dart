@@ -3861,8 +3861,11 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
       if (url.isEmpty) return;
       animationUrl.text = url;
       setState(() {
-        value['animation_url'] = url; value['animation_type'] = 'lottie';
-        value['animation_tenant_id'] = uploaded['tenant_id'] ?? ''; value['animation_attachment_id'] = 0;
+        value['animation_url'] = url;
+        value['animation_type'] = 'lottie';
+        value['animation_mime_type'] = 'application/json';
+        value['animation_tenant_id'] = uploaded['tenant_id'] ?? '';
+        value['animation_attachment_id'] = 0;
       });
     } finally { if (mounted) setState(() => mediaBusy = false); }
   }
