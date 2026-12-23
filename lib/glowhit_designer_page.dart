@@ -4179,7 +4179,7 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
                   const SizedBox(height: 9),
                   Container(
                     width: double.infinity,
-                    height: animationHeight.clamp(90.0, 210.0).toDouble(),
+                    height: animationHeight,
                     decoration: BoxDecoration(
                       color: const Color(0xFFF7F9FC),
                       borderRadius: BorderRadius.circular(13),
