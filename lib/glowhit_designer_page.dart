@@ -3975,6 +3975,22 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
     }
   }
 
+  void updateAnimationUrl(String raw) {
+    final nextUrl = raw.trim();
+    final oldUrl = (value['animation_url'] ?? '').toString().trim();
+    final oldKey = _animationCacheKey();
+    if (oldUrl.isNotEmpty && oldUrl != nextUrl) {
+      unawaited(OrderConfirmationAnimation.invalidate(oldUrl, cacheKey: oldKey));
+    }
+    setState(() {
+      value['animation_url'] = nextUrl;
+      // A manually entered URL is not a WordPress attachment. Clearing this
+      // ID prevents the server from resolving and resurrecting the old file.
+      value['animation_attachment_id'] = 0;
+      value['animation_mime_type'] = '';
+    });
+  }
+
   Future<void> removeAnimation() async {
     final oldUrl = (value['animation_url'] ?? '').toString().trim();
     final oldKey = _animationCacheKey();
@@ -3987,6 +4003,7 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
       value['animation_url'] = '';
       value['animation_attachment_id'] = 0;
       value['animation_mime_type'] = '';
+      value['animation_tenant_id'] = '';
       value['animation_type'] = 'lottie';
       value['animation_repeat'] = false;
     });
@@ -4236,6 +4253,21 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
                       style: TextStyle(fontSize: 10, color: _designerMuted)),
                   ],
                   const SizedBox(height: 9),
+                  Wrap(spacing: 7, children: [
+                    ChoiceChip(
+                      label: const Text('Lottie JSON'),
+                      avatar: const Icon(Icons.data_object_rounded, size: 16),
+                      selected: (value['animation_type'] ?? 'lottie') == 'lottie',
+                      onSelected: (_) => update('animation_type', 'lottie'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('GIF / Image'),
+                      avatar: const Icon(Icons.gif_box_outlined, size: 16),
+                      selected: value['animation_type'] == 'image',
+                      onSelected: (_) => update('animation_type', 'image'),
+                    ),
+                  ]),
+                  const SizedBox(height: 8),
                   TextField(
                     controller: animationUrl,
                     minLines: 1,
@@ -4250,7 +4282,7 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
                         icon: const Icon(Icons.close_rounded),
                       ),
                     ),
-                    onChanged: (v) => update('animation_url', v.trim()),
+                    onChanged: updateAnimationUrl,
                   ),
                   if (hasAnimation) ...[
                     const SizedBox(height: 6),
