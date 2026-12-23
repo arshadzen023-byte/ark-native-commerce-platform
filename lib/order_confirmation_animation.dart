@@ -74,8 +74,15 @@ class _OrderAnimationBytes {
   static String _identity(String url, String cacheKey) =>
       url.trim() + '|' + cacheKey.trim();
 
-  static String _filename(String identity) =>
-      'order_animation_' + identity.hashCode.toUnsigned(32).toRadixString(16) + '.bin';
+  static String _filename(String identity) {
+    // Stable FNV-1a key: cache filenames must remain the same after app restart.
+    var hash = 0x811c9dc5;
+    for (final unit in identity.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return 'order_animation_' + hash.toRadixString(16) + '.bin';
+  }
 
   static Future<Directory> _directory() async {
     final root = await getTemporaryDirectory();
