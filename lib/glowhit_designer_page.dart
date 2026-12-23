@@ -1941,7 +1941,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       }
       var response = await send(base.resolve('wp-json/ark-native/v1/designer/order-animation'));
       if (response.statusCode == 404 || response.statusCode == 405) {
-        response = await send(base.replace(path: '/', queryParameters: {
+        response = await send(base.replace(queryParameters: {
           'rest_route': '/ark-native/v1/designer/order-animation',
         }));
       }
