@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:lottie/lottie.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'woo_store_api.dart';
 import 'order_confirmation_animation.dart';
@@ -148,8 +147,8 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
           const SizedBox(width: 10), Text('ORDER SUMMARY', style: TextStyle(color: text,
             fontSize: 12, letterSpacing: 1.1, fontWeight: FontWeight.w900))]),
         const SizedBox(height: 8),
-        if (rows.isEmpty) Text('Order details are not available.', style: TextStyle(color: muted)) else ...rows,
-        if (cfg['show_items'] != false && items.isNotEmpty) ...[
+        if (rows.isNotEmpty) ...rows,
+        if (hasVisibleItems) ...[
           Divider(height: 1, color: muted.withOpacity(.16)),
           Padding(padding: const EdgeInsets.only(top: 12, bottom: 6),
             child: Text('ITEMS (${items.length})', style: TextStyle(color: muted, fontSize: 11,
