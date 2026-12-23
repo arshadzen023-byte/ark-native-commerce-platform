@@ -85,16 +85,28 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
     return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
   }
 
+  bool _hasPublishedAnimation(Map<String, dynamic> cfg) =>
+      cfg['enabled'] != false && _str(cfg['animation_url']).isNotEmpty;
+
   Widget _animation(Map<String, dynamic> cfg, Color accent) {
-    if (cfg['enabled'] == false) return const SizedBox.shrink();
+    final url = _str(cfg['animation_url']);
+    if (!_hasPublishedAnimation(cfg) || url.isEmpty) {
+      // No bundled/default animation is rendered. A cleared or missing URL
+      // must never resurrect the old cart-success animation.
+      return const SizedBox.shrink();
+    }
     final height = ((cfg['animation_height'] as num?)?.toDouble() ?? 190)
         .clamp(90.0, 360.0).toDouble();
+    final cacheKey = _str(cfg['updated_at']).isNotEmpty
+        ? _str(cfg['updated_at'])
+        : _str(cfg['animation_attachment_id']);
     return OrderConfirmationAnimation(
-      url: _str(cfg['animation_url']),
+      url: url,
       type: _str(cfg['animation_type']).isEmpty ? 'lottie' : _str(cfg['animation_type']),
       height: height,
       repeat: cfg['animation_repeat'] != false,
       accentColor: accent,
+      cacheKey: cacheKey,
       fit: BoxFit.contain,
     );
   }
@@ -228,7 +240,7 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
     final showId = cfg['show_order_id'] != false;
     final showTitle = cfg['show_title'] != false;
     final showDescription = cfg['show_description'] != false;
-    final hasAnimation = cfg['enabled'] != false;
+    final hasAnimation = _hasPublishedAnimation(cfg);
     final animation = hasAnimation ? _animation(cfg, accent) : const SizedBox.shrink();
     Widget copy({Color? titleColor}) => Column(children: [
       if (showTitle) Text(title, textAlign: TextAlign.center,
