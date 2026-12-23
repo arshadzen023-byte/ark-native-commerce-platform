@@ -97,9 +97,10 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
     }
     final height = ((cfg['animation_height'] as num?)?.toDouble() ?? 190)
         .clamp(90.0, 360.0).toDouble();
-    final cacheKey = _str(cfg['updated_at']).isNotEmpty
-        ? _str(cfg['updated_at'])
-        : _str(cfg['animation_attachment_id']);
+    final attachmentId = _str(cfg['animation_attachment_id']);
+    final cacheKey = attachmentId.isNotEmpty && attachmentId != '0'
+        ? attachmentId
+        : url;
     return OrderConfirmationAnimation(
       url: url,
       type: _str(cfg['animation_type']).isEmpty ? 'lottie' : _str(cfg['animation_type']),
