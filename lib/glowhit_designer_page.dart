@@ -3151,6 +3151,14 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       navigationConfig: navigationConfig,
       appBarConfig: appBarConfig,
       floatingActions: floatingActions,
+      orderConfirmation: Map<String, dynamic>.from(
+        wordpressConfig['order_confirmation'] is Map
+            ? wordpressConfig['order_confirmation'] as Map
+            : const <String, dynamic>{},
+      ),
+      onOrderConfirmationChanged: (value) {
+        setState(() => wordpressConfig['order_confirmation'] = value);
+      },
       onOpenAppBar: _openAppBarBuilder,
       onOpenFloatingActions: _openFloatingActionPages,
       onOpenNavigation: _openNavigationBar,
@@ -3240,6 +3248,8 @@ class _DesignerSettingsPage extends StatefulWidget {
     required this.navigationConfig,
     required this.appBarConfig,
     required this.floatingActions,
+    required this.orderConfirmation,
+    required this.onOrderConfirmationChanged,
     required this.onOpenAppBar,
     required this.onOpenFloatingActions,
     required this.onOpenNavigation,
@@ -3256,6 +3266,8 @@ class _DesignerSettingsPage extends StatefulWidget {
   final DesignerNavigationConfig navigationConfig;
   final DesignerAppBarConfig appBarConfig;
   final Map<String, dynamic> floatingActions;
+  final Map<String, dynamic> orderConfirmation;
+  final ValueChanged<Map<String, dynamic>> onOrderConfirmationChanged;
   final VoidCallback onOpenAppBar;
   final VoidCallback onOpenFloatingActions;
   final VoidCallback onOpenNavigation;
@@ -3368,6 +3380,26 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  leading: const Icon(Icons.receipt_long_rounded, color: _designerPurple),
+                  title: const Text('Order Setting', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('${widget.orderConfirmation['design'] ?? 'premium'} · confirmation page, animation and order details'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: working ? null : () async {
+                    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+                      MaterialPageRoute(builder: (_) => _OrderConfirmationSettingsPage(
+                        initial: widget.orderConfirmation,
+                        onChooseMedia: widget.onChooseMedia,
+                      )),
+                    );
+                    if (result != null) widget.onOrderConfirmationChanged(result);
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   leading: const Icon(Icons.view_quilt_rounded, color: _designerPurple),
                   title: const Text('App Bar', style: TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text('${widget.appBarConfig.preset} · 12 designs · live preview and voice search'),
@@ -3441,6 +3473,130 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
       ),
     );
   }
+}
+
+class _OrderConfirmationSettingsPage extends StatefulWidget {
+  const _OrderConfirmationSettingsPage({required this.initial, required this.onChooseMedia});
+  final Map<String, dynamic> initial;
+  final Future<Map<String, dynamic>?> Function() onChooseMedia;
+  @override
+  State<_OrderConfirmationSettingsPage> createState() => _OrderConfirmationSettingsPageState();
+}
+
+class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettingsPage> {
+  late Map<String, dynamic> value;
+  late final TextEditingController title;
+  late final TextEditingController description;
+  late final TextEditingController animationUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    value = <String, dynamic>{
+      'enabled': true, 'design': 'premium', 'animation_type': 'lottie',
+      'animation_url': '', 'animation_repeat': true, 'animation_height': 190,
+      'title': 'Order placed successfully!',
+      'description': 'Thank you! Your order has been sent to the store.',
+      'show_title': true, 'show_description': true, 'show_order_id': true,
+      'show_amount': true, 'show_payment_status': true, 'show_order_status': true,
+      'show_payment_method': true, 'show_customer_name': true, 'show_order_date': true,
+      'show_items': true, 'show_shipping_address': true, 'show_recommended_products': true,
+      ...widget.initial,
+    };
+    title = TextEditingController(text: (value['title'] ?? '').toString());
+    description = TextEditingController(text: (value['description'] ?? '').toString());
+    animationUrl = TextEditingController(text: (value['animation_url'] ?? '').toString());
+  }
+
+  @override
+  void dispose() {
+    title.dispose(); description.dispose(); animationUrl.dispose();
+    super.dispose();
+  }
+
+  void update(String key, dynamic next) => setState(() => value[key] = next);
+
+  Widget toggle(String key, String label, {String? subtitle}) => SwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+    subtitle: subtitle == null ? null : Text(subtitle),
+    value: value[key] != false,
+    onChanged: (next) => update(key, next),
+    activeColor: _designerPurple,
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Order Setting')),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Confirmation design', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          value: (value['design'] ?? 'premium').toString(),
+          decoration: const InputDecoration(labelText: 'Design', border: OutlineInputBorder()),
+          items: const [
+            DropdownMenuItem(value: 'premium', child: Text('Premium success card')),
+            DropdownMenuItem(value: 'celebration', child: Text('Celebration')),
+            DropdownMenuItem(value: 'minimal', child: Text('Minimal')),
+            DropdownMenuItem(value: 'custom', child: Text('Custom colours')),
+          ],
+          onChanged: (next) { if (next != null) update('design', next); },
+        ),
+        const SizedBox(height: 10),
+        toggle('enabled', 'Show success animation'),
+        TextField(controller: title, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()), onChanged: (v) => update('title', v)),
+        const SizedBox(height: 10),
+        TextField(controller: description, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: 'Description', border: OutlineInputBorder()), onChanged: (v) => update('description', v)),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          value: (value['animation_type'] ?? 'lottie').toString(),
+          decoration: const InputDecoration(labelText: 'Animation type', border: OutlineInputBorder()),
+          items: const [DropdownMenuItem(value: 'lottie', child: Text('Lottie JSON URL')), DropdownMenuItem(value: 'image', child: Text('Image / GIF from Media Library'))],
+          onChanged: (next) { if (next != null) update('animation_type', next); },
+        ),
+        const SizedBox(height: 10),
+        TextField(controller: animationUrl, decoration: const InputDecoration(labelText: 'Animation URL', hintText: 'https://…', border: OutlineInputBorder()), onChanged: (v) => update('animation_url', v)),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final media = await widget.onChooseMedia();
+            if (media == null) return;
+            final url = (media['url'] ?? media['source_url'] ?? '').toString();
+            if (url.isEmpty) return;
+            animationUrl.text = url;
+            setState(() { value['animation_url'] = url; value['animation_attachment_id'] = media['id'] ?? 0; value['animation_type'] = 'image'; });
+          },
+          icon: const Icon(Icons.photo_library_outlined), label: const Text('Choose from WordPress Media Library'),
+        ),
+        toggle('animation_repeat', 'Repeat animation'),
+      ]))),
+      const SizedBox(height: 12),
+      Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Order information visibility', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+        toggle('show_title', 'Title'),
+        toggle('show_description', 'Description'),
+        toggle('show_order_id', 'Order ID'),
+        toggle('show_amount', 'Order amount'),
+        toggle('show_payment_status', 'Payment status'),
+        toggle('show_order_status', 'Order status'),
+        toggle('show_payment_method', 'Payment method'),
+        toggle('show_customer_name', 'Customer name'),
+        toggle('show_order_date', 'Order date'),
+        toggle('show_items', 'Order items'),
+        toggle('show_shipping_address', 'Shipping address'),
+        toggle('show_recommended_products', 'Recommended products'),
+      ]))),
+      const SizedBox(height: 14),
+      FilledButton.icon(
+        onPressed: () => Navigator.of(context).pop(value),
+        icon: const Icon(Icons.check_rounded),
+        label: const Text('Apply Order Settings'),
+      ),
+      const SizedBox(height: 8),
+      const Text('Use Save Draft or Publish JSON on the previous Designer Settings screen to save these changes to this app owner’s WordPress configuration.', style: TextStyle(color: _designerMuted)),
+    ]),
+  );
 }
 
 class _CountdownDateTimeSettings extends StatefulWidget {
