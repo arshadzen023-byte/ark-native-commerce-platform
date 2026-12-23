@@ -3,6 +3,13 @@ import 'package:url_launcher/url_launcher.dart';
 import 'woo_store_api.dart';
 import 'order_confirmation_animation.dart';
 
+/// A merchant animation is shown only when a non-empty published URL exists.
+/// In particular, an empty URL must never trigger the legacy bundled cart JSON.
+bool shouldRenderOrderConfirmationAnimation(Map<String, dynamic> config) {
+  return config['enabled'] != false &&
+      (config['animation_url'] ?? '').toString().trim().isNotEmpty;
+}
+
 class OrderConfirmationPage extends StatefulWidget {
   const OrderConfirmationPage({super.key, required this.order, required this.cart, required this.api, required this.onContinue});
   final Map<String, dynamic> order;
@@ -86,7 +93,7 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
   }
 
   bool _hasPublishedAnimation(Map<String, dynamic> cfg) =>
-      cfg['enabled'] != false && _str(cfg['animation_url']).isNotEmpty;
+      shouldRenderOrderConfirmationAnimation(cfg);
 
   Widget _animation(Map<String, dynamic> cfg, Color accent) {
     final url = _str(cfg['animation_url']);
