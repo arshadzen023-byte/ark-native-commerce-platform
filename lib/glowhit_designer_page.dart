@@ -1240,6 +1240,16 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'navigation_bar': navigationConfig.toJson(),
         'app_bar': appBarConfig.toJson(),
         'floating_actions': floatingActions,
+        'order_confirmation': wordpressConfig['order_confirmation'] ?? <String, dynamic>{
+          'enabled': true, 'design': 'premium', 'animation_type': 'lottie',
+          'animation_url': '', 'animation_repeat': true, 'animation_height': 190,
+          'title': 'Order placed successfully!',
+          'description': 'Thank you! Your order has been sent to the store.',
+          'show_title': true, 'show_description': true, 'show_order_id': true,
+          'show_amount': true, 'show_payment_status': true, 'show_order_status': true,
+          'show_payment_method': true, 'show_customer_name': true, 'show_order_date': true,
+          'show_items': true, 'show_shipping_address': true, 'show_recommended_products': true,
+        },
       };
       final localJson = const JsonEncoder.withIndent('  ').convert(localData);
       final publishedConfig = Map<String, dynamic>.from(wordpressConfig);
