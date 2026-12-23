@@ -20,6 +20,37 @@ import 'designer_app_bar.dart';
 
 import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
+const Map<String, dynamic> _defaultOrderConfirmationConfig = <String, dynamic>{
+  'enabled': true,
+  'design': 'premium',
+  'animation_type': 'lottie',
+  'animation_url': '',
+  'animation_attachment_id': 0,
+  'animation_tenant_id': '',
+  'animation_repeat': true,
+  'animation_height': 190,
+  'title': 'Order placed successfully!',
+  'description': 'Thank you! Your order has been sent to the store.',
+  'show_title': true,
+  'show_description': true,
+  'show_order_id': true,
+  'show_amount': true,
+  'show_payment_status': true,
+  'show_order_status': true,
+  'show_payment_method': true,
+  'show_customer_name': true,
+  'show_order_date': true,
+  'show_items': true,
+  'show_shipping_address': true,
+  'show_recommended_products': true,
+  'background_color': '#F5F7FB',
+  'surface_color': '#FFFFFF',
+  'primary_color': '#51408F',
+  'accent_color': '#16A05A',
+  'text_color': '#202733',
+  'muted_color': '#727985',
+};
+
 Map<String, dynamic> resolveDesignerSectionProperties(Map<String, dynamic> section) {
   final nested = section['properties'] is Map
       ? Map<String, dynamic>.from(section['properties'] as Map)
@@ -200,6 +231,15 @@ String? validateDesignerDraftReadback(
           return 'WordPress changed "$key" for component "${requested['title'] ?? id}" on page "${pageEntry.key}" while saving the configuration.';
         }
       }
+    }
+  }
+
+  if (requestedConfig.containsKey('order_confirmation')) {
+    final requestedOrder = requestedConfig['order_confirmation'];
+    final savedOrder = savedConfig['order_confirmation'];
+    if (requestedOrder is! Map || savedOrder is! Map ||
+        !_designerJsonValuesEqual(requestedOrder, savedOrder)) {
+      return 'WordPress did not preserve the Order Confirmation settings. Check the active ARK App Designer and Native API Bridge versions.';
     }
   }
 
@@ -699,6 +739,14 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
   String _id() => DateTime.now().microsecondsSinceEpoch.toString();
 
+  Map<String, dynamic> _currentOrderConfirmationConfig() {
+    final raw = wordpressConfig['order_confirmation'];
+    return <String, dynamic>{
+      ..._defaultOrderConfirmationConfig,
+      if (raw is Map) ...Map<String, dynamic>.from(raw),
+    };
+  }
+
   String _wordpressPageKey(String page) => switch (page) {
     'Home' => 'home',
     'Search' => 'search',
@@ -959,6 +1007,12 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     floatingActions = decoded['floating_actions'] is Map
         ? Map<String, dynamic>.from(decoded['floating_actions'] as Map)
         : <String, dynamic>{};
+    if (decoded['order_confirmation'] is Map) {
+      wordpressConfig['order_confirmation'] = <String, dynamic>{
+        ..._defaultOrderConfirmationConfig,
+        ...Map<String, dynamic>.from(decoded['order_confirmation'] as Map),
+      };
+    }
   }
 
   Future<void> _loadDraft() async {
@@ -1241,16 +1295,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'navigation_bar': navigationConfig.toJson(),
         'app_bar': appBarConfig.toJson(),
         'floating_actions': floatingActions,
-        'order_confirmation': wordpressConfig['order_confirmation'] ?? <String, dynamic>{
-          'enabled': true, 'design': 'premium', 'animation_type': 'lottie',
-          'animation_url': '', 'animation_repeat': true, 'animation_height': 190,
-          'title': 'Order placed successfully!',
-          'description': 'Thank you! Your order has been sent to the store.',
-          'show_title': true, 'show_description': true, 'show_order_id': true,
-          'show_amount': true, 'show_payment_status': true, 'show_order_status': true,
-          'show_payment_method': true, 'show_customer_name': true, 'show_order_date': true,
-          'show_items': true, 'show_shipping_address': true, 'show_recommended_products': true,
-        },
+        'order_confirmation': _currentOrderConfirmationConfig(),
       };
       final localJson = const JsonEncoder.withIndent('  ').convert(localData);
       final publishedConfig = Map<String, dynamic>.from(wordpressConfig);
@@ -1276,6 +1321,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       publishedConfig['navigation_bar'] = navigationConfig.toJson();
       publishedConfig['app_bar'] = appBarConfig.toJson();
       publishedConfig['floating_actions'] = floatingActions;
+      publishedConfig['order_confirmation'] = _currentOrderConfirmationConfig();
       // Splash is a shared published setting, not merely a local preference.
       final splashPrefs = await SharedPreferences.getInstance();
       final splashRaw = splashPrefs.getString(ArkTenantScope.key('designer_splash_config'));
@@ -3215,11 +3261,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       navigationConfig: navigationConfig,
       appBarConfig: appBarConfig,
       floatingActions: floatingActions,
-      orderConfirmation: Map<String, dynamic>.from(
-        wordpressConfig['order_confirmation'] is Map
-            ? wordpressConfig['order_confirmation'] as Map
-            : const <String, dynamic>{},
-      ),
+      orderConfirmation: _currentOrderConfirmationConfig(),
       onOrderConfirmationChanged: (value) {
         setState(() => wordpressConfig['order_confirmation'] = value);
       },
@@ -3562,14 +3604,7 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
   void initState() {
     super.initState();
     value = <String, dynamic>{
-      'enabled': true, 'design': 'premium', 'animation_type': 'lottie',
-      'animation_url': '', 'animation_repeat': true, 'animation_height': 190,
-      'title': 'Order placed successfully!',
-      'description': 'Thank you! Your order has been sent to the store.',
-      'show_title': true, 'show_description': true, 'show_order_id': true,
-      'show_amount': true, 'show_payment_status': true, 'show_order_status': true,
-      'show_payment_method': true, 'show_customer_name': true, 'show_order_date': true,
-      'show_items': true, 'show_shipping_address': true, 'show_recommended_products': true,
+      ..._defaultOrderConfirmationConfig,
       ...widget.initial,
     };
     title = TextEditingController(text: (value['title'] ?? '').toString());
