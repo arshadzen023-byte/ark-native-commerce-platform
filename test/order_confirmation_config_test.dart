@@ -90,6 +90,20 @@ void main() {
       expect(validateDesignerDraftReadback(request, saved), isNull);
     });
 
+    test('allows clearing a previously uploaded animation and attachment reference', () {
+      final requestedOrder = <String, dynamic>{
+        ...(requested['order_confirmation'] as Map<String, dynamic>),
+        'animation_url': '',
+        'animation_attachment_id': 0,
+        'animation_mime_type': '',
+        'animation_type': 'lottie',
+        'animation_repeat': false,
+      };
+      final request = <String, dynamic>{...requested, 'order_confirmation': requestedOrder};
+      final saved = <String, dynamic>{...requested, 'order_confirmation': requestedOrder};
+      expect(validateDesignerDraftReadback(request, saved), isNull);
+    });
+
     test('still rejects a server changing a visibility OFF toggle', () {
       final requestedOrder = <String, dynamic>{
         ...(requested['order_confirmation'] as Map<String, dynamic>),
