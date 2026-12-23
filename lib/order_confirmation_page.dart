@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'woo_store_api.dart';
-
-const orderSuccessAnimationUrl =
-    'https://pluginstore.shop/wp-content/themes/ark-material-commerce/assets/animations/order-success.json';
+import 'order_confirmation_animation.dart';
 
 class OrderConfirmationPage extends StatefulWidget {
   const OrderConfirmationPage({super.key, required this.order, required this.cart, required this.api, required this.onContinue});
@@ -88,20 +86,17 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
   }
 
   Widget _animation(Map<String, dynamic> cfg, Color accent) {
-    final url = _str(cfg['animation_url']);
-    final type = _str(cfg['animation_type']);
-    final height = ((cfg['animation_height'] as num?)?.toDouble() ?? 190).clamp(90.0, 360.0).toDouble();
-    Widget fallback() => Center(child: Icon(Icons.verified_rounded, color: accent, size: 100));
-    if (url.isNotEmpty && type == 'image') {
-      // Animated GIFs continue animating through Image.network's image stream.
-      return SizedBox(height: height, child: Image.network(url, fit: BoxFit.contain,
-        gaplessPlayback: true, errorBuilder: (_, __, ___) => fallback()));
-    }
-    return SizedBox(height: height, child: Lottie.network(
-      url.isNotEmpty ? url : orderSuccessAnimationUrl,
-      fit: BoxFit.contain, repeat: cfg['animation_repeat'] != false,
-      errorBuilder: (_, __, ___) => fallback(),
-    ));
+    if (cfg['enabled'] == false) return const SizedBox.shrink();
+    final height = ((cfg['animation_height'] as num?)?.toDouble() ?? 190)
+        .clamp(90.0, 360.0).toDouble();
+    return OrderConfirmationAnimation(
+      url: _str(cfg['animation_url']),
+      type: _str(cfg['animation_type']).isEmpty ? 'lottie' : _str(cfg['animation_type']),
+      height: height,
+      repeat: cfg['animation_repeat'] != false,
+      accentColor: accent,
+      fit: BoxFit.contain,
+    );
   }
 
   Widget _row(String label, String value, Color text, Color muted, IconData icon) {
@@ -200,78 +195,179 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
     });
   }
 
+  Widget _orderIdChip(String orderId, Color primary, Color surface, Color text) {
+    if (orderId.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: primary.withOpacity(.18))),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.receipt_long_rounded, size: 15, color: primary),
+        const SizedBox(width: 6),
+        Text('Order #$orderId', style: TextStyle(color: text, fontSize: 12, fontWeight: FontWeight.w800)),
+      ]),
+    );
+  }
+
+  Widget _hero({
+    required Map<String, dynamic> cfg,
+    required String title,
+    required String description,
+    required String orderId,
+    required Color surface,
+    required Color primary,
+    required Color accent,
+    required Color text,
+    required Color muted,
+  }) {
+    final design = _str(cfg['design']);
+    final showId = cfg['show_order_id'] != false;
+    final showTitle = cfg['show_title'] != false;
+    final showDescription = cfg['show_description'] != false;
+    final hasAnimation = cfg['enabled'] != false;
+    final animation = hasAnimation ? _animation(cfg, accent) : const SizedBox.shrink();
+    Widget copy({Color? titleColor}) => Column(children: [
+      if (showTitle) Text(title, textAlign: TextAlign.center,
+        style: TextStyle(color: titleColor ?? text, fontSize: 25, height: 1.18,
+          fontWeight: FontWeight.w900, letterSpacing: -.35)),
+      if (showDescription) ...[
+        const SizedBox(height: 8),
+        Text(description, textAlign: TextAlign.center,
+          style: TextStyle(color: muted, height: 1.45, fontSize: 14)),
+      ],
+    ]);
+
+    if (design == 'minimal') {
+      return Container(width: double.infinity, padding: const EdgeInsets.fromLTRB(14, 20, 14, 20),
+        child: Column(children: [
+          Container(width: 56, height: 56,
+            decoration: BoxDecoration(color: accent.withOpacity(.12), shape: BoxShape.circle),
+            child: Icon(Icons.check_rounded, color: accent, size: 31)),
+          if (hasAnimation) ...[const SizedBox(height: 5), animation],
+          copy(),
+          if (showId) ...[const SizedBox(height: 14), _orderIdChip(orderId, primary, surface, text)],
+        ]));
+    }
+    if (design == 'celebration') {
+      return Container(width: double.infinity, padding: const EdgeInsets.fromLTRB(18, 21, 18, 22),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [accent.withOpacity(.18), primary.withOpacity(.13), surface]),
+          borderRadius: BorderRadius.circular(28), border: Border.all(color: accent.withOpacity(.22))),
+        child: Column(children: [
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.auto_awesome_rounded, color: accent, size: 19), const SizedBox(width: 8),
+            Text('GREAT NEWS', style: TextStyle(color: primary, fontSize: 11,
+              letterSpacing: 1.8, fontWeight: FontWeight.w900)),
+            const SizedBox(width: 8), Icon(Icons.auto_awesome_rounded, color: accent, size: 19),
+          ]),
+          if (hasAnimation) ...[const SizedBox(height: 8), animation],
+          copy(),
+          if (showId) ...[const SizedBox(height: 14), _orderIdChip(orderId, primary, surface, text)],
+        ]));
+    }
+    if (design == 'custom') {
+      return Container(width: double.infinity, padding: const EdgeInsets.fromLTRB(18, 18, 18, 21),
+        decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: primary.withOpacity(.32), width: 1.4),
+          boxShadow: [BoxShadow(color: primary.withOpacity(.09), blurRadius: 22, offset: const Offset(0, 9))]),
+        child: Column(children: [
+          Container(width: 48, height: 5,
+            decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(5))),
+          const SizedBox(height: 13), Icon(Icons.verified_rounded, color: accent, size: 29),
+          if (hasAnimation) ...[const SizedBox(height: 4), animation],
+          copy(titleColor: primary),
+          if (showId) ...[const SizedBox(height: 14), _orderIdChip(orderId, primary, surface, text)],
+        ]));
+    }
+    return Container(width: double.infinity, padding: const EdgeInsets.fromLTRB(17, 17, 17, 20),
+      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: muted.withOpacity(.14)),
+        boxShadow: [BoxShadow(color: primary.withOpacity(.08), blurRadius: 24, offset: const Offset(0, 9))]),
+      child: Column(children: [
+        Row(children: [
+          Container(width: 35, height: 35,
+            decoration: BoxDecoration(color: accent.withOpacity(.12), borderRadius: BorderRadius.circular(12)),
+            child: Icon(Icons.verified_rounded, color: accent, size: 21)),
+          const SizedBox(width: 9),
+          Expanded(child: Text('ORDER CONFIRMED', style: TextStyle(color: muted, letterSpacing: 1.2,
+            fontSize: 11, fontWeight: FontWeight.w900))),
+          if (showId) _orderIdChip(orderId, primary, surface, text),
+        ]),
+        if (hasAnimation) ...[const SizedBox(height: 8), animation],
+        copy(),
+      ]));
+  }
+
+  Widget _configLoading() => const Scaffold(
+    backgroundColor: Color(0xFFF5F7FB),
+    body: SafeArea(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5)),
+      SizedBox(height: 13),
+      Text('Preparing your order confirmation…',
+        style: TextStyle(color: Color(0xFF727985), fontSize: 13)),
+    ]))),
+  );
+
   Widget _build(Map<String, dynamic> cfg) {
-    final orderId = widget.order['order_id'] ?? widget.order['id'] ?? widget.order['number'] ?? '—';
+    final orderId = _str(widget.order['order_id'] ?? widget.order['id'] ?? widget.order['number']);
     final payment = _map(widget.order, 'payment_result');
     final status = _str(widget.order['status']).isNotEmpty ? _str(widget.order['status'])
-      : (_str(payment['payment_status']).isNotEmpty ? _str(payment['payment_status']) : 'Received');
+        : (_str(payment['payment_status']).isNotEmpty ? _str(payment['payment_status']) : 'Received');
     final keyStatus = status.toLowerCase().replaceAll('_', '-');
     final pending = keyStatus.contains('pending') || keyStatus.contains('on-hold');
-    final title = pending ? 'Order received!' : (_str(cfg['title']).isEmpty ? 'Order placed successfully!' : _str(cfg['title']));
+    final title = pending ? 'Order received!' :
+        (_str(cfg['title']).isEmpty ? 'Order placed successfully!' : _str(cfg['title']));
     final description = pending
-      ? 'Your order has been received. Payment is awaiting store verification; your order is not marked as paid yet.'
-      : (_str(cfg['description']).isEmpty ? 'Thank you! Your order has been sent to the store.' : _str(cfg['description']));
+        ? 'Your order has been received. Payment is awaiting store verification; your order is not marked as paid yet.'
+        : (_str(cfg['description']).isEmpty
+            ? 'Thank you! Your order has been sent to the store.' : _str(cfg['description']));
     final bg = _color(cfg['background_color'], const Color(0xFFF5F7FB));
     final surface = _color(cfg['surface_color'], Colors.white);
     final primary = _color(cfg['primary_color'], const Color(0xFF51408F));
     final accent = _color(cfg['accent_color'], const Color(0xFF16A05A));
     final text = _color(cfg['text_color'], const Color(0xFF202733));
     final muted = _color(cfg['muted_color'], const Color(0xFF727985));
-    final minimal = cfg['design'] == 'minimal';
-    final celebration = cfg['design'] == 'celebration';
-    return Scaffold(backgroundColor: bg, body: SafeArea(child: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), children: [
-        if (!minimal) Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          decoration: BoxDecoration(color: surface.withOpacity(.92), borderRadius: BorderRadius.circular(14)),
-          child: Row(children: [Icon(Icons.verified_user_rounded, color: accent, size: 20), const SizedBox(width: 8),
-            Expanded(child: Text(celebration ? 'GREAT NEWS!' : 'ORDER CONFIRMED', style: TextStyle(color: muted, letterSpacing: 1.1, fontWeight: FontWeight.w900, fontSize: 11))),
-            if (cfg['show_order_id'] != false)
-              Text('#$orderId', style: TextStyle(color: primary, fontWeight: FontWeight.w900))]),
-        ),
-        const SizedBox(height: 14),
-        if (cfg['enabled'] != false)
-          Container(
-            padding: EdgeInsets.all(celebration ? 14 : 0),
-            decoration: celebration ? BoxDecoration(
-              color: surface, borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: accent.withOpacity(.35)),
-            ) : null,
-            child: _animation(cfg, accent),
-          ),
-        if (cfg['show_title'] != false) ...[
-          const SizedBox(height: 8), Text(title, textAlign: TextAlign.center,
-            style: TextStyle(color: text, fontSize: minimal ? 23 : 26, fontWeight: FontWeight.w900, letterSpacing: -.4)),
-        ],
-        if (cfg['show_description'] != false) ...[
-          const SizedBox(height: 9), Text(description, textAlign: TextAlign.center,
-            style: TextStyle(color: muted, height: 1.5, fontSize: 14)),
-        ],
+    return Scaffold(
+      backgroundColor: bg,
+      body: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(17, 14, 17, 26), children: [
+        _hero(cfg: cfg, title: title, description: description, orderId: orderId,
+          surface: surface, primary: primary, accent: accent, text: text, muted: muted),
         if (_str(widget.order['account_link_warning']).isNotEmpty) ...[
-          const SizedBox(height: 14), Container(padding: const EdgeInsets.all(14),
+          const SizedBox(height: 14),
+          Container(padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(color: const Color(0xFFFFF5E8), borderRadius: BorderRadius.circular(14),
               border: Border.all(color: const Color(0xFFFFD8A8))),
-            child: Text('Your WooCommerce order #$orderId was created, but it could not be linked to My Orders. ${widget.order['account_link_warning']}',
+            child: Text('Your WooCommerce order #$orderId was created, but it could not be linked to My Orders. ' +
+              _str(widget.order['account_link_warning']),
               style: const TextStyle(color: Color(0xFF8A4B08), height: 1.35))),
         ],
-        const SizedBox(height: 22), _summary(cfg, surface, primary, text, muted),
+        const SizedBox(height: 17),
+        _summary(cfg, surface, primary, text, muted),
         if (cfg['show_recommended_products'] != false) ...[
-          const SizedBox(height: 24), Text('You may also like', style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 10), _recommended(primary, text),
+          const SizedBox(height: 22),
+          Text('You may also like', style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 11), _recommended(primary, text),
         ],
-        const SizedBox(height: 22), SizedBox(height: 54, child: FilledButton.icon(
+        const SizedBox(height: 22),
+        SizedBox(height: 54, child: FilledButton.icon(
           onPressed: widget.onContinue,
           style: FilledButton.styleFrom(backgroundColor: primary, foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
           icon: const Icon(Icons.storefront_rounded),
-          label: const Text('CONTINUE SHOPPING', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .3)),
+          label: const Text('CONTINUE SHOPPING',
+            style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .3)),
         )),
-      ],
-    )));
+      ])),
+    );
   }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
     future: _config,
-    builder: (context, snapshot) => _build(<String, dynamic>{...defaults, if (snapshot.hasData) ...snapshot.data!}),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) return _configLoading();
+      return _build(<String, dynamic>{...defaults, if (snapshot.hasData) ...snapshot.data!});
+    },
   );
 }
