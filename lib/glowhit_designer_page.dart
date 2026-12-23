@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'customer_account_page.dart';
@@ -1865,6 +1866,59 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     }
   }
 
+  Future<Map<String, dynamic>?> _uploadOrderLottie() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty) return null;
+      final file = picked.files.single;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty || bytes.length > 2 * 1024 * 1024) {
+        throw Exception('Choose a Lottie JSON file smaller than 2 MB.');
+      }
+      final decoded = jsonDecode(utf8.decode(bytes));
+      if (decoded is! Map || decoded['layers'] is! List ||
+          (decoded['layers'] as List).isEmpty || (decoded['v'] ?? '').toString().isEmpty) {
+        throw Exception('This JSON does not contain a valid Lottie animation.');
+      }
+      final base = Uri.parse('${ArkAppConfig.normalizedStoreUrl}/');
+      Future<http.Response> send(Uri uri) async {
+        final request = http.MultipartRequest('POST', uri)
+          ..headers['Accept'] = 'application/json'
+          ..headers['Authorization'] = 'Bearer ${widget.token}'
+          ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: file.name));
+        final streamed = await request.send().timeout(const Duration(seconds: 60));
+        return http.Response.fromStream(streamed);
+      }
+      var response = await send(base.resolve('wp-json/ark-native/v1/designer/order-animation'));
+      if (response.statusCode == 404 || response.statusCode == 405) {
+        response = await send(base.replace(path: '/', queryParameters: {
+          'rest_route': '/ark-native/v1/designer/order-animation',
+        }));
+      }
+      dynamic body;
+      try { body = jsonDecode(response.body); } catch (_) {
+        throw Exception('WordPress returned an invalid animation upload response (HTTP ${response.statusCode}).');
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300 || body is! Map ||
+          body['success'] != true || (body['animation_url'] ?? '').toString().isEmpty) {
+        final message = body is Map ? (body['message'] ?? body['code']) : null;
+        throw Exception(message?.toString() ?? 'Lottie upload failed (HTTP ${response.statusCode}).');
+      }
+      return Map<String, dynamic>.from(body);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lottie upload failed: ${_friendlyDesignerError(error)}')),
+        );
+      }
+      return null;
+    }
+  }
+
   Future<Map<String, dynamic>?> _chooseMedia() async {
     try {
       final response = await ArkCustomerApi(widget.token).request(
@@ -3178,6 +3232,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       onSaveDraft: () => _persist(),
       onPublish: () => _persist(publish: true),
       onChooseMedia: _chooseMedia,
+      onUploadLottie: _uploadOrderLottie,
     )));
   }
 
@@ -3270,6 +3325,7 @@ class _DesignerSettingsPage extends StatefulWidget {
     required this.onSaveDraft,
     required this.onPublish,
     required this.onChooseMedia,
+    required this.onUploadLottie,
   });
   final bool saving;
   final bool publishing;
@@ -3288,6 +3344,7 @@ class _DesignerSettingsPage extends StatefulWidget {
   final Future<void> Function() onSaveDraft;
   final Future<void> Function() onPublish;
   final Future<Map<String, dynamic>?> Function() onChooseMedia;
+  final Future<Map<String, dynamic>?> Function() onUploadLottie;
 
   @override
   State<_DesignerSettingsPage> createState() => _DesignerSettingsPageState();
@@ -3399,6 +3456,7 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
                       MaterialPageRoute(builder: (_) => _OrderConfirmationSettingsPage(
                         initial: widget.orderConfirmation,
                         onChooseMedia: widget.onChooseMedia,
+                        onUploadLottie: widget.onUploadLottie,
                       )),
                     );
                     if (result != null) widget.onOrderConfirmationChanged(result);
@@ -3486,9 +3544,10 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
 }
 
 class _OrderConfirmationSettingsPage extends StatefulWidget {
-  const _OrderConfirmationSettingsPage({required this.initial, required this.onChooseMedia});
+  const _OrderConfirmationSettingsPage({required this.initial, required this.onChooseMedia, required this.onUploadLottie});
   final Map<String, dynamic> initial;
   final Future<Map<String, dynamic>?> Function() onChooseMedia;
+  final Future<Map<String, dynamic>?> Function() onUploadLottie;
   @override
   State<_OrderConfirmationSettingsPage> createState() => _OrderConfirmationSettingsPageState();
 }
@@ -3567,6 +3626,23 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
         ),
         const SizedBox(height: 10),
         TextField(controller: animationUrl, decoration: const InputDecoration(labelText: 'Animation URL', hintText: 'https://…', border: OutlineInputBorder()), onChanged: (v) => update('animation_url', v)),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final uploaded = await widget.onUploadLottie();
+            if (uploaded == null) return;
+            final url = (uploaded['animation_url'] ?? '').toString();
+            if (url.isEmpty) return;
+            animationUrl.text = url;
+            setState(() {
+              value['animation_url'] = url;
+              value['animation_type'] = 'lottie';
+              value['animation_tenant_id'] = uploaded['tenant_id'];
+            });
+          },
+          icon: const Icon(Icons.upload_file_rounded),
+          label: const Text('Upload Lottie JSON from phone'),
+        ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: () async {
