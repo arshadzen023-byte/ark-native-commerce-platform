@@ -28,6 +28,7 @@ const Map<String, dynamic> _defaultOrderConfirmationConfig = <String, dynamic>{
   'animation_type': 'lottie',
   'animation_url': '',
   'animation_attachment_id': 0,
+  'animation_mime_type': '',
   'animation_tenant_id': '',
   'animation_repeat': true,
   'animation_height': 190,
@@ -3657,6 +3658,39 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
     ]),
   );
 
+  Widget _designOption(String id, String label, String detail, IconData icon) {
+    final selected = value['design'] == id;
+    return SizedBox(
+      width: (MediaQuery.of(context).size.width - 58) / 2,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: () => update('design', id),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+          decoration: BoxDecoration(
+            color: selected ? _designerPurple.withOpacity(.09) : _designerField,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: selected ? _designerPurple : _designerBorder,
+              width: selected ? 1.7 : 1),
+          ),
+          child: Row(children: [
+            Icon(icon, color: selected ? _designerPurple : _designerMuted, size: 21),
+            const SizedBox(width: 8),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
+                  color: selected ? _designerPurple : _designerText)),
+              Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 9, color: _designerMuted)),
+            ])),
+            if (selected) const Icon(Icons.check_circle_rounded, color: _designerPurple, size: 16),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget previewAnimation(Color accent) {
     final url = (value['animation_url'] ?? '').toString().trim();
     final height = ((value['animation_height'] as num?)?.toDouble() ?? 190).clamp(90.0, 360.0).toDouble();
@@ -3686,32 +3720,89 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
     final accent = previewColor('accent_color', const Color(0xFF16A05A));
     final textColor = previewColor('text_color', const Color(0xFF202733));
     final muted = previewColor('muted_color', const Color(0xFF727985));
-    final minimal = value['design'] == 'minimal';
-    final celebration = value['design'] == 'celebration';
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18), border: Border.all(color: _designerBorder)),
-      child: Column(children: [
-        if (!minimal) Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(12)),
-          child: Row(children: [
-            Icon(Icons.verified_user_rounded, color: accent, size: 17), const SizedBox(width: 7),
-            Expanded(child: Text(celebration ? 'GREAT NEWS!' : 'ORDER CONFIRMED', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w900))),
-            if (value['show_order_id'] != false) Text('#602', style: TextStyle(color: primary, fontWeight: FontWeight.w900)),
+    final design = (value['design'] ?? 'premium').toString();
+    final showId = value['show_order_id'] != false;
+    final showTitle = value['show_title'] != false;
+    final showDescription = value['show_description'] != false;
+    final showAnimation = value['enabled'] != false;
+
+    Widget copy({Color? color}) => Column(children: [
+      if (showTitle) Text(title.text.isEmpty ? 'Order placed successfully!' : title.text,
+        textAlign: TextAlign.center, style: TextStyle(color: color ?? textColor,
+          fontSize: 17, fontWeight: FontWeight.w900)),
+      if (showDescription) Padding(padding: const EdgeInsets.only(top: 5),
+        child: Text(description.text.isEmpty ? 'Thank you! Your order has been sent to the store.' : description.text,
+          textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11))),
+    ]);
+
+    final animation = showAnimation ? previewAnimation(accent) : const SizedBox.shrink();
+    Widget idChip() => showId ? Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(20)),
+      child: Text('#602', style: TextStyle(color: primary, fontWeight: FontWeight.w900, fontSize: 10)),
+    ) : const SizedBox.shrink();
+
+    Widget hero;
+    if (design == 'minimal') {
+      hero = Column(children: [
+        Container(width: 38, height: 38,
+          decoration: BoxDecoration(color: accent.withOpacity(.12), shape: BoxShape.circle),
+          child: Icon(Icons.check_rounded, color: accent, size: 23)),
+        if (showAnimation) ...[const SizedBox(height: 5), animation],
+        copy(),
+        if (showId) ...[const SizedBox(height: 8), idChip()],
+      ]);
+    } else if (design == 'celebration') {
+      hero = Container(width: double.infinity, padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [accent.withOpacity(.18), primary.withOpacity(.12), surface]),
+          borderRadius: BorderRadius.circular(15)),
+        child: Column(children: [
+          Text('✦  GREAT NEWS  ✦', style: TextStyle(color: primary, fontSize: 9,
+            fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+          if (showAnimation) animation,
+          copy(),
+          if (showId) ...[const SizedBox(height: 7), idChip()],
+        ]));
+    } else if (design == 'custom') {
+      hero = Container(width: double.infinity, padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: primary.withOpacity(.45), width: 1.5)),
+        child: Column(children: [
+          Container(width: 36, height: 4,
+            decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(4))),
+          if (showAnimation) ...[const SizedBox(height: 5), animation],
+          copy(color: primary),
+          if (showId) ...[const SizedBox(height: 7), idChip()],
+        ]));
+    } else {
+      hero = Container(width: double.infinity, padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: _designerBorder)),
+        child: Column(children: [
+          Row(children: [
+            Icon(Icons.verified_rounded, color: accent, size: 15),
+            const SizedBox(width: 5),
+            Expanded(child: Text('ORDER CONFIRMED', style: TextStyle(color: muted,
+              fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 1))),
+            if (showId) idChip(),
           ]),
-        ),
-        const SizedBox(height: 6),
-        if (value['enabled'] != false) previewAnimation(accent),
-        if (value['show_title'] != false) Text(title.text.isEmpty ? 'Order placed successfully!' : title.text,
-          textAlign: TextAlign.center, style: TextStyle(color: textColor, fontSize: 18, fontWeight: FontWeight.w900)),
-        if (value['show_description'] != false) Padding(padding: const EdgeInsets.only(top: 5, bottom: 8),
-          child: Text(description.text.isEmpty ? 'Thank you! Your order has been sent to the store.' : description.text,
-            textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11))),
-        Container(width: double.infinity, padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(14)),
+          if (showAnimation) animation,
+          copy(),
+        ]));
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _designerBorder)),
+      child: Column(children: [
+        hero,
+        Container(width: double.infinity, margin: const EdgeInsets.only(top: 9),
+          padding: const EdgeInsets.all(9),
+          decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(12)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('ORDER SUMMARY', style: TextStyle(color: textColor, fontSize: 10, fontWeight: FontWeight.w900)),
+            Text('ORDER SUMMARY', style: TextStyle(color: textColor, fontSize: 9, fontWeight: FontWeight.w900)),
             previewRow('show_order_id','Order ID','#602',textColor,muted),
             previewRow('show_amount','Order amount','₹739.00',textColor,muted),
             previewRow('show_payment_status','Payment status','SUCCESS',textColor,muted),
@@ -3721,10 +3812,13 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
             previewRow('show_order_date','Order date','23/12/2026',textColor,muted),
             previewRow('show_shipping_address','Shipping address','Delivery address',textColor,muted),
             previewRow('show_items','Order items','Wireless Headset × 1',textColor,muted),
-          ])),
-        if (value['show_recommended_products'] != false) Padding(padding: const EdgeInsets.only(top: 8),
-          child: Align(alignment: Alignment.centerLeft, child: Text('You may also like · Product cards',
-            style: TextStyle(color: textColor, fontSize: 11, fontWeight: FontWeight.w800)))),
+          ]),
+        ),
+        if (value['show_recommended_products'] != false)
+          Padding(padding: const EdgeInsets.only(top: 8),
+            child: Align(alignment: Alignment.centerLeft,
+              child: Text('You may also like  ·  Product cards',
+                style: TextStyle(color: textColor, fontSize: 10, fontWeight: FontWeight.w800)))),
       ]),
     );
   }
@@ -3796,17 +3890,12 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
             const SizedBox(height: 12),
             card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               sectionHeading(Icons.palette_outlined, 'Confirmation design', 'Choose the layout and success animation.'),
-              DropdownButtonFormField<String>(
-                value: (value['design'] ?? 'premium').toString(),
-                decoration: const InputDecoration(labelText: 'Design', border: OutlineInputBorder()),
-                items: const [
-                  DropdownMenuItem(value: 'premium', child: Text('Premium success card')),
-                  DropdownMenuItem(value: 'celebration', child: Text('Celebration')),
-                  DropdownMenuItem(value: 'minimal', child: Text('Minimal')),
-                  DropdownMenuItem(value: 'custom', child: Text('Custom colours')),
-                ],
-                onChanged: (next) { if (next != null) update('design', next); },
-              ),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                _designOption('premium', 'Premium', 'Store-style receipt', Icons.workspace_premium_rounded),
+                _designOption('celebration', 'Celebration', 'Festive success', Icons.celebration_rounded),
+                _designOption('minimal', 'Minimal', 'Clean and simple', Icons.check_circle_outline_rounded),
+                _designOption('custom', 'Custom colours', 'Your brand palette', Icons.palette_rounded),
+              ]),
               if (custom) ...[
                 const SizedBox(height: 12), const Text('Theme colours', style: TextStyle(fontWeight: FontWeight.w800)),
                 for (final key in colorKeys) Padding(padding: const EdgeInsets.only(top: 8), child: TextField(
