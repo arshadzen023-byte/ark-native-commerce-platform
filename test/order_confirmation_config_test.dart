@@ -11,6 +11,7 @@ void main() {
         'design': 'custom',
         'animation_type': 'lottie',
         'animation_url': 'https://store.example/uploads/ark-order-animations/tenant/order.json',
+        'animation_mime_type': 'application/json',
         'animation_tenant_id': 'tenant-uuid',
         'animation_repeat': false,
         'animation_height': 220,
