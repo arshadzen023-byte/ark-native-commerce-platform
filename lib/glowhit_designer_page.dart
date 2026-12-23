@@ -4007,7 +4007,7 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
       value['animation_mime_type'] = '';
       value['animation_tenant_id'] = '';
       value['animation_type'] = 'lottie';
-      value['animation_repeat'] = false;
+      value['animation_repeat'] = true;
     });
   }
 
