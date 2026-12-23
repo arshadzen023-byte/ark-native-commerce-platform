@@ -20,7 +20,8 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
 
   static const defaults = <String, dynamic>{
     'enabled': true, 'design': 'premium', 'animation_type': 'lottie',
-    'animation_url': '', 'animation_repeat': true, 'animation_height': 190,
+    'animation_url': '', 'animation_mime_type': '', 'animation_attachment_id': 0,
+    'animation_repeat': true, 'animation_height': 190,
     'title': 'Order placed successfully!',
     'description': 'Thank you! Your order has been sent to the store.',
     'show_title': true, 'show_description': true, 'show_order_id': true,
@@ -115,7 +116,9 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
     final orderStatus = _str(widget.order['status']).isEmpty ? 'Received' : _str(widget.order['status']);
     final paymentStatus = _str(payment['payment_status']).isNotEmpty ? _str(payment['payment_status']) : orderStatus;
     final method = _str(widget.order['payment_method_title'] ?? widget.order['payment_method']);
-    final items = (widget.cart['items'] as List? ?? const []).whereType<Map>().toList();
+    final cartItems = (widget.cart['items'] as List? ?? const []);
+    final orderItems = (widget.order['line_items'] as List? ?? const []);
+    final items = (cartItems.isNotEmpty ? cartItems : orderItems).whereType<Map>().toList();
     final rows = <Widget>[];
     void add(String key, String label, String value, IconData icon) {
       if (cfg[key] == false || value.isEmpty) return;
@@ -131,6 +134,8 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
     add('show_order_date', 'Order date', _date(), Icons.calendar_today_outlined);
     final address = _address();
     add('show_shipping_address', 'Shipping address', address, Icons.location_on_outlined);
+    final hasVisibleItems = cfg['show_items'] != false && items.isNotEmpty;
+    if (rows.isEmpty && !hasVisibleItems) return const SizedBox.shrink();
     return Container(
       padding: const EdgeInsets.fromLTRB(17, 15, 17, 12),
       decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(22),
