@@ -124,8 +124,14 @@ void main() {
         'animation_type': 'lottie',
         'animation_repeat': false,
       };
+      requestedOrder['animation_tenant_id'] = '';
+      final savedOrder = <String, dynamic>{
+        ...requestedOrder,
+        'animation_tenant_id': '550e8400-e29b-41d4-a716-446655440000',
+        'updated_at': '2026-12-23T10:30:00Z',
+      };
       final request = <String, dynamic>{...requested, 'order_confirmation': requestedOrder};
-      final saved = <String, dynamic>{...requested, 'order_confirmation': requestedOrder};
+      final saved = <String, dynamic>{...requested, 'order_confirmation': savedOrder};
       expect(validateDesignerDraftReadback(request, saved), isNull);
     });
 
