@@ -1868,15 +1868,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
   Future<Map<String, dynamic>?> _uploadOrderLottie() async {
     try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['json'],
-        withData: true,
-      );
-      if (picked == null || picked.files.isEmpty) return null;
-      final file = picked.files.single;
-      final bytes = file.bytes;
-      if (bytes == null || bytes.isEmpty || bytes.length > 2 * 1024 * 1024) {
+      final picked = await ImagePicker().pickMedia();
+      if (picked == null) return null;
+      final name = picked.name.toLowerCase();
+      final mime = (picked.mimeType ?? '').toLowerCase();
+      if (!name.endsWith('.json') && mime != 'application/json' && mime != 'text/json') {
+        throw Exception('Choose a .json Lottie file from your phone files.');
+      }
+      final bytes = await picked.readAsBytes();
+      if (bytes.isEmpty || bytes.length > 2 * 1024 * 1024) {
         throw Exception('Choose a Lottie JSON file smaller than 2 MB.');
       }
       final decoded = jsonDecode(utf8.decode(bytes));
@@ -1889,7 +1889,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final request = http.MultipartRequest('POST', uri)
           ..headers['Accept'] = 'application/json'
           ..headers['Authorization'] = 'Bearer ${widget.token}'
-          ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: file.name));
+          ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: picked.name));
         final streamed = await request.send().timeout(const Duration(seconds: 60));
         return http.Response.fromStream(streamed);
       }
