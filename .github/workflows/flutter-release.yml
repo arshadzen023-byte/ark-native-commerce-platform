@@ -245,7 +245,7 @@ jobs:
           kotlin = gradle.suffix == ".kts"
           text = gradle.read_text(encoding="utf-8")
           enabled = "isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true"
-          match = re.search(r"(?m)^\s*compileOptions\s*\\{", text)
+          match = re.search(r"(?m)^\s*compileOptions\s*\{", text)
           if match:
               opening = text.find("{", match.start())
               depth = 0
