@@ -68,14 +68,30 @@ class _WooCheckoutPageState extends State<WooCheckoutPage> {
       ),
     ));
     if (result == null || !mounted) return;
-    await Navigator.push(context, MaterialPageRoute(
-      builder: (_) => OrderConfirmationPage(
-        order: result,
-        cart: cart,
-        api: widget.api,
-        onContinue: () => Navigator.of(context).popUntil((route) => route.isFirst),
+    // Do not clear the stack unless WooCommerce confirms a real order.
+    try {
+      WooStoreApi.confirmedOrderId(result);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+      return;
+    }
+    // Keep Home as the only route below confirmation. Android Back can no
+    // longer reopen the checkout/payment flow after an order was placed.
+    await Navigator.pushAndRemoveUntil<void>(
+      context,
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/order-confirmation'),
+        builder: (_) => OrderConfirmationPage(
+          order: result,
+          cart: cart,
+          api: widget.api,
+          onContinue: () => Navigator.of(context).popUntil((route) => route.isFirst),
+        ),
       ),
-    ));
+      (route) => route.isFirst,
+    );
   }
 
   @override
