@@ -245,7 +245,7 @@ jobs:
           kotlin = gradle.suffix == ".kts"
           text = gradle.read_text(encoding="utf-8")
           enabled = "isCoreLibraryDesugaringEnabled = true" if kotlin else "coreLibraryDesugaringEnabled true"
-          match = re.search(r"(?m)^\\s*compileOptions\\s*\\{", text)
+          match = re.search(r"(?m)^\s*compileOptions\s*\\{", text)
           if match:
               opening = text.find("{", match.start())
               depth = 0
@@ -358,9 +358,9 @@ jobs:
               raise SystemExit("Android app Gradle file is missing.")
           source = gradle.read_text(encoding="utf-8")
           if gradle.suffix == ".kts":
-              source, count = re.subn(r'(?m)^\\s*compileSdk\\s*=\\s*[^\\n]+', '    compileSdk = 36', source, count=1)
+              source, count = re.subn(r'(?m)^\s*compileSdk\s*=\s*[^\n]+', '    compileSdk = 36', source, count=1)
           else:
-              source, count = re.subn(r'(?m)^\\s*compileSdkVersion\\s+[^\\n]+', '    compileSdkVersion 36', source, count=1)
+              source, count = re.subn(r'(?m)^\s*compileSdkVersion\s+[^\n]+', '    compileSdkVersion 36', source, count=1)
           if count != 1:
               raise SystemExit("Could not safely set Android compileSdk to 36.")
           gradle.write_text(source, encoding="utf-8")
