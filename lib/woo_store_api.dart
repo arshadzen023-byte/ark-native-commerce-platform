@@ -203,6 +203,26 @@ class WooStoreApi {
     return Map<String, dynamic>.from(decoded);
   }
 
+  /// Reads the published Order Confirmation design for this WordPress app owner.
+  /// A failed fetch returns an empty map so the built-in screen remains available.
+  Future<Map<String, dynamic>> getOrderConfirmationConfig() async {
+    final uri = ArkTenantScope.withDesigner(
+      ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-designer/v1/config'),
+    );
+    try {
+      final response = await http.get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 4));
+      if (response.statusCode != 200) return <String, dynamic>{};
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['order_confirmation'] is Map) {
+        return Map<String, dynamic>.from(decoded['order_confirmation'] as Map);
+      }
+    } catch (_) {
+      // Older customer installations may not expose Order Confirmation settings.
+    }
+    return <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>> getCheckout() => _send('checkout');
 
   /// Extracts a real WooCommerce order ID from the Store API response.
