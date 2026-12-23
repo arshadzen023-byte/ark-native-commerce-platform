@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lottie/lottie.dart';
 
 import 'customer_account_page.dart';
 import 'designer_banner_carousel.dart';
@@ -3600,167 +3601,261 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
   late final TextEditingController description;
   late final TextEditingController animationUrl;
   late final Map<String, TextEditingController> colorControllers;
-
-  static const _colorKeys = <String>[
-    'background_color', 'surface_color', 'primary_color',
-    'accent_color', 'text_color', 'muted_color',
-  ];
+  bool mediaBusy = false;
+  static const colorKeys = <String>['background_color','surface_color','primary_color','accent_color','text_color','muted_color'];
 
   @override
   void initState() {
     super.initState();
-    value = <String, dynamic>{
-      ..._defaultOrderConfirmationConfig,
-      ...widget.initial,
-    };
+    value = <String, dynamic>{..._defaultOrderConfirmationConfig, ...widget.initial};
     title = TextEditingController(text: (value['title'] ?? '').toString());
     description = TextEditingController(text: (value['description'] ?? '').toString());
     animationUrl = TextEditingController(text: (value['animation_url'] ?? '').toString());
-    colorControllers = {
-      for (final key in _colorKeys)
-        key: TextEditingController(text: (value[key] ?? '').toString()),
-    };
+    colorControllers = {for (final key in colorKeys) key: TextEditingController(text: (value[key] ?? '').toString())};
   }
 
   @override
   void dispose() {
-    title.dispose();
-    description.dispose();
-    animationUrl.dispose();
-    for (final controller in colorControllers.values) {
-      controller.dispose();
-    }
+    title.dispose(); description.dispose(); animationUrl.dispose();
+    for (final c in colorControllers.values) { c.dispose(); }
     super.dispose();
   }
 
   void update(String key, dynamic next) => setState(() => value[key] = next);
 
-  Widget toggle(String key, String label, {String? subtitle}) => SwitchListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-    subtitle: subtitle == null ? null : Text(subtitle),
-    value: value[key] != false,
-    onChanged: (next) => update(key, next),
-    activeColor: _designerPurple,
-  );
+  Color previewColor(String key, Color fallback) {
+    final raw = (value[key] ?? '').toString().trim().replaceFirst('#', '');
+    if (!RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(raw)) return fallback;
+    return Color(0xFF000000 | int.parse(raw, radix: 16));
+  }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Order Setting')),
-    body: ListView(padding: const EdgeInsets.all(16), children: [
-      Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Confirmation design', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<String>(
-          value: (value['design'] ?? 'premium').toString(),
-          decoration: const InputDecoration(labelText: 'Design', border: OutlineInputBorder()),
-          items: const [
-            DropdownMenuItem(value: 'premium', child: Text('Premium success card')),
-            DropdownMenuItem(value: 'celebration', child: Text('Celebration')),
-            DropdownMenuItem(value: 'minimal', child: Text('Minimal')),
-            DropdownMenuItem(value: 'custom', child: Text('Custom colours')),
-          ],
-          onChanged: (next) { if (next != null) update('design', next); },
-        ),
-        if (value['design'] == 'custom') ...[
-          const SizedBox(height: 12),
-          const Text('Custom theme colours', style: TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          for (final key in _colorKeys)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: TextField(
-                controller: colorControllers[key],
-                decoration: InputDecoration(
-                  labelText: key.replaceAll('_', ' '),
-                  hintText: '#FFFFFF',
-                  border: const OutlineInputBorder(),
-                ),
-                onChanged: (next) => update(key, next.trim()),
-              ),
-            ),
-        ],
-        const SizedBox(height: 10),
-        toggle('enabled', 'Show success animation'),
-        TextField(controller: title, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()), onChanged: (v) => update('title', v)),
-        const SizedBox(height: 10),
-        TextField(controller: description, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: 'Description', border: OutlineInputBorder()), onChanged: (v) => update('description', v)),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<String>(
-          value: (value['animation_type'] ?? 'lottie').toString(),
-          decoration: const InputDecoration(labelText: 'Animation type', border: OutlineInputBorder()),
-          items: const [DropdownMenuItem(value: 'lottie', child: Text('Lottie JSON URL')), DropdownMenuItem(value: 'image', child: Text('Image / GIF from Media Library'))],
-          onChanged: (next) { if (next != null) update('animation_type', next); },
-        ),
-        const SizedBox(height: 10),
-        TextField(controller: animationUrl, decoration: const InputDecoration(labelText: 'Animation URL', hintText: 'https://…', border: OutlineInputBorder()), onChanged: (v) => update('animation_url', v)),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final uploaded = await widget.onUploadLottie();
-            if (uploaded == null) return;
-            final url = (uploaded['animation_url'] ?? '').toString();
-            if (url.isEmpty) return;
-            animationUrl.text = url;
-            setState(() {
-              value['animation_url'] = url;
-              value['animation_type'] = 'lottie';
-              value['animation_tenant_id'] = uploaded['tenant_id'];
-            });
-          },
-          icon: const Icon(Icons.upload_file_rounded),
-          label: const Text('Upload Lottie JSON from phone'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final media = await widget.onChooseMedia();
-            if (media == null) return;
-            final url = (media['url'] ?? media['source_url'] ?? '').toString();
-            if (url.isEmpty) return;
-            animationUrl.text = url;
-            setState(() { value['animation_url'] = url; value['animation_attachment_id'] = media['id'] ?? 0; value['animation_type'] = 'image'; });
-          },
-          icon: const Icon(Icons.photo_library_outlined), label: const Text('Choose from WordPress Media Library'),
-        ),
-        toggle('animation_repeat', 'Repeat animation'),
-        const SizedBox(height: 8),
-        Text('Animation height: ' + ((value['animation_height'] as num?)?.round() ?? 190).toString() + 'px'),
-        Slider(
-          value: ((value['animation_height'] as num?)?.toDouble() ?? 190).clamp(90.0, 360.0).toDouble(),
-          min: 90,
-          max: 360,
-          divisions: 54,
-          label: ((value['animation_height'] as num?)?.round() ?? 190).toString() + 'px',
-          onChanged: (next) => update('animation_height', next.round()),
-        ),
-      ]))),
-      const SizedBox(height: 12),
-      Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Order information visibility', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-        toggle('show_title', 'Title'),
-        toggle('show_description', 'Description'),
-        toggle('show_order_id', 'Order ID'),
-        toggle('show_amount', 'Order amount'),
-        toggle('show_payment_status', 'Payment status'),
-        toggle('show_order_status', 'Order status'),
-        toggle('show_payment_method', 'Payment method'),
-        toggle('show_customer_name', 'Customer name'),
-        toggle('show_order_date', 'Order date'),
-        toggle('show_items', 'Order items'),
-        toggle('show_shipping_address', 'Shipping address'),
-        toggle('show_recommended_products', 'Recommended products'),
-      ]))),
-      const SizedBox(height: 14),
-      FilledButton.icon(
-        onPressed: () => Navigator.of(context).pop(value),
-        icon: const Icon(Icons.check_rounded),
-        label: const Text('Apply Order Settings'),
-      ),
-      const SizedBox(height: 8),
-      const Text('Use Save Draft or Publish JSON on the previous Designer Settings screen to save these changes to this app owner’s WordPress configuration.', style: TextStyle(color: _designerMuted)),
+  Widget sectionHeading(IconData icon, String heading, String detail) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(children: [
+      Container(width: 38, height: 38, decoration: BoxDecoration(color: _designerPurple.withOpacity(.1), borderRadius: BorderRadius.circular(12)),
+        child: Icon(icon, color: _designerPurple)),
+      const SizedBox(width: 10),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(heading, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _designerText)),
+        Text(detail, style: const TextStyle(fontSize: 12, color: _designerMuted)),
+      ])),
     ]),
   );
+
+  Widget previewAnimation(Color accent) {
+    final url = (value['animation_url'] ?? '').toString().trim();
+    final height = ((value['animation_height'] as num?)?.toDouble() ?? 190).clamp(70.0, 180.0).toDouble();
+    if (value['enabled'] == false) return SizedBox(height: 60, child: Icon(Icons.animation_outlined, color: accent, size: 40));
+    if (url.isEmpty) return SizedBox(height: height, child: Icon(Icons.verified_rounded, color: accent, size: 72));
+    if (value['animation_type'] == 'image') {
+      return SizedBox(height: height, width: double.infinity, child: Image.network(url, key: UniqueKey(), fit: BoxFit.contain,
+        gaplessPlayback: true, errorBuilder: (_, __, ___) => Icon(Icons.broken_image_outlined, color: accent, size: 40)));
+    }
+    return SizedBox(height: height, width: double.infinity, child: Lottie.network(url, key: UniqueKey(),
+      fit: BoxFit.contain, repeat: value['animation_repeat'] != false,
+      errorBuilder: (_, __, ___) => Icon(Icons.animation_outlined, color: accent, size: 40)));
+  }
+
+  Widget previewRow(String key, String label, String sample, Color textColor, Color muted) {
+    if (value[key] == false) return const SizedBox.shrink();
+    return Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
+      Expanded(child: Text(label, style: TextStyle(color: muted, fontSize: 11))),
+      Flexible(child: Text(sample, textAlign: TextAlign.end, style: TextStyle(color: textColor, fontSize: 11, fontWeight: FontWeight.w700))),
+    ]));
+  }
+
+  Widget livePreview() {
+    final bg = previewColor('background_color', const Color(0xFFF5F7FB));
+    final surface = previewColor('surface_color', Colors.white);
+    final primary = previewColor('primary_color', _designerPurple);
+    final accent = previewColor('accent_color', const Color(0xFF16A05A));
+    final textColor = previewColor('text_color', const Color(0xFF202733));
+    final muted = previewColor('muted_color', const Color(0xFF727985));
+    final minimal = value['design'] == 'minimal';
+    final celebration = value['design'] == 'celebration';
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18), border: Border.all(color: _designerBorder)),
+      child: Column(children: [
+        if (!minimal) Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(12)),
+          child: Row(children: [
+            Icon(Icons.verified_user_rounded, color: accent, size: 17), const SizedBox(width: 7),
+            Expanded(child: Text(celebration ? 'GREAT NEWS!' : 'ORDER CONFIRMED', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w900))),
+            if (value['show_order_id'] != false) Text('#602', style: TextStyle(color: primary, fontWeight: FontWeight.w900)),
+          ]),
+        ),
+        const SizedBox(height: 6),
+        if (value['enabled'] != false) previewAnimation(accent),
+        if (value['show_title'] != false) Text(title.text.isEmpty ? 'Order placed successfully!' : title.text,
+          textAlign: TextAlign.center, style: TextStyle(color: textColor, fontSize: 18, fontWeight: FontWeight.w900)),
+        if (value['show_description'] != false) Padding(padding: const EdgeInsets.only(top: 5, bottom: 8),
+          child: Text(description.text.isEmpty ? 'Thank you! Your order has been sent to the store.' : description.text,
+            textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11))),
+        Container(width: double.infinity, padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(14)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('ORDER SUMMARY', style: TextStyle(color: textColor, fontSize: 10, fontWeight: FontWeight.w900)),
+            previewRow('show_order_id','Order ID','#602',textColor,muted),
+            previewRow('show_amount','Order amount','₹739.00',textColor,muted),
+            previewRow('show_payment_status','Payment status','SUCCESS',textColor,muted),
+            previewRow('show_order_status','Order status','ON-HOLD',textColor,muted),
+            previewRow('show_payment_method','Payment method','Cash on delivery',textColor,muted),
+            previewRow('show_customer_name','Customer','Customer name',textColor,muted),
+            previewRow('show_order_date','Order date','23/12/2026',textColor,muted),
+            previewRow('show_shipping_address','Shipping address','Delivery address',textColor,muted),
+            previewRow('show_items','Order items','Wireless Headset × 1',textColor,muted),
+          ])),
+        if (value['show_recommended_products'] != false) Padding(padding: const EdgeInsets.only(top: 8),
+          child: Align(alignment: Alignment.centerLeft, child: Text('You may also like · Product cards',
+            style: TextStyle(color: textColor, fontSize: 11, fontWeight: FontWeight.w800)))),
+      ]),
+    );
+  }
+
+  Widget card(Widget child) => Card(color: _designerSurface, elevation: 0, margin: EdgeInsets.zero,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: _designerBorder)),
+    child: Padding(padding: const EdgeInsets.all(15), child: child));
+
+  Widget toggle(String key, String label) => SwitchListTile(
+    contentPadding: EdgeInsets.zero, dense: true, title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+    value: value[key] != false, onChanged: (next) => update(key, next), activeColor: _designerPurple,
+  );
+
+  Future<void> chooseMedia() async {
+    if (mediaBusy) return;
+    setState(() => mediaBusy = true);
+    try {
+      final media = await widget.onChooseMedia();
+      if (!mounted || media == null) return;
+      final url = (media['source_url'] ?? media['url'] ?? '').toString().trim();
+      if (url.isEmpty) return;
+      animationUrl.text = url;
+      setState(() {
+        value['animation_url'] = url;
+        value['animation_attachment_id'] = (media['id'] ?? 0) is num ? media['id'] : int.tryParse((media['id'] ?? '0').toString()) ?? 0;
+        value['animation_type'] = 'image';
+      });
+    } finally { if (mounted) setState(() => mediaBusy = false); }
+  }
+
+  Future<void> uploadLottie() async {
+    if (mediaBusy) return;
+    setState(() => mediaBusy = true);
+    try {
+      final uploaded = await widget.onUploadLottie();
+      if (!mounted || uploaded == null) return;
+      final url = (uploaded['animation_url'] ?? '').toString().trim();
+      if (url.isEmpty) return;
+      animationUrl.text = url;
+      setState(() {
+        value['animation_url'] = url; value['animation_type'] = 'lottie';
+        value['animation_tenant_id'] = uploaded['tenant_id'] ?? ''; value['animation_attachment_id'] = 0;
+      });
+    } finally { if (mounted) setState(() => mediaBusy = false); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final custom = value['design'] == 'custom';
+    return Theme(
+      data: Theme.of(context).copyWith(scaffoldBackgroundColor: _designerBackground,
+        appBarTheme: const AppBarTheme(backgroundColor: _designerSurface, foregroundColor: _designerText, elevation: 0)),
+      child: Scaffold(
+        backgroundColor: _designerBackground,
+        appBar: AppBar(title: const Text('Order Setting', style: TextStyle(fontWeight: FontWeight.w800)),
+          actions: [Padding(padding: const EdgeInsets.only(right: 12), child: Center(child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(color: _designerPurple.withOpacity(.1), borderRadius: BorderRadius.circular(20)),
+            child: const Text('LIVE PREVIEW', style: TextStyle(color: _designerPurple, fontSize: 9, fontWeight: FontWeight.w900)),
+          )))],
+        ),
+        body: Column(children: [
+          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 18), children: [
+            card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              sectionHeading(Icons.phone_android_rounded, 'Live preview', 'Changes appear here before you apply them.'),
+              livePreview(),
+            ])),
+            const SizedBox(height: 12),
+            card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              sectionHeading(Icons.palette_outlined, 'Confirmation design', 'Choose the layout and success animation.'),
+              DropdownButtonFormField<String>(
+                value: (value['design'] ?? 'premium').toString(),
+                decoration: const InputDecoration(labelText: 'Design', border: OutlineInputBorder()),
+                items: const [
+                  DropdownMenuItem(value: 'premium', child: Text('Premium success card')),
+                  DropdownMenuItem(value: 'celebration', child: Text('Celebration')),
+                  DropdownMenuItem(value: 'minimal', child: Text('Minimal')),
+                  DropdownMenuItem(value: 'custom', child: Text('Custom colours')),
+                ],
+                onChanged: (next) { if (next != null) update('design', next); },
+              ),
+              if (custom) ...[
+                const SizedBox(height: 12), const Text('Theme colours', style: TextStyle(fontWeight: FontWeight.w800)),
+                for (final key in colorKeys) Padding(padding: const EdgeInsets.only(top: 8), child: TextField(
+                  controller: colorControllers[key], decoration: InputDecoration(labelText: key.replaceAll('_', ' '), border: const OutlineInputBorder()),
+                  onChanged: (next) => update(key, next.trim()),
+                )),
+              ],
+              const SizedBox(height: 8),
+              toggle('enabled', 'Show success animation'),
+              TextField(controller: title, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()),
+                onChanged: (v) => setState(() => value['title'] = v)),
+              const SizedBox(height: 10),
+              TextField(controller: description, minLines: 2, maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Description', border: OutlineInputBorder()),
+                onChanged: (v) => setState(() => value['description'] = v)),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: (value['animation_type'] ?? 'lottie').toString(),
+                decoration: const InputDecoration(labelText: 'Animation type', border: OutlineInputBorder()),
+                items: const [DropdownMenuItem(value: 'lottie', child: Text('Lottie JSON URL')),
+                  DropdownMenuItem(value: 'image', child: Text('Image / GIF from Media Library'))],
+                onChanged: (next) { if (next != null) update('animation_type', next); },
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: animationUrl, decoration: const InputDecoration(labelText: 'Animation URL', hintText: 'https://…', border: OutlineInputBorder()),
+                onChanged: (v) => update('animation_url', v.trim())),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(onPressed: mediaBusy ? null : uploadLottie, icon: const Icon(Icons.upload_file_rounded),
+                label: const Text('Upload Lottie JSON from phone')),
+              OutlinedButton.icon(onPressed: mediaBusy ? null : chooseMedia,
+                icon: mediaBusy ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.photo_library_outlined),
+                label: Text(mediaBusy ? 'Opening WordPress Media Library…' : 'Choose image / GIF from WordPress Media Library')),
+              toggle('animation_repeat', 'Repeat animation'),
+              Row(children: [
+                const Expanded(child: Text('Animation height', style: TextStyle(fontWeight: FontWeight.w600))),
+                Text((value['animation_height'] ?? 190).toString() + ' px', style: const TextStyle(color: _designerPurple, fontWeight: FontWeight.w800)),
+              ]),
+              Slider(value: ((value['animation_height'] as num?)?.toDouble() ?? 190).clamp(90.0, 360.0).toDouble(),
+                min: 90, max: 360, divisions: 54, onChanged: (next) => update('animation_height', next.round())),
+            ])),
+            const SizedBox(height: 12),
+            card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              sectionHeading(Icons.tune_rounded, 'Order information visibility', 'Switch each row on or off in the confirmation screen.'),
+              toggle('show_title', 'Title'), toggle('show_description', 'Description'), toggle('show_order_id', 'Order ID'),
+              toggle('show_amount', 'Order amount'), toggle('show_payment_status', 'Payment status'),
+              toggle('show_order_status', 'Order status'), toggle('show_payment_method', 'Payment method'),
+              toggle('show_customer_name', 'Customer name'), toggle('show_order_date', 'Order date'),
+              toggle('show_items', 'Order items'), toggle('show_shipping_address', 'Shipping address'),
+              toggle('show_recommended_products', 'Recommended products'),
+            ])),
+          ])),
+          SafeArea(top: false, child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+            decoration: BoxDecoration(color: _designerSurface, border: Border(top: BorderSide(color: _designerBorder))),
+            child: SizedBox(width: double.infinity, height: 48, child: FilledButton.icon(
+              onPressed: () => Navigator.of(context).pop(<String, dynamic>{...value}),
+              icon: const Icon(Icons.check_rounded), label: const Text('Apply Order Settings', style: TextStyle(fontWeight: FontWeight.w800)),
+              style: FilledButton.styleFrom(backgroundColor: _designerPurple, foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            )),
+          )),
+        ]),
+      ),
+    );
+  }
 }
 
 class _CountdownDateTimeSettings extends StatefulWidget {
