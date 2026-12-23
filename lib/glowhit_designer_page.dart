@@ -3939,6 +3939,7 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
         value['animation_url'] = url;
         value['animation_attachment_id'] = attachmentId;
         value['animation_mime_type'] = mime;
+        value['animation_tenant_id'] = '';
         value['animation_type'] = 'image';
       });
       await OrderConfirmationAnimation.prefetch(
@@ -3988,6 +3989,7 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
       // ID prevents the server from resolving and resurrecting the old file.
       value['animation_attachment_id'] = 0;
       value['animation_mime_type'] = '';
+      value['animation_tenant_id'] = '';
     });
   }
 
@@ -4177,7 +4179,7 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
                 const SizedBox(height: 12),
 
                 card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  sectionHeading(Icons.animation_rounded,
+                  sectionHeading(Icons.auto_awesome_rounded,
                     'Success animation',
                     'Use a GIF from your WordPress library or upload Lottie JSON.'),
                   Row(children: [
@@ -4256,13 +4258,13 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
                   Wrap(spacing: 7, children: [
                     ChoiceChip(
                       label: const Text('Lottie JSON'),
-                      avatar: const Icon(Icons.data_object_rounded, size: 16),
+                      avatar: const Icon(Icons.code_rounded, size: 16),
                       selected: (value['animation_type'] ?? 'lottie') == 'lottie',
                       onSelected: (_) => update('animation_type', 'lottie'),
                     ),
                     ChoiceChip(
                       label: const Text('GIF / Image'),
-                      avatar: const Icon(Icons.gif_box_outlined, size: 16),
+                      avatar: const Icon(Icons.photo_library_outlined, size: 16),
                       selected: value['animation_type'] == 'image',
                       onSelected: (_) => update('animation_type', 'image'),
                     ),
