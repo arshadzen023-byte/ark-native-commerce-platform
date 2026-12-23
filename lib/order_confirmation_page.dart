@@ -225,7 +225,8 @@ class _OrderConfirmationPageState extends State<OrderConfirmationPage> {
           decoration: BoxDecoration(color: surface.withOpacity(.92), borderRadius: BorderRadius.circular(14)),
           child: Row(children: [Icon(Icons.verified_user_rounded, color: accent, size: 20), const SizedBox(width: 8),
             Expanded(child: Text(celebration ? 'GREAT NEWS!' : 'ORDER CONFIRMED', style: TextStyle(color: muted, letterSpacing: 1.1, fontWeight: FontWeight.w900, fontSize: 11))),
-            Text('#$orderId', style: TextStyle(color: primary, fontWeight: FontWeight.w900))]),
+            if (cfg['show_order_id'] != false)
+              Text('#$orderId', style: TextStyle(color: primary, fontWeight: FontWeight.w900))]),
         ),
         const SizedBox(height: 14),
         if (cfg['enabled'] != false)
