@@ -1,14 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:lottie/lottie.dart';
+import 'package:path_provider/path_provider.dart';
 
-/// Shared animation loader for the Designer preview and the live order page.
-/// Downloaded bytes are reused across order confirmations, avoiding a second
-/// network fetch when a customer opens the receipt again.
+/// Cached animation widget shared by Designer preview and the order receipt.
+/// A disk cache keeps uploaded media warm across app launches.
 class OrderConfirmationAnimation extends StatelessWidget {
   const OrderConfirmationAnimation({
     super.key,
@@ -17,6 +19,7 @@ class OrderConfirmationAnimation extends StatelessWidget {
     required this.height,
     required this.repeat,
     required this.accentColor,
+    this.cacheKey = '',
     this.fit = BoxFit.contain,
   });
 
@@ -25,29 +28,37 @@ class OrderConfirmationAnimation extends StatelessWidget {
   final double height;
   final bool repeat;
   final Color accentColor;
+  final String cacheKey;
   final BoxFit fit;
+
+  static Future<void> prefetch(String url, {String cacheKey = ''}) async {
+    if (url.trim().isEmpty) return;
+    try {
+      await _OrderAnimationBytes.load(url, cacheKey: cacheKey);
+    } catch (_) {
+      // The widget displays a non-blocking media error state.
+    }
+  }
+
+  static Future<void> invalidate(String url, {String cacheKey = ''}) =>
+      _OrderAnimationBytes.invalidate(url, cacheKey: cacheKey);
 
   @override
   Widget build(BuildContext context) {
     final normalizedUrl = url.trim();
     final safeHeight = height.clamp(60.0, 420.0).toDouble();
-    if (normalizedUrl.isEmpty) {
-      return SizedBox(
-        height: safeHeight,
-        child: Center(
-          child: Icon(Icons.verified_rounded, color: accentColor, size: 76),
-        ),
-      );
-    }
+    if (normalizedUrl.isEmpty) return const SizedBox.shrink();
+
     return SizedBox(
       height: safeHeight,
       width: double.infinity,
       child: _OrderAnimationLoader(
-        key: ValueKey<String>(normalizedUrl + '|' + type),
+        key: ValueKey<String>(normalizedUrl + '|' + type + '|' + cacheKey),
         url: normalizedUrl,
         type: type,
         repeat: repeat,
         accentColor: accentColor,
+        cacheKey: cacheKey,
         fit: fit,
       ),
     );
@@ -55,42 +66,122 @@ class OrderConfirmationAnimation extends StatelessWidget {
 }
 
 class _OrderAnimationBytes {
-  static final Map<String, Future<Uint8List>> _cache = <String, Future<Uint8List>>{};
+  static final Map<String, Future<Uint8List>> _memory =
+      <String, Future<Uint8List>>{};
+  static const int _maxBytes = 20 * 1024 * 1024;
+  static const int _maxDiskEntries = 12;
 
-  static Future<Uint8List> load(String url) {
-    final existing = _cache[url];
+  static String _identity(String url, String cacheKey) =>
+      url.trim() + '|' + cacheKey.trim();
+
+  static String _filename(String identity) =>
+      'order_animation_' + identity.hashCode.toUnsigned(32).toRadixString(16) + '.bin';
+
+  static Future<Directory> _directory() async {
+    final root = await getTemporaryDirectory();
+    final directory = Directory(root.path + Platform.pathSeparator + 'ark_order_animations');
+    if (!await directory.exists()) await directory.create(recursive: true);
+    return directory;
+  }
+
+  static Future<File> _fileFor(String identity) async {
+    final directory = await _directory();
+    return File(directory.path + Platform.pathSeparator + _filename(identity));
+  }
+
+  static Future<Uint8List> load(String url, {String cacheKey = ''}) {
+    final identity = _identity(url, cacheKey);
+    final existing = _memory[identity];
     if (existing != null) return existing;
 
-    // Keep a small in-memory cache: animations are generally reused between
-    // repeat orders, but a store may publish a new URL at any time.
-    if (_cache.length >= 12) _cache.remove(_cache.keys.first);
-    final future = _download(url);
-    _cache[url] = future;
+    final future = _loadUncached(url.trim(), identity);
+    _memory[identity] = future;
     future.then<void>(
       (_) {},
       onError: (Object error, StackTrace stack) {
-        _cache.remove(url);
+        _memory.remove(identity);
       },
     );
     return future;
   }
 
-  static Future<Uint8List> _download(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null || !uri.hasScheme || (uri.scheme != 'https' && uri.scheme != 'http')) {
-      throw const FormatException('The animation URL must be an absolute HTTP or HTTPS URL.');
+  static Future<void> invalidate(String url, {String cacheKey = ''}) async {
+    final identity = _identity(url, cacheKey);
+    _memory.remove(identity);
+    try {
+      final file = await _fileFor(identity);
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // Cache invalidation must not block removing a published animation.
     }
+  }
+
+  static Future<Uint8List> _loadUncached(String url, String identity) async {
+    final cachedFile = await _fileFor(identity);
+    try {
+      if (await cachedFile.exists()) {
+        final size = await cachedFile.length();
+        if (size > 0 && size <= _maxBytes) {
+          final bytes = await cachedFile.readAsBytes();
+          if (bytes.isNotEmpty) return bytes;
+        } else {
+          await cachedFile.delete();
+        }
+      }
+    } catch (_) {
+      // Fall through to a fresh download if the local cache is unavailable.
+    }
+
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme ||
+        (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) {
+      throw const FormatException('Animation URL must be an absolute HTTP or HTTPS URL.');
+    }
+
     final response = await http.get(
       uri,
       headers: const {'Accept': 'application/json,image/*,*/*'},
-    ).timeout(const Duration(seconds: 25));
+    ).timeout(const Duration(seconds: 18));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception('Animation download failed (HTTP ' + response.statusCode.toString() + ').');
+      throw Exception('Animation download failed (HTTP ' +
+          response.statusCode.toString() + ').');
     }
-    if (response.bodyBytes.isEmpty || response.bodyBytes.length > 20 * 1024 * 1024) {
-      throw const FormatException('The animation file is empty or larger than 20 MB.');
+    final bytes = response.bodyBytes;
+    if (bytes.isEmpty || bytes.length > _maxBytes) {
+      throw const FormatException('Animation file is empty or larger than 20 MB.');
     }
-    return Uint8List.fromList(response.bodyBytes);
+
+    try {
+      await cachedFile.writeAsBytes(bytes, flush: true);
+      await _trimDiskCache(await _directory(), keep: cachedFile.path);
+    } catch (_) {
+      // The downloaded bytes still render even when disk writes are unavailable.
+    }
+    return Uint8List.fromList(bytes);
+  }
+
+  static Future<void> _trimDiskCache(Directory directory, {required String keep}) async {
+    try {
+      final files = <File>[];
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is File && entity.path.endsWith('.bin')) files.add(entity);
+      }
+      if (files.length <= _maxDiskEntries) return;
+      final dated = <MapEntry<File, DateTime>>[];
+      for (final file in files) {
+        if (file.path == keep) continue;
+        dated.add(MapEntry(file, await file.lastModified()));
+      }
+      dated.sort((a, b) => a.value.compareTo(b.value));
+      var remaining = files.length;
+      for (final entry in dated) {
+        if (remaining <= _maxDiskEntries) break;
+        await entry.key.delete();
+        remaining -= 1;
+      }
+    } catch (_) {
+      // Cache cleanup is best-effort.
+    }
   }
 }
 
@@ -101,6 +192,7 @@ class _OrderAnimationLoader extends StatelessWidget {
     required this.type,
     required this.repeat,
     required this.accentColor,
+    required this.cacheKey,
     required this.fit,
   });
 
@@ -108,55 +200,54 @@ class _OrderAnimationLoader extends StatelessWidget {
   final String type;
   final bool repeat;
   final Color accentColor;
+  final String cacheKey;
   final BoxFit fit;
 
   Widget _placeholder() => Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.4,
-            valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-          ),
-        ),
-      );
+    child: SizedBox(
+      width: 24,
+      height: 24,
+      child: CircularProgressIndicator(
+        strokeWidth: 2.4,
+        valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+      ),
+    ),
+  );
 
   Widget _fallback() => Center(
-        child: Icon(Icons.animation_outlined, color: accentColor, size: 54),
-      );
+    child: Icon(Icons.broken_image_outlined, color: accentColor, size: 42),
+  );
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List>(
-        future: _OrderAnimationBytes.load(url),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) return _placeholder();
-          if (snapshot.hasError || !snapshot.hasData) return _fallback();
+    future: _OrderAnimationBytes.load(url, cacheKey: cacheKey),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) return _placeholder();
+      if (snapshot.hasError || !snapshot.hasData) return _fallback();
 
-          final bytes = snapshot.data!;
-          if (type == 'image') {
-            return _AnimatedMediaImage(
-              key: ValueKey<String>(url),
-              bytes: bytes,
-              repeat: repeat,
-              fit: fit,
-              accentColor: accentColor,
-            );
-          }
-          return Lottie.memory(
-            bytes,
-            key: ValueKey<String>(url),
-            fit: fit,
-            repeat: repeat,
-            frameRate: FrameRate.composition,
-            errorBuilder: (_, __, ___) => _fallback(),
-          );
-        },
+      final bytes = snapshot.data!;
+      if (type == 'image') {
+        return _AnimatedMediaImage(
+          key: ValueKey<String>(url + '|' + cacheKey),
+          bytes: bytes,
+          repeat: repeat,
+          fit: fit,
+          accentColor: accentColor,
+        );
+      }
+      return Lottie.memory(
+        bytes,
+        key: ValueKey<String>(url + '|' + cacheKey),
+        fit: fit,
+        repeat: repeat,
+        frameRate: FrameRate.composition,
+        errorBuilder: (_, __, ___) => _fallback(),
       );
+    },
+  );
 }
 
-/// Decodes image/GIF frames explicitly so the Repeat Animation switch controls
-/// GIF playback too. Image.network always loops animated GIFs and therefore
-/// cannot honor the store's repeat=false setting.
+/// Decodes GIF frames explicitly so Repeat Animation works for GIF as well.
 class _AnimatedMediaImage extends StatefulWidget {
   const _AnimatedMediaImage({
     super.key,
@@ -205,10 +296,7 @@ class _AnimatedMediaImageState extends State<_AnimatedMediaImage> {
 
   Future<void> _start() async {
     try {
-      final codec = await ui.instantiateImageCodec(
-        widget.bytes,
-        targetWidth: 1200,
-      );
+      final codec = await ui.instantiateImageCodec(widget.bytes, targetWidth: 1000);
       if (!mounted) {
         codec.dispose();
         return;
@@ -282,15 +370,11 @@ class _AnimatedMediaImageState extends State<_AnimatedMediaImage> {
     }
     if (_error != null || _frame == null) {
       return Center(
-        child: Icon(Icons.broken_image_outlined, color: widget.accentColor, size: 54),
+        child: Icon(Icons.broken_image_outlined, color: widget.accentColor, size: 42),
       );
     }
     return Center(
-      child: RawImage(
-        image: _frame,
-        fit: widget.fit,
-        filterQuality: FilterQuality.medium,
-      ),
+      child: RawImage(image: _frame, fit: widget.fit, filterQuality: FilterQuality.medium),
     );
   }
 }
