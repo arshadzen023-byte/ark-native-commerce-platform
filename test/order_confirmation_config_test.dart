@@ -55,5 +55,52 @@ void main() {
       };
       expect(validateDesignerDraftReadback(requested, saved), isNotNull);
     });
+
+    test('accepts WordPress-generated timestamp and tenant binding', () {
+      final requestedOrder = <String, dynamic>{
+        ...(requested['order_confirmation'] as Map<String, dynamic>),
+        'animation_tenant_id': '',
+        'updated_at': 'old-client-value',
+      };
+      final savedOrder = <String, dynamic>{
+        ...requestedOrder,
+        'animation_tenant_id': '550e8400-e29b-41d4-a716-446655440000',
+        'updated_at': '2026-12-23T10:00:00Z',
+      };
+      final request = <String, dynamic>{...requested, 'order_confirmation': requestedOrder};
+      final saved = <String, dynamic>{...requested, 'order_confirmation': savedOrder};
+      expect(validateDesignerDraftReadback(request, saved), isNull);
+    });
+
+    test('accepts WordPress canonical Media Library URL for a selected attachment', () {
+      final requestedOrder = <String, dynamic>{
+        ...(requested['order_confirmation'] as Map<String, dynamic>),
+        'animation_type': 'image',
+        'animation_attachment_id': 321,
+        'animation_url': 'https://store.example/wp-content/uploads/photo-original.gif',
+      };
+      final savedOrder = <String, dynamic>{
+        ...requestedOrder,
+        'animation_url': 'https://store.example/wp-content/uploads/photo-large.gif',
+        'updated_at': '2026-12-23T10:00:00Z',
+      };
+      final request = <String, dynamic>{...requested, 'order_confirmation': requestedOrder};
+      final saved = <String, dynamic>{...requested, 'order_confirmation': savedOrder};
+      expect(validateDesignerDraftReadback(request, saved), isNull);
+    });
+
+    test('still rejects a server changing a visibility OFF toggle', () {
+      final requestedOrder = <String, dynamic>{
+        ...(requested['order_confirmation'] as Map<String, dynamic>),
+        'show_shipping_address': false,
+      };
+      final savedOrder = <String, dynamic>{
+        ...requestedOrder,
+        'show_shipping_address': true,
+      };
+      final request = <String, dynamic>{...requested, 'order_confirmation': requestedOrder};
+      final saved = <String, dynamic>{...requested, 'order_confirmation': savedOrder};
+      expect(validateDesignerDraftReadback(request, saved), contains('show_shipping_address'));
+    });
   });
 }
