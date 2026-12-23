@@ -1,7 +1,32 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glowhit_shopping/glowhit_designer_page.dart';
+import 'package:glowhit_shopping/order_confirmation_page.dart';
 
 void main() {
+  group('Order Confirmation animation visibility', () {
+    test('does not render the legacy animation when published URL is empty', () {
+      expect(shouldRenderOrderConfirmationAnimation({
+        'enabled': true,
+        'animation_url': '',
+      }), isFalse);
+    });
+
+    test('does not render any animation when the animation setting is OFF', () {
+      expect(shouldRenderOrderConfirmationAnimation({
+        'enabled': false,
+        'animation_url': 'https://store.example/order.json',
+      }), isFalse);
+    });
+
+    test('renders only the published tenant animation URL', () {
+      expect(shouldRenderOrderConfirmationAnimation({
+        'enabled': true,
+        'animation_url': 'https://store.example/custom-order.gif',
+      }), isTrue);
+    });
+  });
+
+
   group('Order Confirmation Designer persistence contract', () {
     final requested = <String, dynamic>{
       'schema_version': 3,
