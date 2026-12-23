@@ -251,6 +251,7 @@ String? validateDesignerDraftReadback(
     const serverManagedKeys = <String>{'updated_at'};
     for (final entry in requestedOrder.entries) {
       final key = entry.key.toString();
+      if (serverManagedKeys.contains(key)) continue;
       if (!savedOrder.containsKey(key)) {
         return 'WordPress dropped Order Confirmation field "$key".';
       }
