@@ -15,6 +15,7 @@ import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
 import 'designer_banner_carousel.dart';
 import 'product_details_page.dart';
+import 'ads_slider_component.dart';
 import 'customer_account_page.dart';
 import 'checkout_page.dart';
 import 'woo_store_api.dart';
@@ -585,6 +586,7 @@ class _StoreHomeState extends State<StoreHome> {
   bool _designerAdminCheckComplete = false;
   DateTime? _designerAdminVerifiedAt;
   final Map<String, Future<Map<String, dynamic>>> _sliderFutures = {};
+  final Map<String, Future<Map<String, dynamic>>> _adsSliderFutures = {};
   final Map<String, Timer> _componentCountdownTimers = {};
   final WooStoreApi woo = WooStoreApi();
   Map<String, dynamic> liveCart = {};
@@ -1309,6 +1311,7 @@ class _StoreHomeState extends State<StoreHome> {
         if (mounted) unawaited(_precacheDesignerImages(value));
       });
       _sliderFutures.clear();
+      _adsSliderFutures.clear();
       if (mounted) setState(() => designerConfig = value);
       debugPrint('[ARK Designer Sync] Published Home v${value['version'] ?? value['published_version'] ?? 'unknown'}: ${sections.length} visible sections');
     } catch (e, stack) {
@@ -1322,6 +1325,61 @@ class _StoreHomeState extends State<StoreHome> {
     } finally {
       if (mounted) setState(() => designerConfigLoading = false);
     }
+  }
+
+  Map<String, dynamic> _adsSliderPageSettings(String pageKey) {
+    final raw = designerConfig['ads_sliders_settings'];
+    final pageMap = raw is Map && raw['pages'] is Map ? raw['pages'] as Map : const {};
+    final value = pageMap[pageKey];
+    return value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{'enabled': true, 'include_trending': false, 'campaign_ids': <int>[]};
+  }
+
+  Widget _buildAdsSliderSection(Map<String, dynamic> config, {required String pageKey}) {
+    final settings = _adsSliderPageSettings(pageKey);
+    if (settings['enabled'] == false || config['ads_enabled'] == false) return const SizedBox.shrink();
+    final componentIds = (config['campaign_ids'] as List? ?? const []).map((e) => int.tryParse(e.toString()) ?? 0).where((e) => e > 0).toList();
+    final rawIds = settings['campaign_ids'];
+    final pageIds = rawIds is List ? rawIds.map((e) => int.tryParse(e.toString()) ?? 0).where((e) => e > 0).toList() : <int>[];
+    final ids = pageIds.isNotEmpty ? pageIds : componentIds;
+    final includeTrending = settings['include_trending'] == true || config['show_trending_items'] == true;
+    final trendingSource = (settings['trending_source'] ?? config['trending_source'] ?? 'best_selling').toString();
+    final trendingLimit = (settings['trending_limit'] as num?)?.toInt() ?? (config['trending_limit'] as num?)?.toInt() ?? 4;
+    final key = '$pageKey:${ids.join(',')}:$includeTrending:$trendingSource:$trendingLimit';
+    final future = _adsSliderFutures.putIfAbsent(key, () => woo.getAdsSlidersFeed(page: pageKey, campaignIds: ids, includeTrending: includeTrending, trendingSource: trendingSource, trendingLimit: trendingLimit));
+    return FutureBuilder<Map<String, dynamic>>(
+      key: ValueKey('ads-slider-$key-${config['id'] ?? ''}'), future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting && snapshot.data == null) {
+          return const Padding(padding: EdgeInsets.all(16), child: Center(child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))));
+        }
+        if (snapshot.hasError) return const SizedBox.shrink();
+        final data = snapshot.data ?? const <String, dynamic>{};
+        final campaigns = data['campaigns'] is List ? (data['campaigns'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
+        final trending = data['trending'] is List ? (data['trending'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
+        return AdsSliderComponent(config: <String,dynamic>{...config,...settings,'show_trending_items':includeTrending,'trending_source':trendingSource,'trending_limit':trendingLimit}, campaigns: campaigns, trendingProducts: trending, onProductTap: _openAdsProduct);
+      },
+    );
+  }
+
+  void _openAdsProduct(Map<String, dynamic> product) {
+    final id = int.tryParse((product['id'] ?? '').toString()) ?? 0;
+    if (id <= 0) return;
+    unawaited(_rememberRecentlyViewed(product));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductDetailsPage(
+      product: product, onAddToCart: () => _addToCart(product), onBuyNow: () => _buyNow(product),
+      isWishlisted: wishlist.any((entry) => entry['id'] == id),
+      onWishlist: () => setState(() { wishlist.any((entry) => entry['id'] == id) ? wishlist.removeWhere((entry) => entry['id'] == id) : wishlist.add(product); }),
+      appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'),
+      designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData,
+      onPromoProductTap: _openAdsProduct,
+    )));
+  }
+
+  List<Map<String, dynamic>> _publishedPageSections(String pageKey) {
+    final rawPages = designerConfig['pages'];
+    final rawPage = rawPages is Map ? rawPages[pageKey] : null;
+    if (rawPage is! Map || rawPage['sections'] is! List) return <Map<String,dynamic>>[];
+    return (rawPage['sections'] as List).whereType<Map>().where((section) => section['visible'] != false && section['enabled'] != false).map((section) => Map<String,dynamic>.from(section)).toList();
   }
 
   List<Map<String, dynamic>> _publishedProductSections() {
@@ -1641,7 +1699,7 @@ class _StoreHomeState extends State<StoreHome> {
     ]),
   );
 
-  Widget _designerSection(Map<String, dynamic> section) {
+  Widget _designerSection(Map<String, dynamic> section, {String pageKey = 'home'}) {
     final imageCacheWidth = (MediaQuery.of(context).size.width *
         MediaQuery.of(context).devicePixelRatio).round().clamp(320, 2048);
     // The normalized WordPress root is canonical. Legacy nested properties
@@ -1654,6 +1712,7 @@ class _StoreHomeState extends State<StoreHome> {
     config['designer_component_type'] = type;
     config['visible'] = config['visible'] ?? config['enabled'] ?? true;
     if (config['visible'] == false) return const SizedBox.shrink();
+    if (type == 'ads_slider') return _buildAdsSliderSection(config, pageKey: pageKey);
     final layoutSpec = DesignerLayoutSpec.fromMap(config);
     final title = (config['title'] ?? '').toString();
     final countdownEnabled = config['countdown_enabled'] == true;
@@ -2414,13 +2473,14 @@ class _StoreHomeState extends State<StoreHome> {
   }
 
   Widget _designerCatalog() {
-    final page = designerConfig['pages'] is Map ? (designerConfig['pages'] as Map)['home'] : null;
+    final activePageKey = searchFocusNode.hasFocus ? 'search' : 'home';
+    final page = designerConfig['pages'] is Map ? (designerConfig['pages'] as Map)[activePageKey] : null;
     final sections = page is Map && page['sections'] is List
         ? (page['sections'] as List).whereType<Map>()
             .where((section) => section['visible'] != false)
             .map((section) => Map<String, dynamic>.from(section)).toList()
         : const <Map<String, dynamic>>[];
-    final sectionWidgets = sections.map(_designerSection).toList();
+    final sectionWidgets = sections.map((section) => _designerSection(section, pageKey: activePageKey)).toList();
     final config = DesignerAppBarConfig(json: designerConfig['app_bar'] is Map
         ? Map<String, dynamic>.from(designerConfig['app_bar'] as Map)
         : const {});
