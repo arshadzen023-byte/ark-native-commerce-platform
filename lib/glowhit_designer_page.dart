@@ -2637,22 +2637,48 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
     Widget content;
     if (isAdsSlider) {
-      final previewCampaigns = <Map<String,dynamic>>[{
-        'id': 0,
-        'heading': 'Recommended offers',
-        'products': previewProducts.take(4).map((product) => <String,dynamic>{
+      Map<String, dynamic> toPreviewAdProduct(Map<String, dynamic> product) {
+        final priceData = product['prices'] is Map ? Map<String, dynamic>.from(product['prices'] as Map) : <String,dynamic>{};
+        final minor = (priceData['currency_minor_unit'] as num?)?.toInt() ?? 2;
+        final divisor = minor == 0 ? 1.0 : minor == 1 ? 10.0 : minor == 2 ? 100.0 : 1000.0;
+        String amount(String key) {
+          final raw = priceData[key];
+          final parsed = double.tryParse((raw ?? '').toString());
+          return parsed == null ? '' : (parsed / divisor).toStringAsFixed(minor.clamp(0, 3));
+        }
+        final images = product['images'] is List ? product['images'] as List : const [];
+        final firstImage = images.isNotEmpty && images.first is Map ? images.first as Map : const {};
+        final regular = amount('regular_price');
+        final sale = amount('sale_price');
+        final current = amount('price');
+        final discount = double.tryParse(regular) != null && double.tryParse(sale) != null &&
+            double.parse(regular) > double.parse(sale)
+            ? (((double.parse(regular) - double.parse(sale)) / double.parse(regular)) * 100).round()
+            : 0;
+        return <String,dynamic>{
           'id': product['id'], 'name': product['name'],
-          'image': (product['images'] is List && (product['images'] as List).isNotEmpty && (product['images'] as List).first is Map)
-              ? ((product['images'] as List).first as Map)['src'] ?? '' : '',
-          'price': product['price'] ?? '', 'regular_price': product['regular_price'] ?? '',
-          'sale_price': product['sale_price'] ?? '', 'permalink': product['permalink'] ?? '',
-        }).toList(),
+          'image': firstImage['thumbnail'] ?? firstImage['src'] ?? '',
+          'price': current, 'regular_price': regular, 'sale_price': sale,
+          'currency_symbol': priceData['currency_symbol'] ?? '₹',
+          'price_html': product['price_html'] ?? '',
+          'discount_percent': discount,
+          'permalink': product['permalink'] ?? '',
+        };
+      }
+      final previewItems = previewProducts.map((product) => toPreviewAdProduct(Map<String,dynamic>.from(product))).toList();
+      final previewCampaigns = <Map<String,dynamic>>[{
+        'campaign_id': 0,
+        'id': 0,
+        'heading': (properties['title'] ?? component.title).toString(),
+        'products': previewItems.take(4).toList(),
       }];
       content = AdsSliderComponent(
         key: ValueKey('designer-ads-preview-${component.id}'),
         config: <String,dynamic>{...properties, 'title': component.title, 'ads_enabled': true},
-        campaigns: previewProducts.isEmpty ? const <Map<String,dynamic>>[] : previewCampaigns,
-        trendingProducts: properties['show_trending_items'] == true ? previewProducts.take(4).toList() : const <Map<String,dynamic>>[],
+        campaigns: previewItems.isEmpty ? const <Map<String,dynamic>>[] : previewCampaigns,
+        trendingProducts: properties['show_trending_items'] == true ? previewItems.take(4).toList() : const <Map<String,dynamic>>[],
+        customProducts: properties['show_custom_products'] == true ? previewItems.take(4).toList() : const <Map<String,dynamic>>[],
+        randomProducts: properties['include_random_products'] == true ? previewItems.reversed.take(4).toList() : const <Map<String,dynamic>>[],
         preview: true,
         applySectionLayout: false,
       );
