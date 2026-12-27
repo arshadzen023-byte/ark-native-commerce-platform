@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/ads_slider_component.dart';
+import 'package:glowhit_shopping/ads_slider_component.dart';
 
 void main() {
   const campaignProduct = <String, dynamic>{
@@ -124,11 +124,21 @@ void main() {
     ));
     await tester.pump();
 
+    // Only the active PageView item is visible at once. Swipe through the
+    // carousel and verify each source's own badge and product title.
     expect(find.text('PICKED'), findsOneWidget);
-    expect(find.text('TRENDING'), findsOneWidget);
-    expect(find.text('MORE'), findsOneWidget);
     expect(find.text('Admin Pick'), findsOneWidget);
+    expect(find.text('TRENDING'), findsNothing);
+    expect(find.text('MORE'), findsNothing);
+
+    await tester.drag(find.byType(PageView), const Offset(-640, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('TRENDING'), findsOneWidget);
     expect(find.text('Trending Pick'), findsOneWidget);
+
+    await tester.drag(find.byType(PageView), const Offset(-640, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('MORE'), findsOneWidget);
     expect(find.text('Random Pick'), findsOneWidget);
   });
 }
