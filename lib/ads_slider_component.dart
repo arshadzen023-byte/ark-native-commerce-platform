@@ -248,6 +248,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     final cardElevation = _number('elevation', adsStyle == 'minimal' ? 0 : adsStyle == 'compact' ? 1 : 2, min: 0, max: 12);
 
     return Material(
+      key: ValueKey('ads-slider-product-card-${product['id'] ?? title}-$kind'),
       color: background,
       elevation: cardElevation,
       borderRadius: BorderRadius.circular(radius),
@@ -363,10 +364,12 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
 
   Widget _content(List<Map<String, dynamic>> cards) {
     final heading = (widget.config['title'] ?? 'Ads Sliders').toString();
-    final showHeading = _flag('show_title') && heading.trim().isNotEmpty;
+    // Home renderer owns the shell here; Product Details and Designer preview
+    // already draw the title outside this widget.
+    final showHeading = widget.applySectionLayout && _flag('show_title') && heading.trim().isNotEmpty;
     final cardHeight = _number('promo_card_height', 132, min: 96, max: 180);
     final gap = _number('cross_axis_spacing', 10, min: 0, max: 40);
-    final controller = _controller;
+    final controller = _controller!;
     if (cards.isEmpty) {
       if (!widget.preview) return const SizedBox.shrink();
       return Container(
