@@ -1,7 +1,7 @@
 # Native Ads Sliders
 
 ## WordPress installation contract
-Install the separate ARK Woo Product Promo Slider plugin and update ARK Ecosystem Suite to v1.0.44. The Suite Bridge exposes the read-only `/wp-json/ark-native/v1/ads-sliders` feed. The Promo Slider remains independent and is not embedded in the Suite.
+Install the separate ARK Woo Product Promo Slider plugin and update ARK Ecosystem Suite to v1.0.47. The Suite Bridge exposes the read-only `/wp-json/ark-native/v1/ads-sliders` feed. The Promo Slider remains independent and is not embedded in the Suite.
 
 ## Native Designer
 Add **More → Ads Sliders** to any supported Designer page. Publish the component, then open **Designer Settings → Ads Sliders Settings**. Only pages that contain an enabled Ads Sliders component are listed. Each page may be disabled independently, use all active campaigns or a selected campaign set, and show an optional trending product row.
