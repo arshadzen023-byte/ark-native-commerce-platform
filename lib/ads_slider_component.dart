@@ -165,7 +165,13 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     _timer?.cancel();
     _timer = null;
     if (!_flag('promo_autoplay') || _cards.length < 2) return;
-    final interval = _number('promo_interval_ms', 3500, min: 1200, max: 30000).toInt();
+    var interval = _number('promo_interval_ms', 3500, min: 1200, max: 30000).toInt();
+    if (_flag('use_campaign_speed') && widget.campaigns.isNotEmpty) {
+      final firstSpeed = widget.campaigns.first['speed'];
+      if (firstSpeed is num) interval = firstSpeed.toInt().clamp(0, 15000);
+    }
+    // The standalone Promo Slider plugin defines speed 0 as auto-slide OFF.
+    if (interval <= 0) return;
     _timer = Timer.periodic(Duration(milliseconds: interval), (_) {
       final controller = _controller;
       if (!mounted || _userInteracting || controller == null || !controller.hasClients) return;
