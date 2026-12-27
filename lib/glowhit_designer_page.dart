@@ -600,7 +600,7 @@ class DesignerComponent {
       'title': title.trim(),
       'visible': enabled && values['visible'] != false,
       'section_background': values['background_color'] ?? values['section_background'] ?? '#00000000',
-      'text_color': values['title_color'] ?? values['text_color'] ?? '#24212B',
+      'text_color': values['text_color'] ?? values['title_color'] ?? '#24212B',
       ...layoutSpec.canonicalAliases(),
       'width': width,
       'width_pct': width * 100,
@@ -873,9 +873,17 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       properties['trending_source'] = normalized['trending_source'] ?? 'best_selling';
       properties['trending_limit'] = normalized['trending_limit'] ?? 4;
       properties['promo_autoplay'] = normalized['promo_autoplay'] != false;
+      properties['use_campaign_speed'] = normalized['use_campaign_speed'] != false;
       properties['promo_interval_ms'] = normalized['promo_interval_ms'] ?? 3500;
-      properties['promo_card_height'] = normalized['promo_card_height'] ?? 220;
-      properties['promo_card_width'] = normalized['promo_card_width'] ?? 252;
+      properties['promo_card_height'] = normalized['promo_card_height'] ?? 132;
+      properties['promo_card_width'] = normalized['promo_card_width'] ?? 320;
+      properties['promo_image_size'] = normalized['promo_image_size'] ?? 88;
+      properties['show_product_image'] = normalized['show_product_image'] ?? true;
+      properties['show_product_price'] = normalized['show_product_price'] ?? true;
+      properties['show_custom_products'] = normalized['show_custom_products'] == true;
+      properties['custom_product_ids'] = normalized['custom_product_ids'] ?? <int>[];
+      properties['include_random_products'] = normalized['include_random_products'] == true;
+      properties['random_product_count'] = normalized['random_product_count'] ?? 4;
     }
 
     if (type == 'Product') {
@@ -1400,8 +1408,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             for (final entry in requestedPageSettings.entries) {
               final requestedPageConfig = entry.value is Map ? entry.value as Map : const {};
               final savedPageConfig = savedPageSettings[entry.key] is Map ? savedPageSettings[entry.key] as Map : const {};
-              for (final field in ['enabled','campaign_ids','use_all_campaigns','include_trending','trending_source','trending_limit']) {
-                final fallback = switch (field) { 'enabled' => true, 'use_all_campaigns' => true, 'include_trending' => false, 'trending_source' => 'best_selling', 'trending_limit' => 4, _ => const <int>[] };
+              for (final field in ['enabled','campaign_ids','use_all_campaigns','include_trending','trending_source','trending_limit','show_custom_products','custom_product_ids','include_random_products','random_product_count']) {
+                final fallback = switch (field) { 'enabled' => true, 'use_all_campaigns' => true, 'include_trending' => false, 'trending_source' => 'best_selling', 'trending_limit' => 4, 'show_custom_products' => false, 'include_random_products' => false, 'random_product_count' => 4, _ => const <int>[] };
                 if (jsonEncode(requestedPageConfig[field] ?? fallback) != jsonEncode(savedPageConfig[field] ?? fallback)) {
                   throw Exception('WordPress changed Ads Sliders "$field" setting on page ${entry.key}.');
                 }
@@ -1775,13 +1783,18 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       item.title = 'Ads Sliders';
       item.properties.addAll(<String, dynamic>{
         'original_section_type': 'ads_slider', 'ads_enabled': true,
+        'background_color': '#00000000', 'section_background': 'transparent',
         'use_all_campaigns': true, 'campaign_ids': <int>[], 'show_trending_items': false,
         'trending_source': 'best_selling', 'trending_limit': 4,
-        'promo_autoplay': true, 'promo_interval_ms': 3500,
-        'promo_card_height': 220.0, 'promo_card_width': .78,
+        'promo_autoplay': true, 'use_campaign_speed': true, 'promo_interval_ms': 3500,
+        'promo_card_height': 132.0, 'promo_card_width': 320.0, 'promo_image_size': 88.0,
         'show_ad_badge': true, 'show_discount': true,
         'show_original_price': true, 'show_campaign_heading': true,
-        'show_product_title': true, 'ad_label': 'Ad', 'ads_style': 'premium',
+        'show_product_image': true, 'show_product_title': true, 'show_product_price': true,
+        'show_custom_products': false, 'custom_product_ids': <int>[],
+        'include_random_products': false, 'random_product_count': 4,
+        'card_padding_horizontal': 10.0, 'card_padding_vertical': 8.0,
+        'ad_label': 'Ad', 'ads_style': 'premium',
         'promo_card_background': '#FFFFFF', 'promo_badge_background': '#51408F',
         'promo_badge_text': '#FFFFFF', 'promo_price_color': '#16734A',
       });
@@ -2626,23 +2639,50 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
     Widget content;
     if (isAdsSlider) {
-      final previewCampaigns = <Map<String,dynamic>>[{
-        'id': 0,
-        'heading': 'Recommended offers',
-        'products': previewProducts.take(4).map((product) => <String,dynamic>{
+      Map<String, dynamic> toPreviewAdProduct(Map<String, dynamic> product) {
+        final priceData = product['prices'] is Map ? Map<String, dynamic>.from(product['prices'] as Map) : <String,dynamic>{};
+        final minor = (priceData['currency_minor_unit'] as num?)?.toInt() ?? 2;
+        final divisor = minor == 0 ? 1.0 : minor == 1 ? 10.0 : minor == 2 ? 100.0 : 1000.0;
+        String amount(String key) {
+          final raw = priceData[key];
+          final parsed = double.tryParse((raw ?? '').toString());
+          return parsed == null ? '' : (parsed / divisor).toStringAsFixed(minor.clamp(0, 3));
+        }
+        final images = product['images'] is List ? product['images'] as List : const [];
+        final firstImage = images.isNotEmpty && images.first is Map ? images.first as Map : const {};
+        final regular = amount('regular_price');
+        final sale = amount('sale_price');
+        final current = amount('price');
+        final discount = double.tryParse(regular) != null && double.tryParse(sale) != null &&
+            double.parse(regular) > double.parse(sale)
+            ? (((double.parse(regular) - double.parse(sale)) / double.parse(regular)) * 100).round()
+            : 0;
+        return <String,dynamic>{
           'id': product['id'], 'name': product['name'],
-          'image': (product['images'] is List && (product['images'] as List).isNotEmpty && (product['images'] as List).first is Map)
-              ? ((product['images'] as List).first as Map)['src'] ?? '' : '',
-          'price': product['price'] ?? '', 'regular_price': product['regular_price'] ?? '',
-          'sale_price': product['sale_price'] ?? '', 'permalink': product['permalink'] ?? '',
-        }).toList(),
+          'image': firstImage['thumbnail'] ?? firstImage['src'] ?? '',
+          'price': current, 'regular_price': regular, 'sale_price': sale,
+          'currency_symbol': priceData['currency_symbol'] ?? '₹',
+          'price_html': product['price_html'] ?? '',
+          'discount_percent': discount,
+          'permalink': product['permalink'] ?? '',
+        };
+      }
+      final previewItems = previewProducts.map((product) => toPreviewAdProduct(Map<String,dynamic>.from(product))).toList();
+      final previewCampaigns = <Map<String,dynamic>>[{
+        'campaign_id': 0,
+        'id': 0,
+        'heading': (properties['title'] ?? component.title).toString(),
+        'products': previewItems.take(4).toList(),
       }];
       content = AdsSliderComponent(
         key: ValueKey('designer-ads-preview-${component.id}'),
         config: <String,dynamic>{...properties, 'title': component.title, 'ads_enabled': true},
-        campaigns: previewProducts.isEmpty ? const <Map<String,dynamic>>[] : previewCampaigns,
-        trendingProducts: properties['show_trending_items'] == true ? previewProducts.take(4).toList() : const <Map<String,dynamic>>[],
+        campaigns: previewItems.isEmpty ? const <Map<String,dynamic>>[] : previewCampaigns,
+        trendingProducts: properties['show_trending_items'] == true ? previewItems.take(4).toList() : const <Map<String,dynamic>>[],
+        customProducts: properties['show_custom_products'] == true ? previewItems.take(4).toList() : const <Map<String,dynamic>>[],
+        randomProducts: properties['include_random_products'] == true ? previewItems.reversed.take(4).toList() : const <Map<String,dynamic>>[],
         preview: true,
+        applySectionLayout: false,
       );
     } else if (mediaOnly) {
       // The Properties live preview is intentionally media-only: no title,
@@ -3364,6 +3404,25 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     return result;
   }
 
+  Future<List<Map<String, dynamic>>> _searchAdsSliderProducts(String search) async {
+    final query = search.trim();
+    if (query.length < 2) return <Map<String, dynamic>>[];
+    final uri = ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'search': query, 'per_page': '12'});
+    final response = await http.get(uri, headers: const {'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) throw Exception('Product search failed (HTTP ${response.statusCode}).');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List) return <Map<String, dynamic>>[];
+    return decoded.whereType<Map>().map((product) {
+      final images = product['images'] is List ? product['images'] as List : const [];
+      final firstImage = images.isNotEmpty && images.first is Map ? images.first as Map : const {};
+      return <String, dynamic>{
+        'id': product['id'], 'name': product['name'] ?? 'Product',
+        'image': firstImage['thumbnail'] ?? firstImage['src'] ?? '',
+        'price_html': product['price_html'] ?? '',
+      };
+    }).where((product) => (product['id'] as num?)?.toInt() != null).toList();
+  }
+
   Future<List<Map<String, dynamic>>> _loadAdsSliderCampaigns() async {
     final uri = ArkTenantScope.withDesigner(ArkAppConfig.resolve('wp-json/ark-native/v1/ads-sliders'));
     final response = await http.get(uri, headers: const {'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
@@ -3382,6 +3441,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       activeAdsSliderPages: _activeAdsSliderPages(),
       onAdsSlidersSettingsChanged: (value) => setState(() => wordpressConfig['ads_sliders_settings'] = value),
       loadAdsCampaigns: _loadAdsSliderCampaigns,
+      searchAdsProducts: _searchAdsSliderProducts,
       saving: saving,
       publishing: publishing,
       navigationConfig: navigationConfig,
@@ -3491,6 +3551,7 @@ class _DesignerSettingsPage extends StatefulWidget {
     required this.activeAdsSliderPages,
     required this.onAdsSlidersSettingsChanged,
     required this.loadAdsCampaigns,
+    required this.searchAdsProducts,
     required this.onReorder,
     required this.onTemplates,
     required this.onMyTemplates,
@@ -3514,6 +3575,7 @@ class _DesignerSettingsPage extends StatefulWidget {
   final List<Map<String, String>> activeAdsSliderPages;
   final ValueChanged<Map<String, dynamic>> onAdsSlidersSettingsChanged;
   final Future<List<Map<String, dynamic>>> Function() loadAdsCampaigns;
+  final Future<List<Map<String, dynamic>>> Function(String query) searchAdsProducts;
   final VoidCallback onReorder;
   final VoidCallback onTemplates;
   final VoidCallback onMyTemplates;
@@ -3633,6 +3695,7 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
                         initial: widget.adsSlidersSettings,
                         activePages: widget.activeAdsSliderPages,
                         loadCampaigns: widget.loadAdsCampaigns,
+                        searchProducts: widget.searchAdsProducts,
                       )),
                     );
                     if (result != null) widget.onAdsSlidersSettingsChanged(result);
@@ -3745,10 +3808,12 @@ class _AdsSlidersSettingsPage extends StatefulWidget {
     required this.initial,
     required this.activePages,
     required this.loadCampaigns,
+    required this.searchProducts,
   });
   final Map<String, dynamic> initial;
   final List<Map<String, String>> activePages;
   final Future<List<Map<String, dynamic>>> Function() loadCampaigns;
+  final Future<List<Map<String, dynamic>>> Function(String query) searchProducts;
 
   @override
   State<_AdsSlidersSettingsPage> createState() => _AdsSlidersSettingsPageState();
@@ -3758,6 +3823,11 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
   late Map<String, dynamic> value;
   late Map<String, dynamic> pages;
   late Future<List<Map<String, dynamic>>> campaignsFuture;
+  final Map<String, TextEditingController> _productSearchControllers = <String, TextEditingController>{};
+  final Map<String, Timer> _productSearchDebounces = <String, Timer>{};
+  final Map<String, List<Map<String, dynamic>>> _productSearchResults = <String, List<Map<String, dynamic>>>{};
+  final Map<String, bool> _productSearchLoading = <String, bool>{};
+  final Map<String, String> _productSearchError = <String, String>{};
 
   @override
   void initState() {
@@ -3768,6 +3838,18 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
     campaignsFuture = widget.loadCampaigns();
   }
 
+  Widget _adsSourcePill(IconData icon, String label) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white24)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: Colors.white, size: 20),
+        const SizedBox(height: 4),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+      ]),
+    ),
+  );
+
   Map<String, dynamic> _page(String key) {
     final raw = pages[key];
     return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{
@@ -3776,11 +3858,49 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
       'include_trending': false,
       'trending_source': 'best_selling',
       'trending_limit': 4,
+      'show_custom_products': false,
+      'custom_product_ids': <int>[],
+      'include_random_products': false,
+      'random_product_count': 4,
     };
   }
 
   void _update(String key, Map<String, dynamic> config) {
     setState(() => pages[key] = config);
+  }
+
+  void _queueProductSearch(String pageKey, String query) {
+    _productSearchDebounces[pageKey]?.cancel();
+    if (query.trim().length < 2) {
+      setState(() {
+        _productSearchResults[pageKey] = <Map<String, dynamic>>[];
+        _productSearchError[pageKey] = '';
+        _productSearchLoading[pageKey] = false;
+      });
+      return;
+    }
+    _productSearchDebounces[pageKey] = Timer(const Duration(milliseconds: 350), () async {
+      if (!mounted) return;
+      setState(() { _productSearchLoading[pageKey] = true; _productSearchError[pageKey] = ''; });
+      try {
+        final rows = await widget.searchProducts(query);
+        if (mounted) setState(() => _productSearchResults[pageKey] = rows);
+      } catch (error) {
+        if (mounted) setState(() {
+          _productSearchResults[pageKey] = <Map<String, dynamic>>[];
+          _productSearchError[pageKey] = error.toString();
+        });
+      } finally {
+        if (mounted) setState(() => _productSearchLoading[pageKey] = false);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    for (final timer in _productSearchDebounces.values) { timer.cancel(); }
+    for (final controller in _productSearchControllers.values) { controller.dispose(); }
+    super.dispose();
   }
 
   @override
@@ -3809,8 +3929,28 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                 return ListView(
                   padding: const EdgeInsets.all(14),
                   children: [
-                    const Text('Control campaigns separately on every page where Ads Sliders is active.',
-                      style: TextStyle(color: _designerMuted)),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: [Color(0xFF51408F), Color(0xFF8168BD)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('Build your product strip', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 5),
+                        const Text('Choose a source for each page. Promo campaigns keep their WordPress targeting rules.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          _adsSourcePill(Icons.campaign_rounded, 'Campaigns'),
+                          const SizedBox(width: 7),
+                          _adsSourcePill(Icons.touch_app_rounded, 'Your picks'),
+                          const SizedBox(width: 7),
+                          _adsSourcePill(Icons.shuffle_rounded, 'Random'),
+                        ]),
+                      ]),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text('Choose which products appear on each active page.', style: TextStyle(color: _designerMuted)),
                     const SizedBox(height: 12),
                     if (snapshot.connectionState == ConnectionState.waiting)
                       const LinearProgressIndicator(),
@@ -3836,7 +3976,14 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                         final selected = (config['campaign_ids'] as List? ?? const [])
                             .map((e) => int.tryParse(e.toString()) ?? 0)
                             .where((e) => e > 0).toSet();
+                        final customSelected = (config['custom_product_ids'] as List? ?? const [])
+                            .map((e) => int.tryParse(e.toString()) ?? 0)
+                            .where((e) => e > 0).toSet();
                         final useAll = config['use_all_campaigns'] != false;
+                        final productSearchController = _productSearchControllers.putIfAbsent(key, TextEditingController.new);
+                        final productSearchResults = _productSearchResults[key] ?? const <Map<String, dynamic>>[];
+                        final productSearchLoading = _productSearchLoading[key] == true;
+                        final productSearchError = _productSearchError[key] ?? '';
                         return Card(
                           margin: const EdgeInsets.only(bottom: 12),
                           child: Padding(
@@ -3912,6 +4059,98 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                                   onChanged: (count) { if (count != null) { config['trending_limit'] = count; _update(key, config); } },
                                 ),
                               ],
+                              const Divider(height: 18),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                secondary: const Icon(Icons.playlist_add_rounded, color: _designerPurple),
+                                title: const Text('Add your own products'),
+                                subtitle: const Text('Search WooCommerce and choose specific products for this page.'),
+                                value: config['show_custom_products'] == true,
+                                onChanged: (enabled) {
+                                  config['show_custom_products'] = enabled;
+                                  _update(key, config);
+                                },
+                              ),
+                              if (config['show_custom_products'] == true) ...[
+                                TextField(
+                                  controller: productSearchController,
+                                  decoration: InputDecoration(
+                                    labelText: 'Search products to add',
+                                    hintText: 'Enter product name…',
+                                    prefixIcon: const Icon(Icons.search_rounded),
+                                    suffixIcon: productSearchController.text.isEmpty ? null : IconButton(
+                                      tooltip: 'Clear search',
+                                      onPressed: () {
+                                        productSearchController.clear();
+                                        _queueProductSearch(key, '');
+                                      },
+                                      icon: const Icon(Icons.close_rounded),
+                                    ),
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                  onChanged: (query) => _queueProductSearch(key, query),
+                                ),
+                                if (productSearchLoading) const Padding(
+                                  padding: EdgeInsets.all(8), child: LinearProgressIndicator(),
+                                ),
+                                if (productSearchError.isNotEmpty)
+                                  Padding(padding: const EdgeInsets.only(top: 8), child: Text(productSearchError, style: const TextStyle(color: Colors.red))),
+                                if (customSelected.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text('${customSelected.length} selected product(s)', style: const TextStyle(fontWeight: FontWeight.w700, color: _designerPurple)),
+                                  Wrap(spacing: 6, runSpacing: 6, children: customSelected.map((id) => InputChip(
+                                    label: Text('Product #$id'),
+                                    onDeleted: () {
+                                      customSelected.remove(id);
+                                      config['custom_product_ids'] = customSelected.toList()..sort();
+                                      _update(key, config);
+                                    },
+                                  )).toList()),
+                                ],
+                                if (productSearchResults.isNotEmpty)
+                                  ...productSearchResults.map((product) {
+                                    final id = (product['id'] as num?)?.toInt() ?? 0;
+                                    final image = (product['image'] ?? '').toString();
+                                    return CheckboxListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      value: customSelected.contains(id),
+                                      secondary: image.startsWith('http')
+                                          ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(image, width: 48, height: 48, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.shopping_bag_outlined)))
+                                          : const Icon(Icons.shopping_bag_outlined),
+                                      title: Text((product['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                      subtitle: Text('WooCommerce product #$id'),
+                                      onChanged: (checked) {
+                                        if (checked == true) {
+                                          customSelected.add(id);
+                                        } else {
+                                          customSelected.remove(id);
+                                        }
+                                        config['custom_product_ids'] = customSelected.toList()..sort();
+                                        _update(key, config);
+                                      },
+                                    );
+                                  }),
+                                if (productSearchController.text.trim().length >= 2 && !productSearchLoading && productSearchResults.isEmpty && productSearchError.isEmpty)
+                                  const Padding(padding: EdgeInsets.all(8), child: Text('No products found. Try another product name.')),
+                              ],
+                              const Divider(height: 18),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                secondary: const Icon(Icons.shuffle_rounded, color: _designerPurple),
+                                title: const Text('Add random products'),
+                                subtitle: const Text('Mix extra random visible WooCommerce products into this slider.'),
+                                value: config['include_random_products'] == true,
+                                onChanged: (enabled) { config['include_random_products'] = enabled; _update(key, config); },
+                              ),
+                              if (config['include_random_products'] == true)
+                                DropdownButtonFormField<int>(
+                                  initialValue: [2,4,6,8,10,12].contains((config['random_product_count'] as num?)?.toInt())
+                                      ? (config['random_product_count'] as num).toInt() : 4,
+                                  decoration: const InputDecoration(labelText: 'Random product count'),
+                                  items: [2,4,6,8,10,12].map((count) => DropdownMenuItem(value: count, child: Text('$count products'))).toList(),
+                                  onChanged: (count) { if (count != null) { config['random_product_count'] = count; _update(key, config); } },
+                                ),
                             ]),
                           ),
                         );
@@ -4607,6 +4846,10 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
       };
       final alias = aliases[key];
       if (alias != null) item.properties[alias] = value;
+      if (item.type == 'More' && item.properties['designer_component_type'] == 'ads_slider') {
+        if (key == 'height') item.properties['promo_card_height'] = (value as num).toDouble().clamp(96, 180);
+        if (key == 'promo_card_height') item.properties['height'] = value;
+      }
       if (key == 'width') item.properties['width_pct'] = ((value as num).toDouble() * 100);
       if (key == 'autoplay_seconds') item.properties['interval_ms'] = ((value as num).toDouble() * 1000).round();
       if (key == 'fade') item.properties['transition'] = value == true ? 'fade' : 'slide';
@@ -5046,8 +5289,13 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               item.layout = value;
               final prefix = item.type.toLowerCase();
               final suffix = value.toLowerCase().replaceFirst('${prefix} ', '').replaceAll(' ', '_');
-              item.properties['designer_component_type'] = '${prefix}_${suffix}';
-              item.properties['layout_variant'] = suffix;
+              if (item.type == 'More' && value == 'Ads Sliders') {
+                item.properties['designer_component_type'] = 'ads_slider';
+                item.properties['layout_variant'] = 'slider';
+              } else {
+                item.properties['designer_component_type'] = '${prefix}_${suffix}';
+                item.properties['layout_variant'] = suffix;
+              }
               if (item.type == 'Product') {
                 if (suffix == 'details') {
                   item.properties['product_detail_component'] = true;
@@ -5087,13 +5335,27 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               onChanged:(value){if(value!=null)_change('trending_source',value);}),
             _slider('Trending product count', 'trending_limit', min: 1, max: 12),
             _switch('Automatic slide', 'promo_autoplay'),
-            _slider('Slide interval (ms)', 'promo_interval_ms', min: 1500, max: 9000),
+            _switch('Use Promo campaign auto-slide speed', 'use_campaign_speed'),
+            _slider('App slide interval (ms)', 'promo_interval_ms', min: 1800, max: 9000),
+            _switch('Show navigation arrows', 'show_arrows'),
+            _switch('Show slide dots', 'show_dots'),
+            DropdownButtonFormField<String>(
+              initialValue: const ['contain','cover'].contains(item.properties['promo_image_fit']) ? item.properties['promo_image_fit'] : 'contain',
+              decoration: const InputDecoration(labelText: 'Product image fit'),
+              items: const [DropdownMenuItem(value: 'contain', child: Text('Contain · full product image')), DropdownMenuItem(value: 'cover', child: Text('Cover · fill image area'))],
+              onChanged: (value) { if (value != null) _change('promo_image_fit', value); },
+            ),
             _switch('Show campaign heading', 'show_campaign_heading'),
             _colorChoice('Campaign Heading Colour', 'campaign_heading_color', const ['#51408F','#202033','#16734A','#B23B32','#FFFFFF']),
+            _switch('Show product image', 'show_product_image'),
             _switch('Show AD badge', 'show_ad_badge'),
             _switch('Show product title', 'show_product_title'),
+            _switch('Show product price', 'show_product_price'),
             _switch('Show discount', 'show_discount'),
             _switch('Show original price', 'show_original_price'),
+            _switch('Include random product picks', 'include_random_products'),
+            if (item.properties['include_random_products'] == true)
+              _slider('Random product count', 'random_product_count', min: 1, max: 12),
           ]),
         ],
         if (item.type == 'Product') ...[
@@ -5209,10 +5471,25 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
       return ListView(padding: const EdgeInsets.all(14), children: [
         _section('Style', [
           if (item.type == 'More') ...[
+            DropdownButtonFormField<String>(
+              initialValue: const ['premium','minimal','compact','custom'].contains(item.properties['ads_style']) ? item.properties['ads_style'] : 'premium',
+              decoration: const InputDecoration(labelText: 'Ads Card Style'),
+              items: const [
+                DropdownMenuItem(value: 'premium', child: Text('Premium · soft elevation')),
+                DropdownMenuItem(value: 'minimal', child: Text('Minimal · clean flat')),
+                DropdownMenuItem(value: 'compact', child: Text('Compact · tight spacing')),
+                DropdownMenuItem(value: 'custom', child: Text('Custom · use my values')),
+              ],
+              onChanged: (value) { if (value != null) _change('ads_style', value); },
+            ),
+            _slider('Product title font size', 'product_title_font_size', min: 10, max: 20),
+            _slider('Product price font size', 'price_font_size', min: 10, max: 22),
             _colorChoice('Promo Card Background', 'promo_card_background', const ['#FFFFFF','#F7F7FA','#F1ECFF','#202033']),
             _colorChoice('AD Badge Background', 'promo_badge_background', const ['#51408F','#16734A','#B23B32','#202033']),
             _colorChoice('AD Badge Text', 'promo_badge_text', const ['#FFFFFF','#202033']),
             _colorChoice('Promo Price Color', 'promo_price_color', const ['#16734A','#51408F','#202033','#B23B32']),
+            _colorChoice('Product Title Colour', 'product_title_color', const ['#24212B','#51408F','#FFFFFF','#16734A','#B23B32']),
+            _colorChoice('Image Area Background', 'image_background_color', const ['#F5F3F8','#FFFFFF','#EDEAF2','#202033']),
             TextFormField(initialValue: (item.properties['ad_label'] ?? 'Ad').toString(), decoration: const InputDecoration(labelText: 'Ad label'), onChanged: (value) => _change('ad_label', value)),
           ],
           _switch('Italic', 'italic'),
@@ -5394,8 +5671,9 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                     if (item.properties['designer_component_type'] == 'ads_slider') ...[
                       const Divider(),
                       const Text('Ads Card Dimensions', style: TextStyle(fontWeight: FontWeight.w800)),
-                      _slider('Ad card width (px)', 'promo_card_width', min: 180, max: 360),
-                      _slider('Ad card height (px)', 'promo_card_height', min: 96, max: 220),
+                      _slider('Horizontal card width (px)', 'promo_card_width', min: 240, max: 380),
+                      _slider('Horizontal card height (px)', 'promo_card_height', min: 96, max: 180),
+                      _slider('Product image width (px)', 'promo_image_size', min: 64, max: 140),
                       _slider('Card inner horizontal padding', 'card_padding_horizontal', min: 0, max: 28),
                       _slider('Card inner vertical padding', 'card_padding_vertical', min: 0, max: 28),
                       _slider('Campaign card gap', 'cross_axis_spacing', min: 0, max: 32),

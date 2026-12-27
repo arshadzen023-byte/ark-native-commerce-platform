@@ -709,7 +709,7 @@ class _StoreHomeState extends State<StoreHome> {
           final product = jsonDecode(response.body);
           if (product is Map && mounted) {
             final p = Map<String, dynamic>.from(product);
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductDetailsPage(product: p, onAddToCart: () => _addToCart(p), onBuyNow: () => _buyNow(p), isWishlisted: wishlist.any((e) => e['id'] == p['id']), onWishlist: () => setState(() { wishlist.any((e) => e['id'] == p['id']) ? wishlist.removeWhere((e) => e['id'] == p['id']) : wishlist.add(p); }), appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData, onPromoProductTap: _openAdsProduct)));
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductDetailsPage(product: p, onAddToCart: () => _addToCart(p), onBuyNow: () => _buyNow(p), isWishlisted: wishlist.any((e) => e['id'] == p['id']), onWishlist: () => setState(() { wishlist.any((e) => e['id'] == p['id']) ? wishlist.removeWhere((e) => e['id'] == p['id']) : wishlist.add(p); }), appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData, onPromoProductTap: _openAdsProduct, loadProductAdsFeed: _loadProductAdsFeed)));
           }
         }
       } catch (_) {}
@@ -1030,7 +1030,7 @@ class _StoreHomeState extends State<StoreHome> {
       case 'product':
         if(products.isNotEmpty) {
           final p=products.first;
-          await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProductDetailsPage(product:p,onAddToCart:()=>_addToCart(p),onBuyNow:()=>_buyNow(p),isWishlisted:wishlist.any((e)=>e['id']==p['id']),onWishlist:()=>setState((){wishlist.any((e)=>e['id']==p['id'])?wishlist.removeWhere((e)=>e['id']==p['id']):wishlist.add(p);}),appBar:_buildConfiguredAppBar('product'),floatingActionButton:_buildDesignerFloatingAction('product'),designerSections:_publishedProductSections(),loadNativeProductData:woo.getNativeProductData,onPromoProductTap:_openAdsProduct)));
+          await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProductDetailsPage(product:p,onAddToCart:()=>_addToCart(p),onBuyNow:()=>_buyNow(p),isWishlisted:wishlist.any((e)=>e['id']==p['id']),onWishlist:()=>setState((){wishlist.any((e)=>e['id']==p['id'])?wishlist.removeWhere((e)=>e['id']==p['id']):wishlist.add(p);}),appBar:_buildConfiguredAppBar('product'),floatingActionButton:_buildDesignerFloatingAction('product'),designerSections:_publishedProductSections(),loadNativeProductData:woo.getNativeProductData,onPromoProductTap:_openAdsProduct,loadProductAdsFeed:_loadProductAdsFeed)));
         }
         break;
       default:
@@ -1142,7 +1142,7 @@ class _StoreHomeState extends State<StoreHome> {
               : wishlist.add(product);
           }),
           appBar: _buildConfiguredAppBar('product'),
-            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), onPromoProductTap: _openAdsProduct,
+            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), onPromoProductTap: _openAdsProduct, loadProductAdsFeed: _loadProductAdsFeed,
         )));
       },
     )));
@@ -1185,7 +1185,7 @@ class _StoreHomeState extends State<StoreHome> {
             onWishlist: () => setState(() {
               liked ? wishlist.removeWhere((e) => e['id'] == id) : wishlist.add(p);
             }),
-            appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData, onPromoProductTap: _openAdsProduct,
+            appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData, onPromoProductTap: _openAdsProduct, loadProductAdsFeed: _loadProductAdsFeed,
           )));
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1334,6 +1334,64 @@ class _StoreHomeState extends State<StoreHome> {
     return value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{'enabled': true, 'include_trending': false, 'campaign_ids': <int>[]};
   }
 
+  Future<Map<String, dynamic>> _loadProductAdsFeed(Map<String, dynamic> componentConfig) async {
+    final settings = _adsSliderPageSettings('product');
+    final enabled = settings['enabled'] != false && componentConfig['ads_enabled'] != false;
+    final useAll = settings['use_all_campaigns'] is bool
+        ? settings['use_all_campaigns'] == true
+        : componentConfig['use_all_campaigns'] != false;
+    final pageIdsRaw = settings['campaign_ids'];
+    final pageIds = pageIdsRaw is List
+        ? pageIdsRaw.map((e) => int.tryParse(e.toString()) ?? 0).where((id) => id > 0).toList()
+        : <int>[];
+    final componentIds = (componentConfig['campaign_ids'] as List? ?? const [])
+        .map((e) => int.tryParse(e.toString()) ?? 0).where((id) => id > 0).toList();
+    final campaignIds = useAll ? <int>[] : (pageIds.isNotEmpty ? pageIds : componentIds);
+    final includeTrending = settings['include_trending'] == true || componentConfig['show_trending_items'] == true;
+    final showCustom = settings['show_custom_products'] == true || componentConfig['show_custom_products'] == true;
+    final customRaw = settings['custom_product_ids'] ?? componentConfig['custom_product_ids'];
+    final customIds = showCustom && customRaw is List
+        ? customRaw.map((e) => int.tryParse(e.toString()) ?? 0).where((id) => id > 0).take(30).toList()
+        : <int>[];
+    final includeRandom = settings['include_random_products'] == true || componentConfig['include_random_products'] == true;
+    final randomLimit = (settings['random_product_count'] as num?)?.toInt() ??
+        (componentConfig['random_product_count'] as num?)?.toInt() ?? 4;
+    final source = (settings['trending_source'] ?? componentConfig['trending_source'] ?? 'best_selling').toString();
+    final trendingLimit = (settings['trending_limit'] as num?)?.toInt() ??
+        (componentConfig['trending_limit'] as num?)?.toInt() ?? 4;
+    final pageConfig = <String, dynamic>{
+      ...settings,
+      'enabled': enabled,
+      'use_all_campaigns': useAll,
+      'campaign_ids': campaignIds,
+      'include_trending': includeTrending,
+      'show_trending_items': includeTrending,
+      'trending_source': source,
+      'trending_limit': trendingLimit,
+      'show_custom_products': showCustom,
+      'custom_product_ids': customIds,
+      'include_random_products': includeRandom,
+      'random_product_count': randomLimit,
+    };
+    if (!enabled) return <String, dynamic>{'_page_settings': pageConfig};
+    // Product-page campaign cards come only from product['promos'], already
+    // filtered by the independent Promo Slider plugin's exact target rules.
+    // This additional feed is exclusively for the page owner's picked/trending/
+    // random products, so it must not add broad, untargeted promo campaigns.
+    final feed = await woo.getAdsSlidersFeed(
+      page: 'product',
+      campaignIds: const <int>[],
+      filterCampaigns: true,
+      includeTrending: includeTrending,
+      trendingSource: source,
+      trendingLimit: trendingLimit,
+      customProductIds: customIds,
+      includeRandom: includeRandom,
+      randomLimit: randomLimit,
+    );
+    return <String, dynamic>{...feed, '_page_settings': pageConfig};
+  }
+
   Widget _buildAdsSliderSection(Map<String, dynamic> config, {required String pageKey}) {
     final settings = _adsSliderPageSettings(pageKey);
     if (settings['enabled'] == false || config['ads_enabled'] == false) return const SizedBox.shrink();
@@ -1345,38 +1403,100 @@ class _StoreHomeState extends State<StoreHome> {
         : config['use_all_campaigns'] != false;
     final ids = useAll ? <int>[] : (pageIds.isNotEmpty ? pageIds : componentIds);
     final includeTrending = settings['include_trending'] == true || config['show_trending_items'] == true;
-    if (!useAll && ids.isEmpty && !includeTrending) return const SizedBox.shrink();
+    final showCustom = settings['show_custom_products'] == true || config['show_custom_products'] == true;
+    final customIdsRaw = settings['custom_product_ids'] ?? config['custom_product_ids'];
+    final customIds = showCustom && customIdsRaw is List
+        ? customIdsRaw.map((e) => int.tryParse(e.toString()) ?? 0).where((id) => id > 0).take(30).toList()
+        : <int>[];
+    final includeRandom = settings['include_random_products'] == true || config['include_random_products'] == true;
+    final randomLimit = (settings['random_product_count'] as num?)?.toInt() ?? (config['random_product_count'] as num?)?.toInt() ?? 4;
+    if (!useAll && ids.isEmpty && !includeTrending && customIds.isEmpty && !includeRandom) {
+      return const SizedBox.shrink();
+    }
     final trendingSource = (settings['trending_source'] ?? config['trending_source'] ?? 'best_selling').toString();
     final trendingLimit = (settings['trending_limit'] as num?)?.toInt() ?? (config['trending_limit'] as num?)?.toInt() ?? 4;
-    final key = '$pageKey:${ids.join(',')}:$includeTrending:$trendingSource:$trendingLimit';
-    final future = _adsSliderFutures.putIfAbsent(key, () => woo.getAdsSlidersFeed(page: pageKey, campaignIds: ids, filterCampaigns: !useAll, includeTrending: includeTrending, trendingSource: trendingSource, trendingLimit: trendingLimit));
+    final key = '${pageKey}:${ids.join(',')}:${includeTrending}:${trendingSource}:${trendingLimit}:${customIds.join(',')}:${includeRandom}:${randomLimit}';
+    final future = _adsSliderFutures.putIfAbsent(key, () => woo.getAdsSlidersFeed(
+      page: pageKey, campaignIds: ids, filterCampaigns: !useAll,
+      includeTrending: includeTrending, trendingSource: trendingSource,
+      trendingLimit: trendingLimit, customProductIds: customIds,
+      includeRandom: includeRandom, randomLimit: randomLimit,
+    ));
     return FutureBuilder<Map<String, dynamic>>(
-      key: ValueKey('ads-slider-$key-${config['id'] ?? ''}'), future: future,
+      key: ValueKey('ads-slider-$key-${config['id'] ?? ''}'),
+      future: future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting && snapshot.data == null) {
           return const Padding(padding: EdgeInsets.all(16), child: Center(child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))));
         }
-        if (snapshot.hasError) return const SizedBox.shrink();
+        if (snapshot.hasError) {
+          debugPrint('[ARK Ads Sliders] Feed failed for $pageKey: ${snapshot.error}');
+          return const SizedBox.shrink();
+        }
         final data = snapshot.data ?? const <String, dynamic>{};
-        final campaigns = data['campaigns'] is List ? (data['campaigns'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
-        final trending = data['trending'] is List ? (data['trending'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
-        return AdsSliderComponent(config: <String,dynamic>{...config,...settings,'show_trending_items':includeTrending,'trending_source':trendingSource,'trending_limit':trendingLimit}, campaigns: campaigns, trendingProducts: trending, onProductTap: _openAdsProduct);
+        List<Map<String, dynamic>> rows(String name) => data[name] is List
+            ? (data[name] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+            : <Map<String, dynamic>>[];
+        return AdsSliderComponent(
+          key: ValueKey('ads-slider-render-$key'),
+          config: <String, dynamic>{
+            ...config, ...settings,
+            'show_trending_items': includeTrending,
+            'show_custom_products': showCustom,
+            'include_random_products': includeRandom,
+            'trending_source': trendingSource,
+            'trending_limit': trendingLimit,
+          },
+          campaigns: rows('campaigns'),
+          trendingProducts: rows('trending'),
+          customProducts: rows('custom_products'),
+          randomProducts: rows('random_products'),
+          onProductTap: _openAdsProduct,
+        );
       },
     );
   }
 
   void _openAdsProduct(Map<String, dynamic> product) {
-    final id = int.tryParse((product['id'] ?? '').toString()) ?? 0;
-    if (id <= 0) return;
-    unawaited(_rememberRecentlyViewed(product));
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductDetailsPage(
-      product: product, onAddToCart: () => _addToCart(product), onBuyNow: () => _buyNow(product),
-      isWishlisted: wishlist.any((entry) => entry['id'] == id),
-      onWishlist: () => setState(() { wishlist.any((entry) => entry['id'] == id) ? wishlist.removeWhere((entry) => entry['id'] == id) : wishlist.add(product); }),
-      appBar: _buildConfiguredAppBar('product'), floatingActionButton: _buildDesignerFloatingAction('product'),
-      designerSections: _publishedProductSections(), loadNativeProductData: woo.getNativeProductData,
-      onPromoProductTap: _openAdsProduct,
-    )));
+    unawaited(_openAdsProductDetails(product));
+  }
+
+  Future<void> _openAdsProductDetails(Map<String, dynamic> promoCard) async {
+    final id = int.tryParse((promoCard['id'] ?? '').toString()) ?? 0;
+    if (id <= 0) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This promoted product has no valid WooCommerce product ID.')),
+      );
+      return;
+    }
+    try {
+      // Promo feed cards intentionally contain only compact card fields.
+      // Fetch the canonical Store API model before opening Product Details.
+      final product = await woo.getProductById(id);
+      if (!mounted) return;
+      unawaited(_rememberRecentlyViewed(product));
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductDetailsPage(
+        product: product,
+        onAddToCart: () => _addToCart(product),
+        onBuyNow: () => _buyNow(product),
+        isWishlisted: wishlist.any((entry) => entry['id'] == id),
+        onWishlist: () => setState(() {
+          wishlist.any((entry) => entry['id'] == id)
+              ? wishlist.removeWhere((entry) => entry['id'] == id)
+              : wishlist.add(product);
+        }),
+        appBar: _buildConfiguredAppBar('product'),
+        floatingActionButton: _buildDesignerFloatingAction('product'),
+        designerSections: _publishedProductSections(),
+        loadNativeProductData: woo.getNativeProductData,
+        onPromoProductTap: _openAdsProduct, loadProductAdsFeed: _loadProductAdsFeed,
+      )));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Product could not be opened: $error')),
+      );
+    }
   }
 
   List<Map<String, dynamic>> _publishedPageSections(String pageKey) {
@@ -2669,7 +2789,7 @@ class _StoreHomeState extends State<StoreHome> {
                   : wishlist.add(product);
             }),
             appBar: _buildConfiguredAppBar('product'),
-            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), onPromoProductTap: _openAdsProduct,
+            floatingActionButton: _buildDesignerFloatingAction('product'), designerSections: _publishedProductSections(), onPromoProductTap: _openAdsProduct, loadProductAdsFeed: _loadProductAdsFeed,
           )));
         },
       ),

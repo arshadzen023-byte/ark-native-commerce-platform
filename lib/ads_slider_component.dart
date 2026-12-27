@@ -1,23 +1,32 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-/// Native ARK Ads Slider. Campaign eligibility is decided by WordPress; this
-/// widget only renders the feed returned by the bridge and never invents ads.
+/// Native ARK Ads Slider. WordPress decides campaign eligibility; the widget
+/// renders only the campaign/custom/random/trending products in its feed.
 class AdsSliderComponent extends StatefulWidget {
   const AdsSliderComponent({
     super.key,
     required this.config,
     this.campaigns = const <Map<String, dynamic>>[],
     this.trendingProducts = const <Map<String, dynamic>>[],
+    this.customProducts = const <Map<String, dynamic>>[],
+    this.randomProducts = const <Map<String, dynamic>>[],
     this.onProductTap,
     this.preview = false,
+    this.applySectionLayout = true,
   });
 
   final Map<String, dynamic> config;
   final List<Map<String, dynamic>> campaigns;
   final List<Map<String, dynamic>> trendingProducts;
+  final List<Map<String, dynamic>> customProducts;
+  final List<Map<String, dynamic>> randomProducts;
   final ValueChanged<Map<String, dynamic>>? onProductTap;
   final bool preview;
+  /// Product Details and Designer live preview already apply their own outer
+  /// section wrapper. The Home/search page renderer lets this widget apply it.
+  final bool applySectionLayout;
 
   @override
   State<AdsSliderComponent> createState() => _AdsSliderComponentState();
@@ -25,69 +34,102 @@ class AdsSliderComponent extends StatefulWidget {
 
 class _AdsSliderComponentState extends State<AdsSliderComponent>
     with WidgetsBindingObserver {
-  late PageController _controller;
+  PageController? _controller;
   Timer? _timer;
   int _index = 0;
   bool _userInteracting = false;
 
   Color _color(dynamic raw, Color fallback) {
-    final value = (raw ?? '').toString().replaceFirst('#', '');
+    final value = (raw ?? '').toString().trim().replaceFirst('#', '');
     if (value.isEmpty) return fallback;
+    if (value.toLowerCase() == 'transparent') return Colors.transparent;
     final parsed = int.tryParse(value, radix: 16);
     if (parsed == null) return fallback;
-    return Color(value.length == 6 ? 0xFF000000 | parsed : parsed);
+    if (value.length == 6) return Color(0xFF000000 | parsed);
+    if (value.length == 8) return Color(parsed);
+    return fallback;
+  }
+
+  double _number(String key, double fallback, {double min = 0, double max = 10000}) {
+    final value = widget.config[key];
+    final parsed = value is num ? value.toDouble() : double.tryParse((value ?? '').toString());
+    return (parsed ?? fallback).clamp(min, max).toDouble();
+  }
+
+  bool _flag(String key, {bool fallback = true}) => widget.config[key] is bool
+      ? widget.config[key] as bool
+      : fallback;
+
+  double _viewportFraction(BuildContext context) {
+    final width = _number('promo_card_width', 320, min: 240, max: 380);
+    return (width / MediaQuery.sizeOf(context).width).clamp(.68, 1.0).toDouble();
   }
 
   List<Map<String, dynamic>> get _cards {
     final selectedIds = (widget.config['campaign_ids'] as List? ?? const [])
-        .map((e) => int.tryParse(e.toString()) ?? 0)
-        .where((e) => e > 0).toSet();
+        .map((entry) => int.tryParse(entry.toString()) ?? 0)
+        .where((id) => id > 0).toSet();
+    final filterSelected = widget.config['use_all_campaigns'] == false;
     final result = <Map<String, dynamic>>[];
+
     for (final campaign in widget.campaigns) {
-      final campaignId = int.tryParse((campaign['campaign_id'] ?? campaign['id'] ?? '').toString()) ?? 0;
-      if (selectedIds.isNotEmpty && !selectedIds.contains(campaignId)) continue;
+      final campaignId = int.tryParse(
+            (campaign['campaign_id'] ?? campaign['id'] ?? '').toString(),
+          ) ?? 0;
+      if (filterSelected && (selectedIds.isEmpty || !selectedIds.contains(campaignId))) {
+        continue;
+      }
       final products = campaign['products'] is List
           ? (campaign['products'] as List).whereType<Map>()
           : const <Map>[];
-      for (final product in products) {
+      for (final rawProduct in products) {
         result.add({
-          ...Map<String, dynamic>.from(product),
+          ...Map<String, dynamic>.from(rawProduct),
           'campaign_id': campaignId,
-          'campaign_heading': campaign['heading'] ?? '',
+          'campaign_heading': campaign['heading'] ?? campaign['title'] ?? '',
           'card_kind': 'sponsored',
         });
       }
     }
-    if (widget.config['show_trending_items'] == true) {
+
+    if (_flag('show_custom_products', fallback: widget.customProducts.isNotEmpty)) {
+      for (final product in widget.customProducts) {
+        result.add({...product, 'card_kind': 'custom'});
+      }
+    }
+    if (_flag('show_trending_items', fallback: widget.trendingProducts.isNotEmpty)) {
       for (final product in widget.trendingProducts) {
         result.add({...product, 'card_kind': 'trending'});
       }
     }
-    final limit = (widget.config['fixed_grid_view_count'] as num?)?.toInt() ?? 12;
-    return result.take(limit.clamp(1, 40)).toList();
+    if (_flag('include_random_products', fallback: widget.randomProducts.isNotEmpty)) {
+      for (final product in widget.randomProducts) {
+        result.add({...product, 'card_kind': 'random'});
+      }
+    }
+    final limit = _number('fixed_grid_view_count', 24, min: 1, max: 60).toInt();
+    return result.take(limit).toList(growable: false);
   }
 
   @override
   void initState() {
     super.initState();
-    _controller = PageController(viewportFraction: _viewportFraction(context));
     WidgetsBinding.instance.addObserver(this);
-    _restartTimer();
-  }
-
-  double _viewportFraction(BuildContext context) {
-    final width = (widget.config['promo_card_width'] as num?)?.toDouble() ?? 252;
-    return (width / MediaQuery.sizeOf(context).width).clamp(.35, 1.0).toDouble();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final next = _viewportFraction(context);
-    if ((_controller.viewportFraction - next).abs() > .01) {
-      final oldPage = _controller.hasClients ? (_controller.page ?? 0).round() : _index;
-      _controller.dispose();
-      _controller = PageController(initialPage: oldPage, viewportFraction: next);
+    final fraction = _viewportFraction(context);
+    if (_controller == null) {
+      _controller = PageController(viewportFraction: fraction);
+      _restartTimer();
+    } else if ((_controller!.viewportFraction - fraction).abs() > .01) {
+      final oldPage = _controller!.hasClients
+          ? (_controller!.page ?? 0).round()
+          : _index;
+      _controller!.dispose();
+      _controller = PageController(initialPage: oldPage, viewportFraction: fraction);
     }
   }
 
@@ -96,11 +138,16 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.config['promo_autoplay'] != widget.config['promo_autoplay'] ||
         oldWidget.config['promo_interval_ms'] != widget.config['promo_interval_ms'] ||
+        oldWidget.config['use_campaign_speed'] != widget.config['use_campaign_speed'] ||
         oldWidget.config['promo_card_width'] != widget.config['promo_card_width'] ||
+        oldWidget.config['campaign_ids'] != widget.config['campaign_ids'] ||
+        oldWidget.config['use_all_campaigns'] != widget.config['use_all_campaigns'] ||
         oldWidget.campaigns != widget.campaigns ||
-        oldWidget.trendingProducts != widget.trendingProducts) {
+        oldWidget.trendingProducts != widget.trendingProducts ||
+        oldWidget.customProducts != widget.customProducts ||
+        oldWidget.randomProducts != widget.randomProducts) {
       _index = 0;
-      if (_controller.hasClients) _controller.jumpToPage(0);
+      if (_controller?.hasClients == true) _controller!.jumpToPage(0);
       _restartTimer();
     }
   }
@@ -118,28 +165,45 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
   void _restartTimer() {
     _timer?.cancel();
     _timer = null;
-    if (widget.config['promo_autoplay'] == false || _cards.length < 2) return;
-    final interval = ((widget.config['promo_interval_ms'] as num?)?.toInt() ?? 3500)
-        .clamp(1200, 30000);
+    if (!_flag('promo_autoplay') || _cards.length < 2) return;
+    var interval = _number('promo_interval_ms', 3500, min: 1200, max: 30000).toInt();
+    if (_flag('use_campaign_speed') && widget.campaigns.isNotEmpty) {
+      final firstSpeed = widget.campaigns.first['speed'];
+      if (firstSpeed is num) interval = firstSpeed.toInt().clamp(0, 15000);
+    }
+    // The standalone Promo Slider plugin defines speed 0 as auto-slide OFF.
+    if (interval <= 0) return;
     _timer = Timer.periodic(Duration(milliseconds: interval), (_) {
-      if (!mounted || _userInteracting || !_controller.hasClients) return;
+      final controller = _controller;
+      if (!mounted || _userInteracting || controller == null || !controller.hasClients) return;
       final next = (_index + 1) % _cards.length;
-      _controller.animateToPage(next,
+      controller.animateToPage(next,
           duration: const Duration(milliseconds: 420), curve: Curves.easeInOut);
     });
   }
 
   String _plain(dynamic value) => (value ?? '').toString()
       .replaceAll(RegExp(r'<[^>]*>'), ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ').trim();
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&#8377;', '₹')
+      .replaceAll('&#x20B9;', '₹')
+      .replaceAll('&amp;', '&')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#039;', "'")
+      .replaceAll(RegExp(r'\s+'), ' ').trim();
 
-  String _price(Map<String, dynamic> product, {String key = 'price'}) {
-    final raw = (product[key] ?? '').toString().trim();
-    if (raw.isEmpty) return _plain(product['price_html']);
-    if (raw.contains(RegExp(r'[^0-9.,]'))) return raw;
-    final currency = (product['currency_symbol'] ?? '₹').toString();
-    final parsed = double.tryParse(raw.replaceAll(',', ''));
-    return parsed == null ? '$currency$raw' : '$currency${parsed.toStringAsFixed(2)}';
+  String _price(Map<String, dynamic> product, {required bool sale}) {
+    final candidate = sale
+        ? (product['sale_price'] ?? product['price'] ?? '')
+        : (product['regular_price'] ?? product['price'] ?? '');
+    final raw = candidate.toString().trim();
+    if (raw.isNotEmpty) {
+      if (raw.contains(RegExp(r'[^0-9.,]'))) return _plain(raw);
+      final currency = (product['currency_symbol'] ?? '₹').toString();
+      final parsed = double.tryParse(raw.replaceAll(',', ''));
+      return parsed == null ? '$currency$raw' : '$currency${parsed.toStringAsFixed(2)}';
+    }
+    return _plain(product['price_html']);
   }
 
   int _discount(Map<String, dynamic> product) {
@@ -151,181 +215,302 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     return (((regular - sale) / regular) * 100).round().clamp(0, 100);
   }
 
+  String _kindLabel(String kind) => switch (kind) {
+    'custom' => (widget.config['custom_product_label'] ?? 'PICKED').toString(),
+    'random' => (widget.config['random_product_label'] ?? 'MORE').toString(),
+    'trending' => (widget.config['trending_label'] ?? 'TRENDING').toString(),
+    _ => (widget.config['ad_label'] ?? 'AD').toString(),
+  };
+
   Widget _card(Map<String, dynamic> product) {
-    final sponsored = product['card_kind'] != 'trending';
+    final kind = (product['card_kind'] ?? 'sponsored').toString();
+    final sponsored = kind == 'sponsored';
     final title = _plain(product['name'] ?? product['title']);
     final image = (product['image'] ?? product['image_url'] ??
         (product['images'] is List && (product['images'] as List).isNotEmpty
             ? ((product['images'] as List).first is Map
                 ? ((product['images'] as List).first as Map)['src'] : '')
             : '')).toString();
-    final background = _color(widget.config['promo_card_background'], Colors.white);
+    final cardHeight = _number('promo_card_height', 132, min: 96, max: 180);
+    final imageSize = _number('promo_image_size', 88, min: 64, max: 140)
+        .clamp(64, cardHeight - 16).toDouble();
+    final background = _color(widget.config['promo_card_background'] ?? widget.config['card_background'], Colors.white);
     final badgeBg = _color(widget.config['promo_badge_background'], const Color(0xFF51408F));
     final badgeText = _color(widget.config['promo_badge_text'], Colors.white);
-    final priceColor = _color(widget.config['promo_price_color'], const Color(0xFF16734A));
-    final height = ((widget.config['promo_card_height'] as num?)?.toDouble() ?? 220)
-        .clamp(150, 420).toDouble();
+    final priceColor = _color(widget.config['promo_price_color'] ?? widget.config['price_color'], const Color(0xFF16734A));
+    final titleColor = _color(widget.config['product_title_color'] ?? widget.config['text_color'] ?? widget.config['title_color'], const Color(0xFF24212B));
     final discount = _discount(product);
-    final current = _price(product, key: 'sale_price').isNotEmpty
-        ? _price(product, key: 'sale_price') : _price(product);
-    final regular = _price(product, key: 'regular_price');
+    final current = _price(product, sale: true).isNotEmpty
+        ? _price(product, sale: true)
+        : _price(product, sale: false);
+    final regular = _price(product, sale: false);
+    final showImage = _flag('show_product_image');
+    final showTitle = _flag('show_product_title');
+    final showPrice = _flag('show_product_price');
+    final showBadge = _flag('show_ad_badge') || !sponsored;
+    final showDiscount = _flag('show_discount') && discount > 0;
+    final showOriginal = _flag('show_original_price') && regular.isNotEmpty && regular != current;
+    final adsStyle = (widget.config['ads_style'] ?? 'premium').toString();
+    final radius = _number('border_radius', adsStyle == 'minimal' ? 8 : adsStyle == 'compact' ? 10 : 16, min: 0, max: 36);
+    final cardElevation = _number('elevation', adsStyle == 'minimal' ? 0 : adsStyle == 'compact' ? 1 : 2, min: 0, max: 12);
+
     return Material(
+      key: ValueKey('ads-slider-product-card-${product['id'] ?? title}-$kind'),
       color: background,
-      elevation: ((widget.config['elevation'] as num?)?.toDouble() ?? 1).clamp(0, 12),
-      borderRadius: BorderRadius.circular(
-          ((widget.config['border_radius'] as num?)?.toDouble() ?? 16).clamp(0, 40)),
+      elevation: cardElevation,
+      borderRadius: BorderRadius.circular(radius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: widget.onProductTap == null ? null
+        onTap: widget.onProductTap == null
+            ? null
             : () => widget.onProductTap!(Map<String, dynamic>.from(product)),
         child: SizedBox(
-          height: height,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(
-              child: Stack(fit: StackFit.expand, children: [
-                if (image.startsWith('http'))
-                  Image.network(image, fit: BoxFit.cover, gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.image_not_supported_outlined)))
-                else
-                  const ColoredBox(color: Color(0xFFF0EDF6),
-                      child: Center(child: Icon(Icons.shopping_bag_outlined, size: 38))),
-                if ((sponsored && widget.config['show_ad_badge'] != false) ||
-                    (!sponsored && widget.config['show_trending_items'] == true))
-                  Positioned(left: 8, top: 8, child: DecoratedBox(
-                    decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(20)),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                      child: Text(sponsored ? (widget.config['ad_label'] ?? 'Ad').toString() : 'TRENDING',
-                          style: TextStyle(color: badgeText, fontSize: 10, fontWeight: FontWeight.w800)),
+          height: cardHeight,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showImage)
+                SizedBox(
+                  width: imageSize,
+                  height: cardHeight,
+                  child: Stack(fit: StackFit.expand, children: [
+                    ColoredBox(
+                      color: _color(widget.config['image_background_color'], const Color(0xFFF5F3F8)),
+                      child: image.startsWith('http')
+                          ? Image.network(image, fit: (widget.config['promo_image_fit'] ?? 'contain') == 'cover' ? BoxFit.cover : BoxFit.contain, gaplessPlayback: true,
+                              filterQuality: FilterQuality.medium,
+                              errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)))
+                          : const Center(child: Icon(Icons.shopping_bag_outlined, size: 34)),
                     ),
-                  )),
-                if (discount > 0 && widget.config['show_discount'] != false)
-                  Positioned(right: 8, top: 8, child: DecoratedBox(
-                    decoration: BoxDecoration(color: const Color(0xFF16734A), borderRadius: BorderRadius.circular(20)),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                      child: Text('$discount% OFF', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
-                    ),
-                  )),
-              ]),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-              ((widget.config['card_padding_horizontal'] as num?)?.toDouble() ?? 10).clamp(0, 28),
-              ((widget.config['card_padding_vertical'] as num?)?.toDouble() ?? 8).clamp(0, 28),
-              ((widget.config['card_padding_horizontal'] as num?)?.toDouble() ?? 10).clamp(0, 28),
-              ((widget.config['card_padding_vertical'] as num?)?.toDouble() ?? 9).clamp(0, 28),
-            ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (sponsored && widget.config['show_campaign_heading'] != false && (product['campaign_heading'] ?? '').toString().trim().isNotEmpty)
-                  Padding(padding: const EdgeInsets.only(bottom: 3), child: Text((product['campaign_heading'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: _color(widget.config['campaign_heading_color'], const Color(0xFF51408F)), fontSize: 10, fontWeight: FontWeight.w800))),
-                if (widget.config['show_product_title'] != false)
-                  Text(title.isEmpty ? 'Product' : title, maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: _color(widget.config['title_color'], const Color(0xFF24212B)),
-                          fontSize: ((widget.config['title_font_size'] as num?)?.toDouble() ?? 13).clamp(10, 22),
-                          fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Row(children: [
-                  Expanded(child: Text(current, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: priceColor, fontWeight: FontWeight.w900, fontSize: 14))),
-                  if (regular.isNotEmpty && regular != current && widget.config['show_original_price'] != false)
-                    Text(regular, style: const TextStyle(color: Colors.black45, fontSize: 10,
-                        decoration: TextDecoration.lineThrough)),
-                ]),
-              ]),
-            ),
-          ]),
+                    if (showBadge)
+                      Positioned(left: 5, top: 5, child: DecoratedBox(
+                        decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(20)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                          child: Text(_kindLabel(kind), maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: badgeText, fontSize: 9, fontWeight: FontWeight.w800)),
+                        ),
+                      )),
+                  ]),
+                ),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _number('card_padding_horizontal', 10, min: 0, max: 24),
+                    vertical: _number('card_padding_vertical', 8, min: 0, max: 24),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (sponsored && _flag('show_campaign_heading') &&
+                          (product['campaign_heading'] ?? '').toString().trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text((product['campaign_heading'] ?? '').toString(),
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: _color(widget.config['campaign_heading_color'], const Color(0xFF51408F)),
+                              fontSize: _number('campaign_heading_font_size', 10, min: 8, max: 16),
+                              fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
+                              fontWeight: FontWeight.w800)),
+                        ),
+                      if (showTitle)
+                        Text(title.isEmpty ? 'Product' : title,
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: titleColor,
+                            fontSize: _number('product_title_font_size', 13, min: 10, max: 20),
+                            fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
+                            letterSpacing: _number('letter_spacing', 0, min: 0, max: 20),
+                            wordSpacing: _number('word_spacing', 0, min: 0, max: 30),
+                            fontWeight: FontWeight.w700)),
+                      if (showPrice || showDiscount || showOriginal) ...[
+                        const SizedBox(height: 5),
+                        Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 7, runSpacing: 4, children: [
+                          if (showPrice && current.isNotEmpty)
+                            Text(current, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: priceColor, fontWeight: FontWeight.w900,
+                                fontSize: _number('price_font_size', 14, min: 10, max: 22),
+                                fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString())),
+                          if (showOriginal)
+                            Text(regular, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.black45, fontSize: 10,
+                                decoration: TextDecoration.lineThrough)),
+                          if (showDiscount)
+                            DecoratedBox(
+                              decoration: BoxDecoration(color: _color(widget.config['discount_background_color'], const Color(0xFFE8F6EE)),
+                                borderRadius: BorderRadius.circular(6)),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                child: Text('$discount% OFF', style: TextStyle(
+                                  color: _color(widget.config['discount_text_color'], const Color(0xFF16734A)),
+                                  fontSize: 10, fontWeight: FontWeight.w800)),
+                              ),
+                            ),
+                        ]),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (widget.config['show_product_arrow'] == true)
+                const Padding(padding: EdgeInsets.only(right: 10), child: Icon(Icons.chevron_right_rounded, color: Colors.black38)),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  EdgeInsets _edgeInsets(String prefix, {double fallback = 0}) => EdgeInsets.fromLTRB(
+    _number('${prefix}_left', fallback, min: 0, max: 100),
+    _number('${prefix}_top', fallback, min: 0, max: 100),
+    _number('${prefix}_right', fallback, min: 0, max: 100),
+    _number('${prefix}_bottom', fallback, min: 0, max: 100),
+  );
+
+  Widget _content(List<Map<String, dynamic>> cards) {
+    final heading = (widget.config['title'] ?? 'Ads Sliders').toString();
+    // Home renderer owns the shell here; Product Details and Designer preview
+    // already draw the title outside this widget.
+    final showHeading = widget.applySectionLayout && _flag('show_title') && heading.trim().isNotEmpty;
+    final cardHeight = _number('promo_card_height', 132, min: 96, max: 180);
+    final gap = _number('cross_axis_spacing', 10, min: 0, max: 40);
+    final controller = _controller!;
+    if (cards.isEmpty) {
+      if (!widget.preview) return const SizedBox.shrink();
+      return Container(
+        height: cardHeight,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: _color(widget.config['promo_card_background'], const Color(0xFFF7F4FB)),
+          borderRadius: BorderRadius.circular(_number('border_radius', 14, min: 0, max: 36)),
+        ),
+        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.campaign_outlined, color: Color(0xFF51408F)),
+          SizedBox(width: 8),
+          Flexible(child: Text('Ads preview · active or selected products appear here')),
+        ]),
+      );
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      if (showHeading)
+        Padding(
+          padding: EdgeInsets.only(bottom: _number('title_bottom_spacing', 8, min: 0, max: 40)),
+          child: Row(children: [
+            Expanded(child: Text(heading, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: _color(widget.config['title_color'] ?? widget.config['text_color'], const Color(0xFF24212B)),
+                fontSize: _number('title_font_size', 18, min: 10, max: 32),
+                fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
+                letterSpacing: _number('letter_spacing', 0, min: 0, max: 20),
+                wordSpacing: _number('word_spacing', 0, min: 0, max: 30),
+                fontWeight: (widget.config['title_font_weight'] ?? 'bold') == 'normal'
+                    ? FontWeight.normal
+                    : (widget.config['title_font_weight'] ?? 'bold') == 'medium' ? FontWeight.w500 : FontWeight.bold,
+                fontStyle: widget.config['italic'] == true ? FontStyle.italic : FontStyle.normal,
+              ))),
+            if (_flag('show_arrows', fallback: false) && cards.length > 1) ...[
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Previous ad',
+                onPressed: () => controller.previousPage(duration: const Duration(milliseconds: 260), curve: Curves.easeOut),
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Next ad',
+                onPressed: () => controller.nextPage(duration: const Duration(milliseconds: 260), curve: Curves.easeOut),
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ],
+          ]),
+        ),
+      SizedBox(
+        height: cardHeight,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (event) {
+            if (event is ScrollStartNotification && event.dragDetails != null) {
+              _userInteracting = true;
+              _timer?.cancel();
+            } else if (event is ScrollEndNotification) {
+              _userInteracting = false;
+              _restartTimer();
+            }
+            return false;
+          },
+          child: PageView.builder(
+            controller: controller,
+            itemCount: cards.length,
+            onPageChanged: (value) => setState(() => _index = value),
+            itemBuilder: (context, index) => Padding(
+              padding: EdgeInsets.only(right: gap),
+              child: _card(cards[index]),
+            ),
+          ),
+        ),
+      ),
+      if (_flag('show_dots') && cards.length > 1)
+        Padding(
+          padding: const EdgeInsets.only(top: 7),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(cards.length, (index) => AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: _index == index ? 18 : 6, height: 6,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              decoration: BoxDecoration(
+                color: _index == index ? _color(widget.config['title_color'], const Color(0xFF51408F)) : Colors.black26,
+                borderRadius: BorderRadius.circular(8)),
+            ))),
+        ),
+    ]);
   }
 
   @override
   void dispose() {
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final cards = _cards;
-    final heading = (widget.config['title'] ?? 'Ads & Trending').toString();
-    final showHeading = widget.config['show_title'] != false && heading.trim().isNotEmpty;
-    final height = ((widget.config['promo_card_height'] as num?)?.toDouble() ?? 220)
-        .clamp(150, 420).toDouble();
-    final gap = ((widget.config['cross_axis_spacing'] as num?)?.toDouble() ?? 12)
-        .clamp(0, 40).toDouble();
-    if (!widget.preview && widget.config['ads_enabled'] == false) return const SizedBox.shrink();
-    if (cards.isEmpty) {
-      if (!widget.preview) return const SizedBox.shrink();
-      return Container(
-        height: height,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: _color(widget.config['promo_card_background'], const Color(0xFFF7F4FB)),
-            borderRadius: BorderRadius.circular(16)),
-        child: const Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.campaign_outlined, size: 34, color: Color(0xFF51408F)),
-          SizedBox(height: 7),
-          Text('Ads Slider preview · active campaigns appear here'),
-        ]),
-      );
-    }
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-          ((widget.config['padding_left'] as num?)?.toDouble() ?? 0),
-          ((widget.config['padding_top'] as num?)?.toDouble() ?? 0),
-          ((widget.config['padding_right'] as num?)?.toDouble() ?? 0),
-          ((widget.config['padding_bottom'] as num?)?.toDouble() ?? 0)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (showHeading)
-          Padding(
-            padding: EdgeInsets.only(bottom:
-                ((widget.config['title_bottom_spacing'] as num?)?.toDouble() ?? 8).clamp(0, 40)),
-            child: Text(heading, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: _color(widget.config['title_color'], const Color(0xFF24212B)),
-                    fontSize: ((widget.config['title_font_size'] as num?)?.toDouble() ?? 18).clamp(10, 32),
-                    fontWeight: FontWeight.w800)),
-          ),
-        SizedBox(
-          height: height,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (event) {
-              if (event is ScrollStartNotification && event.dragDetails != null) {
-                _userInteracting = true;
-                _timer?.cancel();
-              } else if (event is ScrollEndNotification) {
-                _userInteracting = false;
-                _restartTimer();
-              }
-              return false;
-            },
-            child: PageView.builder(
-              controller: _controller,
-              itemCount: cards.length,
-              onPageChanged: (value) => setState(() => _index = value),
-              itemBuilder: (context, index) => Padding(
-                padding: EdgeInsets.only(right: gap),
-                child: _card(cards[index]),
-              ),
-            ),
-          ),
-        ),
-        if (widget.config['show_dots'] != false && cards.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(cards.length, (index) =>
-              AnimatedContainer(duration: const Duration(milliseconds: 180),
-                width: _index == index ? 18 : 6, height: 6,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(color: _index == index
-                    ? _color(widget.config['title_color'], const Color(0xFF51408F))
-                    : Colors.black26, borderRadius: BorderRadius.circular(8))))),
-          ),
-      ]),
+    if ((!_flag('ads_enabled') || !_flag('enabled')) && !widget.preview) return const SizedBox.shrink();
+    final content = _content(cards);
+    if (!widget.applySectionLayout) return content;
+
+    final margin = _edgeInsets('margin');
+    final padding = _edgeInsets('padding');
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final rawWidth = widget.config['width_pct'] ?? widget.config['width'];
+    final valueWidth = rawWidth is num ? rawWidth.toDouble() : double.tryParse((rawWidth ?? '1').toString()) ?? 1;
+    final widthFactor = (valueWidth > 1 ? valueWidth / 100 : valueWidth).clamp(.1, 1.0).toDouble();
+    final availableWidth = (screenWidth - margin.horizontal).clamp(0.0, screenWidth).toDouble();
+    final backgroundColor = _color(widget.config['background_color'] ?? widget.config['section_background'], Colors.transparent);
+    final backgroundImage = (widget.config['background_image_url'] ?? '').toString();
+    final decoration = BoxDecoration(
+      color: backgroundImage.isNotEmpty ? Colors.transparent : backgroundColor,
+      image: backgroundImage.startsWith('http')
+          ? DecorationImage(image: NetworkImage(backgroundImage), fit: BoxFit.cover)
+          : null,
+      borderRadius: BorderRadius.circular(_number('border_radius', 0, min: 0, max: 48)),
+    );
+    return Align(
+      alignment: switch ((widget.config['alignment'] ?? 'stretch').toString()) {
+        'center' => Alignment.center,
+        'right' => Alignment.centerRight,
+        'left' => Alignment.centerLeft,
+        _ => Alignment.center,
+      },
+      child: Container(
+        width: availableWidth * widthFactor,
+        margin: margin,
+        padding: padding,
+        decoration: decoration,
+        child: content,
+      ),
     );
   }
 }

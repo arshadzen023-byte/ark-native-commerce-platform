@@ -21,6 +21,7 @@ class ProductDetailsPage extends StatefulWidget {
     this.designerSections = const <Map<String, dynamic>>[],
     this.loadNativeProductData,
     this.onPromoProductTap,
+    this.loadProductAdsFeed,
   });
 
   final Map<String, dynamic> product;
@@ -33,6 +34,7 @@ class ProductDetailsPage extends StatefulWidget {
   final List<Map<String, dynamic>> designerSections;
   final Future<Map<String, dynamic>> Function(int productId)? loadNativeProductData;
   final ValueChanged<Map<String, dynamic>>? onPromoProductTap;
+  final Future<Map<String, dynamic>> Function(Map<String, dynamic> componentConfig)? loadProductAdsFeed;
 
   @override
   State<ProductDetailsPage> createState() => _ProductDetailsPageState();
@@ -43,6 +45,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   Timer? _galleryTimer;
   int _galleryIndex = 0;
   bool _descriptionExpanded = false;
+  final Map<String, Future<Map<String, dynamic>>> _productAdsFeedFutures = <String, Future<Map<String, dynamic>>>{};
 
   late Map<String, dynamic> _productData;
   Map<String, dynamic> get product => _productData;
@@ -80,6 +83,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.product['id'] != widget.product['id'] ||
         oldWidget.designerSections != widget.designerSections) {
+      _productAdsFeedFutures.clear();
       _galleryTimer?.cancel();
       _galleryIndex = 0;
       _descriptionExpanded = false;
@@ -776,9 +780,43 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     if (type.contains('delivery')) return _delivery(config);
     if (type.contains('reviews')) return _reviews(config);
     if (type == 'ads_slider') {
-      final rawPromos = product['promos'] is List ? (product['promos'] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList() : <Map<String,dynamic>>[];
-      if (config['ads_enabled'] == false || rawPromos.isEmpty) return const SizedBox.shrink();
-      return AdsSliderComponent(config: config, campaigns: rawPromos, onProductTap: widget.onPromoProductTap);
+      final rawPromos = product['promos'] is List
+          ? (product['promos'] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList()
+          : <Map<String,dynamic>>[];
+      if (config['ads_enabled'] == false) return const SizedBox.shrink();
+      final loader = widget.loadProductAdsFeed;
+      if (loader == null) {
+        if (rawPromos.isEmpty) return const SizedBox.shrink();
+        return AdsSliderComponent(config: config, campaigns: rawPromos, onProductTap: widget.onPromoProductTap, applySectionLayout: false);
+      }
+      final feedKey = (section['id'] ?? config['id'] ?? 'product-ads').toString();
+      final future = _productAdsFeedFutures.putIfAbsent(feedKey, () => loader(config));
+      return FutureBuilder<Map<String, dynamic>>(
+        key: ValueKey('product-ads-feed-$feedKey-${product['id'] ?? ''}'),
+        future: future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting && snapshot.data == null && rawPromos.isEmpty) {
+            return const SizedBox(height: 112, child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
+          }
+          final data = snapshot.data ?? const <String, dynamic>{};
+          final pageSettings = data['_page_settings'] is Map
+              ? Map<String, dynamic>.from(data['_page_settings'] as Map)
+              : <String, dynamic>{};
+          if (pageSettings['enabled'] == false) return const SizedBox.shrink();
+          List<Map<String, dynamic>> rows(String name) => data[name] is List
+              ? (data[name] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+              : <Map<String, dynamic>>[];
+          return AdsSliderComponent(
+            config: <String, dynamic>{...config, ...pageSettings},
+            campaigns: rawPromos,
+            trendingProducts: rows('trending'),
+            customProducts: rows('custom_products'),
+            randomProducts: rows('random_products'),
+            onProductTap: widget.onPromoProductTap,
+            applySectionLayout: true,
+          );
+        },
+      );
     }
     if (type.contains('offers')) return _offers(config);
     if (type.contains('recommended')) return _recommended(config);
@@ -799,6 +837,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         ? Map<String, dynamic>.from(section['properties'] as Map)
         : <String, dynamic>{};
     final config = <String, dynamic>{...nested, ...section};
+    // Ads Sliders owns its complete section shell, just like the Home renderer.
+    // Avoid wrapping it a second time with another title/margin/padding layer.
+    if (_sectionRole(config) == 'ads_slider') return _renderSection(section);
     final spec = DesignerLayoutSpec.fromMap(config);
     final rawHeight = config['height_px'] ?? config['height'];
     final minHeight = rawHeight is num ? rawHeight.toDouble() : 0.0;

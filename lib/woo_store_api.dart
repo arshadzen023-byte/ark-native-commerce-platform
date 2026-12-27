@@ -130,6 +130,14 @@ class WooStoreApi {
   Future<Map<String, dynamic>> selectShippingRate(int packageId, String rateId) =>
       _send('cart/select-shipping-rate', method: 'POST', body: {'package_id': packageId, 'rate_id': rateId});
 
+  /// Fetches the complete public WooCommerce Store API product document.
+  /// Promo-feed cards are deliberately compact and must never be used as a
+  /// Product Details model because they omit images[], descriptions and prices.
+  Future<Map<String, dynamic>> getProductById(int productId) async {
+    if (productId < 1) throw ArgumentError.value(productId, 'productId');
+    return _send('products/$productId', ensureCart: false);
+  }
+
   /// Optional ARK metadata that Store API does not consistently expose.
   Future<Map<String, dynamic>> getNativeProductData(int productId) async {
     if (productId < 1) return <String, dynamic>{};
@@ -216,6 +224,9 @@ class WooStoreApi {
     bool includeTrending = false,
     String trendingSource = 'best_selling',
     int trendingLimit = 4,
+    List<int> customProductIds = const <int>[],
+    bool includeRandom = false,
+    int randomLimit = 4,
   }) async {
     final uri = ArkTenantScope.withDesigner(
       ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/ads-sliders'),
@@ -223,7 +234,10 @@ class WooStoreApi {
       'page': page,
       if (filterCampaigns) 'filter_campaigns': '1',
       if (campaignIds.isNotEmpty) 'campaign_ids': campaignIds.join(','),
+      if (customProductIds.isNotEmpty) 'custom_product_ids': customProductIds.take(30).join(','),
       'include_trending': includeTrending ? '1' : '0',
+      'include_random': includeRandom ? '1' : '0',
+      'random_limit': randomLimit.clamp(1, 12).toString(),
       'trending_source': trendingSource,
       'trending_limit': trendingLimit.clamp(1, 20).toString(),
     });
