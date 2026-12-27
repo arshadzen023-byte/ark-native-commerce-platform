@@ -5327,6 +5327,9 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
             _switch('Show product price', 'show_product_price'),
             _switch('Show discount', 'show_discount'),
             _switch('Show original price', 'show_original_price'),
+            _switch('Include random product picks', 'include_random_products'),
+            if (item.properties['include_random_products'] == true)
+              _slider('Random product count', 'random_product_count', min: 1, max: 12),
           ]),
         ],
         if (item.type == 'Product') ...[
@@ -5446,6 +5449,8 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
             _colorChoice('AD Badge Background', 'promo_badge_background', const ['#51408F','#16734A','#B23B32','#202033']),
             _colorChoice('AD Badge Text', 'promo_badge_text', const ['#FFFFFF','#202033']),
             _colorChoice('Promo Price Color', 'promo_price_color', const ['#16734A','#51408F','#202033','#B23B32']),
+            _colorChoice('Product Title Colour', 'product_title_color', const ['#24212B','#51408F','#FFFFFF','#16734A','#B23B32']),
+            _colorChoice('Image Area Background', 'image_background_color', const ['#F5F3F8','#FFFFFF','#EDEAF2','#202033']),
             TextFormField(initialValue: (item.properties['ad_label'] ?? 'Ad').toString(), decoration: const InputDecoration(labelText: 'Ad label'), onChanged: (value) => _change('ad_label', value)),
           ],
           _switch('Italic', 'italic'),
