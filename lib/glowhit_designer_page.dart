@@ -3810,6 +3810,18 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
     campaignsFuture = widget.loadCampaigns();
   }
 
+  Widget _adsSourcePill(IconData icon, String label) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white24)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: Colors.white, size: 20),
+        const SizedBox(height: 4),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+      ]),
+    ),
+  );
+
   Map<String, dynamic> _page(String key) {
     final raw = pages[key];
     return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{
@@ -3929,6 +3941,9 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                         final selected = (config['campaign_ids'] as List? ?? const [])
                             .map((e) => int.tryParse(e.toString()) ?? 0)
                             .where((e) => e > 0).toSet();
+                        final customSelected = (config['custom_product_ids'] as List? ?? const [])
+                            .map((e) => int.tryParse(e.toString()) ?? 0)
+                            .where((e) => e > 0).toSet();
                         final useAll = config['use_all_campaigns'] != false;
                         return Card(
                           margin: const EdgeInsets.only(bottom: 12),
@@ -4005,6 +4020,98 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                                   onChanged: (count) { if (count != null) { config['trending_limit'] = count; _update(key, config); } },
                                 ),
                               ],
+                              const Divider(height: 18),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                secondary: const Icon(Icons.playlist_add_rounded, color: _designerPurple),
+                                title: const Text('Add your own products'),
+                                subtitle: const Text('Search WooCommerce and choose specific products for this page.'),
+                                value: config['show_custom_products'] == true,
+                                onChanged: (enabled) {
+                                  config['show_custom_products'] = enabled;
+                                  _update(key, config);
+                                },
+                              ),
+                              if (config['show_custom_products'] == true) ...[
+                                TextField(
+                                  controller: _productSearchController,
+                                  decoration: InputDecoration(
+                                    labelText: 'Search products to add',
+                                    hintText: 'Enter product name…',
+                                    prefixIcon: const Icon(Icons.search_rounded),
+                                    suffixIcon: _productSearchController.text.isEmpty ? null : IconButton(
+                                      tooltip: 'Clear search',
+                                      onPressed: () {
+                                        _productSearchController.clear();
+                                        _queueProductSearch('');
+                                      },
+                                      icon: const Icon(Icons.close_rounded),
+                                    ),
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                  onChanged: _queueProductSearch,
+                                ),
+                                if (_productSearchLoading) const Padding(
+                                  padding: EdgeInsets.all(8), child: LinearProgressIndicator(),
+                                ),
+                                if (_productSearchError.isNotEmpty)
+                                  Padding(padding: const EdgeInsets.only(top: 8), child: Text(_productSearchError, style: const TextStyle(color: Colors.red))),
+                                if (customSelected.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text('${customSelected.length} selected product(s)', style: const TextStyle(fontWeight: FontWeight.w700, color: _designerPurple)),
+                                  Wrap(spacing: 6, runSpacing: 6, children: customSelected.map((id) => InputChip(
+                                    label: Text('Product #$id'),
+                                    onDeleted: () {
+                                      customSelected.remove(id);
+                                      config['custom_product_ids'] = customSelected.toList()..sort();
+                                      _update(key, config);
+                                    },
+                                  )).toList()),
+                                ],
+                                if (_productSearchResults.isNotEmpty)
+                                  ..._productSearchResults.map((product) {
+                                    final id = (product['id'] as num?)?.toInt() ?? 0;
+                                    final image = (product['image'] ?? '').toString();
+                                    return CheckboxListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      value: customSelected.contains(id),
+                                      secondary: image.startsWith('http')
+                                          ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(image, width: 48, height: 48, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.shopping_bag_outlined)))
+                                          : const Icon(Icons.shopping_bag_outlined),
+                                      title: Text((product['name'] ?? 'Product').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                      subtitle: Text('WooCommerce product #$id'),
+                                      onChanged: (checked) {
+                                        if (checked == true) {
+                                          customSelected.add(id);
+                                        } else {
+                                          customSelected.remove(id);
+                                        }
+                                        config['custom_product_ids'] = customSelected.toList()..sort();
+                                        _update(key, config);
+                                      },
+                                    );
+                                  }),
+                                if (_productSearchController.text.trim().length >= 2 && !_productSearchLoading && _productSearchResults.isEmpty && _productSearchError.isEmpty)
+                                  const Padding(padding: EdgeInsets.all(8), child: Text('No products found. Try another product name.')),
+                              ],
+                              const Divider(height: 18),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                secondary: const Icon(Icons.shuffle_rounded, color: _designerPurple),
+                                title: const Text('Add random products'),
+                                subtitle: const Text('Mix extra random visible WooCommerce products into this slider.'),
+                                value: config['include_random_products'] == true,
+                                onChanged: (enabled) { config['include_random_products'] = enabled; _update(key, config); },
+                              ),
+                              if (config['include_random_products'] == true)
+                                DropdownButtonFormField<int>(
+                                  initialValue: [2,4,6,8,10,12].contains((config['random_product_count'] as num?)?.toInt())
+                                      ? (config['random_product_count'] as num).toInt() : 4,
+                                  decoration: const InputDecoration(labelText: 'Random product count'),
+                                  items: [2,4,6,8,10,12].map((count) => DropdownMenuItem(value: count, child: Text('$count products'))).toList(),
+                                  onChanged: (count) { if (count != null) { config['random_product_count'] = count; _update(key, config); } },
+                                ),
                             ]),
                           ),
                         );
