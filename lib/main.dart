@@ -1340,12 +1340,15 @@ class _StoreHomeState extends State<StoreHome> {
     final componentIds = (config['campaign_ids'] as List? ?? const []).map((e) => int.tryParse(e.toString()) ?? 0).where((e) => e > 0).toList();
     final rawIds = settings['campaign_ids'];
     final pageIds = rawIds is List ? rawIds.map((e) => int.tryParse(e.toString()) ?? 0).where((e) => e > 0).toList() : <int>[];
-    final ids = pageIds.isNotEmpty ? pageIds : componentIds;
+    final useAll = settings['use_all_campaigns'] is bool
+        ? settings['use_all_campaigns'] == true
+        : config['use_all_campaigns'] != false;
+    final ids = useAll ? <int>[] : (pageIds.isNotEmpty ? pageIds : componentIds);
     final includeTrending = settings['include_trending'] == true || config['show_trending_items'] == true;
     final trendingSource = (settings['trending_source'] ?? config['trending_source'] ?? 'best_selling').toString();
     final trendingLimit = (settings['trending_limit'] as num?)?.toInt() ?? (config['trending_limit'] as num?)?.toInt() ?? 4;
     final key = '$pageKey:${ids.join(',')}:$includeTrending:$trendingSource:$trendingLimit';
-    final future = _adsSliderFutures.putIfAbsent(key, () => woo.getAdsSlidersFeed(page: pageKey, campaignIds: ids, includeTrending: includeTrending, trendingSource: trendingSource, trendingLimit: trendingLimit));
+    final future = _adsSliderFutures.putIfAbsent(key, () => woo.getAdsSlidersFeed(page: pageKey, campaignIds: ids, filterCampaigns: !useAll, includeTrending: includeTrending, trendingSource: trendingSource, trendingLimit: trendingLimit));
     return FutureBuilder<Map<String, dynamic>>(
       key: ValueKey('ads-slider-$key-${config['id'] ?? ''}'), future: future,
       builder: (context, snapshot) {
