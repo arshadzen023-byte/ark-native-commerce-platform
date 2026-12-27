@@ -600,7 +600,7 @@ class DesignerComponent {
       'title': title.trim(),
       'visible': enabled && values['visible'] != false,
       'section_background': values['background_color'] ?? values['section_background'] ?? '#00000000',
-      'text_color': values['title_color'] ?? values['text_color'] ?? '#24212B',
+      'text_color': values['text_color'] ?? values['title_color'] ?? '#24212B',
       ...layoutSpec.canonicalAliases(),
       'width': width,
       'width_pct': width * 100,
