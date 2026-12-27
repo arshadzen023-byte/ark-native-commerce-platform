@@ -806,6 +806,28 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           List<Map<String, dynamic>> rows(String name) => data[name] is List
               ? (data[name] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
               : <Map<String, dynamic>>[];
+          // Campaigns from product['promos'] are already target-filtered by the
+          // Promo module. Keep them visible even when the optional per-page
+          // trending/custom feed times out.
+          final hasOptionalItems = rows('trending').isNotEmpty ||
+              rows('custom_products').isNotEmpty || rows('random_products').isNotEmpty;
+          if (snapshot.hasError && rawPromos.isEmpty && !hasOptionalItems) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                const Expanded(child: Text('Offers could not load right now.',
+                    style: TextStyle(color: Colors.black54, fontSize: 12))),
+                TextButton.icon(
+                  onPressed: () {
+                    _productAdsFeedFutures.remove(feedKey);
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Retry'),
+                ),
+              ]),
+            );
+          }
           return AdsSliderComponent(
             config: <String, dynamic>{...config, ...pageSettings},
             campaigns: rawPromos,
