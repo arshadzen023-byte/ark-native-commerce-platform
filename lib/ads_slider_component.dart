@@ -229,8 +229,8 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
             ? ((product['images'] as List).first is Map
                 ? ((product['images'] as List).first as Map)['src'] : '')
             : '')).toString();
-    final cardHeight = _number('promo_card_height', 132, min: 96, max: 180);
-    final imageSize = _number('promo_image_size', 104, min: 64, max: 180)
+    final cardHeight = _number('promo_card_height', 144, min: 112, max: 240);
+    final imageSize = _number('promo_image_size', 104, min: 72, max: 220)
         .clamp(64, cardHeight).toDouble();
     final background = _color(widget.config['promo_card_background'] ?? widget.config['card_background'], Colors.white);
     final badgeBg = _color(widget.config['promo_badge_background'], const Color(0xFF51408F));
@@ -327,7 +327,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                           child: Text((product['campaign_heading'] ?? '').toString(),
                             maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: _color(widget.config['campaign_heading_color'], const Color(0xFF51408F)),
-                              fontSize: _number('campaign_heading_font_size', 10, min: 8, max: 16),
+                              fontSize: _number('campaign_heading_font_size', 11, min: 8, max: 20),
                               fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
                               fontWeight: FontWeight.w800)),
                         ),
@@ -335,7 +335,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                         Text(title.isEmpty ? 'Product' : title,
                           maxLines: 2, overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: titleColor,
-                            fontSize: _number('product_title_font_size', 13, min: 10, max: 20),
+                            fontSize: _number('product_title_font_size', 14, min: 10, max: 24),
                             fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
                             letterSpacing: _number('letter_spacing', 0, min: 0, max: 20),
                             wordSpacing: _number('word_spacing', 0, min: 0, max: 30),
@@ -346,7 +346,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                           if (showPrice && current.isNotEmpty)
                             Text(current, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: priceColor, fontWeight: FontWeight.w900,
-                                fontSize: _number('price_font_size', 14, min: 10, max: 22),
+                                fontSize: _number('price_font_size', 16, min: 10, max: 26),
                                 fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString())),
                           if (showOriginal)
                             Text(regular, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -390,7 +390,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     // Home renderer owns the shell here; Product Details and Designer preview
     // already draw the title outside this widget.
     final showHeading = widget.applySectionLayout && _flag('show_title') && heading.trim().isNotEmpty;
-    final cardHeight = _number('promo_card_height', 132, min: 96, max: 180);
+    final cardHeight = _number('promo_card_height', 144, min: 112, max: 240);
     final gap = _number('cross_axis_spacing', 10, min: 0, max: 40);
     final controller = _controller!;
     if (cards.isEmpty) {
@@ -618,8 +618,8 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
             ? ((product['images'] as List).first is Map
                 ? ((product['images'] as List).first as Map)['src'] : '')
             : '')).toString();
-    final cardHeight = _number('promo_card_height', 132, min: 96, max: 180);
-    final imageSize = _number('promo_image_size', 88, min: 64, max: 140)
+    final cardHeight = _number('promo_card_height', 144, min: 112, max: 240);
+    final imageSize = _number('promo_image_size', 104, min: 72, max: 220)
         .clamp(64, cardHeight - 16).toDouble();
     final background = _color(widget.config['promo_card_background'] ?? widget.config['card_background'], Colors.white);
     final badgeBg = _color(widget.config['promo_badge_background'], const Color(0xFF51408F));
@@ -683,8 +683,8 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: _number('card_padding_horizontal', 10, min: 0, max: 24),
-                    vertical: _number('card_padding_vertical', 8, min: 0, max: 24),
+                    horizontal: _number('card_padding_horizontal', 12, min: 0, max: 40),
+                    vertical: _number('card_padding_vertical', 10, min: 0, max: 40),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -698,7 +698,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                           child: Text((product['campaign_heading'] ?? '').toString(),
                             maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: _color(widget.config['campaign_heading_color'], const Color(0xFF51408F)),
-                              fontSize: _number('campaign_heading_font_size', 10, min: 8, max: 16),
+                              fontSize: _number('campaign_heading_font_size', 11, min: 8, max: 20),
                               fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
                               fontWeight: FontWeight.w800)),
                         ),
@@ -706,7 +706,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                         Text(title.isEmpty ? 'Product' : title,
                           maxLines: 2, overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: titleColor,
-                            fontSize: _number('product_title_font_size', 13, min: 10, max: 20),
+                            fontSize: _number('product_title_font_size', 14, min: 10, max: 24),
                             fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
                             letterSpacing: _number('letter_spacing', 0, min: 0, max: 20),
                             wordSpacing: _number('word_spacing', 0, min: 0, max: 30),
@@ -717,7 +717,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                           if (showPrice && current.isNotEmpty)
                             Text(current, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: priceColor, fontWeight: FontWeight.w900,
-                                fontSize: _number('price_font_size', 14, min: 10, max: 22),
+                                fontSize: _number('price_font_size', 16, min: 10, max: 26),
                                 fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString())),
                           if (showOriginal)
                             Text(regular, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -761,7 +761,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     // Home renderer owns the shell here; Product Details and Designer preview
     // already draw the title outside this widget.
     final showHeading = widget.applySectionLayout && _flag('show_title') && heading.trim().isNotEmpty;
-    final cardHeight = _number('promo_card_height', 132, min: 96, max: 180);
+    final cardHeight = _number('promo_card_height', 144, min: 112, max: 240);
     final gap = _number('cross_axis_spacing', 10, min: 0, max: 40);
     final controller = _controller!;
     if (cards.isEmpty) {
