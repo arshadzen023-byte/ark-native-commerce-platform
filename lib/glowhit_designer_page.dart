@@ -2192,6 +2192,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final margin = mediaOnly ? EdgeInsets.zero : layoutSpec.margin;
     final padding = mediaOnly ? EdgeInsets.zero : layoutSpec.padding;
     final isBanner = component.type == 'Banner';
+    final isAdsSlider = component.type == 'More' && properties['designer_component_type'] == 'ads_slider';
     final isProduct = component.type == 'Product';
     final isCategory = component.type == 'Category';
     final layout = component.layout.toLowerCase();
@@ -2588,7 +2589,26 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     }
 
     Widget content;
-    if (mediaOnly) {
+    if (isAdsSlider) {
+      final previewCampaigns = <Map<String,dynamic>>[{
+        'id': 0,
+        'heading': 'Recommended offers',
+        'products': previewProducts.take(4).map((product) => <String,dynamic>{
+          'id': product['id'], 'name': product['name'],
+          'image': (product['images'] is List && (product['images'] as List).isNotEmpty && (product['images'] as List).first is Map)
+              ? ((product['images'] as List).first as Map)['src'] ?? '' : '',
+          'price': product['price'] ?? '', 'regular_price': product['regular_price'] ?? '',
+          'sale_price': product['sale_price'] ?? '', 'permalink': product['permalink'] ?? '',
+        }).toList(),
+      }];
+      content = AdsSliderComponent(
+        key: ValueKey('designer-ads-preview-${component.id}'),
+        config: <String,dynamic>{...properties, 'title': component.title, 'ads_enabled': true},
+        campaigns: previewProducts.isEmpty ? const <Map<String,dynamic>>[] : previewCampaigns,
+        trendingProducts: properties['show_trending_items'] == true ? previewProducts.take(4).toList() : const <Map<String,dynamic>>[],
+        preview: true,
+      );
+    } else if (mediaOnly) {
       // The Properties live preview is intentionally media-only: no title,
       // product-card surface, category label, elevation or decorative shell.
       if (isBanner) {
