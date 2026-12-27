@@ -2643,6 +2643,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         campaigns: previewProducts.isEmpty ? const <Map<String,dynamic>>[] : previewCampaigns,
         trendingProducts: properties['show_trending_items'] == true ? previewProducts.take(4).toList() : const <Map<String,dynamic>>[],
         preview: true,
+        applySectionLayout: false,
       );
     } else if (mediaOnly) {
       // The Properties live preview is intentionally media-only: no title,
