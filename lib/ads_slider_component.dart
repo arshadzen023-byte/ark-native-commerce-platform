@@ -44,7 +44,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
         .where((e) => e > 0).toSet();
     final result = <Map<String, dynamic>>[];
     for (final campaign in widget.campaigns) {
-      final campaignId = int.tryParse((campaign['id'] ?? '').toString()) ?? 0;
+      final campaignId = int.tryParse((campaign['campaign_id'] ?? campaign['id'] ?? '').toString()) ?? 0;
       if (selectedIds.isNotEmpty && !selectedIds.contains(campaignId)) continue;
       final products = campaign['products'] is List
           ? (campaign['products'] as List).whereType<Map>()
