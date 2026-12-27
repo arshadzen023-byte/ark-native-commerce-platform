@@ -1392,8 +1392,20 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           final serverConfig = Map<String, dynamic>.from(serverValue);
           final requestedAds = publishedConfig['ads_sliders_settings'];
           final savedAds = serverConfig['ads_sliders_settings'];
-          if (requestedAds is Map && jsonEncode(requestedAds) != jsonEncode(savedAds)) {
-            throw Exception('WordPress did not preserve Ads Sliders per-page settings. Update ARK App Designer bridge to retain ads_sliders_settings.');
+          if (requestedAds is Map) {
+            if (savedAds is! Map) throw Exception('WordPress did not return Ads Sliders per-page settings.');
+            final requestedPageSettings = requestedAds['pages'] is Map ? requestedAds['pages'] as Map : const {};
+            final savedPageSettings = savedAds['pages'] is Map ? savedAds['pages'] as Map : const {};
+            for (final entry in requestedPageSettings.entries) {
+              final requestedPageConfig = entry.value is Map ? entry.value as Map : const {};
+              final savedPageConfig = savedPageSettings[entry.key] is Map ? savedPageSettings[entry.key] as Map : const {};
+              for (final field in ['enabled','campaign_ids','use_all_campaigns','include_trending','trending_source','trending_limit']) {
+                final fallback = switch (field) { 'enabled' => true, 'use_all_campaigns' => true, 'include_trending' => false, 'trending_source' => 'best_selling', 'trending_limit' => 4, _ => const <int>[] };
+                if (jsonEncode(requestedPageConfig[field] ?? fallback) != jsonEncode(savedPageConfig[field] ?? fallback)) {
+                  throw Exception('WordPress changed Ads Sliders "$field" setting on page ${entry.key}.');
+                }
+              }
+            }
           }
           final requestedPages = publishedConfig['pages'] is Map ? publishedConfig['pages'] as Map : const {};
           for (final page in requestedPages.entries) {
@@ -5076,6 +5088,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
             _switch('Automatic slide', 'promo_autoplay'),
             _slider('Slide interval (ms)', 'promo_interval_ms', min: 1500, max: 9000),
             _switch('Show campaign heading', 'show_campaign_heading'),
+            _colorChoice('Campaign Heading Colour', 'campaign_heading_color', const ['#51408F','#202033','#16734A','#B23B32','#FFFFFF']),
             _switch('Show AD badge', 'show_ad_badge'),
             _switch('Show product title', 'show_product_title'),
             _switch('Show discount', 'show_discount'),
@@ -5377,6 +5390,15 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                   _section('Dimension', [
                     _slider('Height', 'height', min: 40, max: 500),
                     _slider('Width', 'width', min: .05, max: 1),
+                    if (item.properties['designer_component_type'] == 'ads_slider') ...[
+                      const Divider(),
+                      const Text('Ads Card Dimensions', style: TextStyle(fontWeight: FontWeight.w800)),
+                      _slider('Ad card width (px)', 'promo_card_width', min: 180, max: 360),
+                      _slider('Ad card height (px)', 'promo_card_height', min: 96, max: 220),
+                      _slider('Card inner horizontal padding', 'card_padding_horizontal', min: 0, max: 28),
+                      _slider('Card inner vertical padding', 'card_padding_vertical', min: 0, max: 28),
+                      _slider('Campaign card gap', 'cross_axis_spacing', min: 0, max: 32),
+                    ],
                     _slider('Max Cross Axis Extent', 'max_cross_axis_extent', min: 80, max: 600),
                     _slider('Main Axis Spacing', 'main_axis_spacing', max: 60),
                     _slider('Cross Axis Spacing', 'cross_axis_spacing', max: 60),
