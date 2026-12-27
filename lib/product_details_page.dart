@@ -777,6 +777,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     if (type.contains('reviews')) return _reviews(config);
     if (type == 'ads_slider') {
       final rawPromos = product['promos'] is List ? (product['promos'] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList() : <Map<String,dynamic>>[];
+      if (config['ads_enabled'] == false || rawPromos.isEmpty) return const SizedBox.shrink();
       return AdsSliderComponent(config: config, campaigns: rawPromos, onProductTap: widget.onPromoProductTap);
     }
     if (type.contains('offers')) return _offers(config);
