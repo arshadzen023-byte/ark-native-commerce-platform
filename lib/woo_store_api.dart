@@ -205,6 +205,41 @@ class WooStoreApi {
 
   /// Reads the published Order Confirmation design for this WordPress app owner.
   /// A failed fetch returns an empty map so the built-in screen remains available.
+  /// Reads the public, read-only native Ads Sliders feed supplied by the
+  /// ARK Native Commerce Bridge. This endpoint returns only campaigns and
+  /// products already filtered by publish status, schedule and WooCommerce
+  /// visibility; it never attempts to mutate campaign data from the app.
+  Future<Map<String, dynamic>> getAdsSlidersFeed({
+    String page = 'home',
+    List<int> campaignIds = const <int>[],
+    bool includeTrending = false,
+    String trendingSource = 'best_selling',
+    int trendingLimit = 4,
+  }) async {
+    final uri = ArkTenantScope.withDesigner(
+      ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/ads-sliders'),
+    ).replace(queryParameters: <String, String>{
+      'page': page,
+      if (campaignIds.isNotEmpty) 'campaign_ids': campaignIds.join(','),
+      'include_trending': includeTrending ? '1' : '0',
+      'trending_source': trendingSource,
+      'trending_limit': trendingLimit.clamp(1, 20).toString(),
+    });
+    final response = await http.get(uri, headers: const {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 20));
+    dynamic decoded;
+    try {
+      decoded = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body);
+    } catch (_) {
+      throw Exception('Ads Sliders returned invalid JSON (HTTP ${response.statusCode}).');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300 || decoded is! Map) {
+      final message = decoded is Map ? decoded['message'] : null;
+      throw Exception(message?.toString() ?? 'Ads Sliders feed unavailable (HTTP ${response.statusCode}).');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
   Future<Map<String, dynamic>> getOrderConfirmationConfig() async {
     final uri = ArkTenantScope.withDesigner(
       ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-designer/v1/config'),
