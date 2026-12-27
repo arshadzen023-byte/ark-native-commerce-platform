@@ -789,7 +789,15 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         if (rawPromos.isEmpty) return const SizedBox.shrink();
         return AdsSliderComponent(config: config, campaigns: rawPromos, onProductTap: widget.onPromoProductTap, applySectionLayout: false);
       }
-      final feedKey = (section['id'] ?? config['id'] ?? 'product-ads').toString();
+      final componentId = (section['id'] ?? config['id'] ?? 'product-ads').toString();
+      final settingsSignature = <String>[
+        (config['ads_enabled'] ?? true).toString(),
+        (config['promo_card_width'] ?? '').toString(),
+        (config['promo_card_height'] ?? '').toString(),
+        (config['show_product_price'] ?? '').toString(),
+        (config['show_product_title'] ?? '').toString(),
+      ].join(':');
+      final feedKey = 'product:$componentId:${product['id']}:$settingsSignature';
       final future = _productAdsFeedFutures.putIfAbsent(feedKey, () => loader(config));
       return FutureBuilder<Map<String, dynamic>>(
         key: ValueKey('product-ads-feed-$feedKey-${product['id'] ?? ''}'),
