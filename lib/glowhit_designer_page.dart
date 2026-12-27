@@ -3854,11 +3854,11 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                                 for (final campaign in campaigns)
                                   CheckboxListTile(
                                     contentPadding: EdgeInsets.zero,
-                                    value: selected.contains(int.tryParse((campaign['id'] ?? '').toString()) ?? 0),
+                                    value: selected.contains(int.tryParse((campaign['campaign_id'] ?? campaign['id'] ?? '').toString()) ?? 0),
                                     title: Text((campaign['title'] ?? campaign['heading'] ?? 'Campaign').toString()),
-                                    subtitle: Text('Campaign #${campaign['id'] ?? '—'} · ${((campaign['products'] is List) ? (campaign['products'] as List).length : 0)} products'),
+                                    subtitle: Text('Campaign #${campaign['campaign_id'] ?? '—'} · ${((campaign['products'] is List) ? (campaign['products'] as List).length : 0)} products'),
                                     onChanged: (checked) {
-                                      final id = int.tryParse((campaign['id'] ?? '').toString()) ?? 0;
+                                      final id = int.tryParse((campaign['campaign_id'] ?? campaign['id'] ?? '').toString()) ?? 0;
                                       if (id <= 0) return;
                                       if (checked == true) selected.add(id); else selected.remove(id);
                                       config['campaign_ids'] = selected.toList()..sort();
