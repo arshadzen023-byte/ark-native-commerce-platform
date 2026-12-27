@@ -138,6 +138,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.config['promo_autoplay'] != widget.config['promo_autoplay'] ||
         oldWidget.config['promo_interval_ms'] != widget.config['promo_interval_ms'] ||
+        oldWidget.config['use_campaign_speed'] != widget.config['use_campaign_speed'] ||
         oldWidget.config['promo_card_width'] != widget.config['promo_card_width'] ||
         oldWidget.config['campaign_ids'] != widget.config['campaign_ids'] ||
         oldWidget.config['use_all_campaigns'] != widget.config['use_all_campaigns'] ||
