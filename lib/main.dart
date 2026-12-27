@@ -1335,7 +1335,15 @@ class _StoreHomeState extends State<StoreHome> {
   }
 
   Future<Map<String, dynamic>> _loadProductAdsFeed(Map<String, dynamic> componentConfig) async {
-    final settings = _adsSliderPageSettings('product');
+    final rawSettings = _adsSliderPageSettings('product');
+    final settings = <String, dynamic>{
+      ...rawSettings,
+      if (rawSettings['enabled'] == null) 'enabled': true,
+      if (rawSettings['include_trending'] == null) 'include_trending': false,
+      if (rawSettings['show_custom_products'] == null) 'show_custom_products': false,
+      if (rawSettings['include_random_products'] == null) 'include_random_products': false,
+      if (rawSettings['campaign_ids'] == null) 'campaign_ids': <int>[],
+    };
     final enabled = settings['enabled'] != false && componentConfig['ads_enabled'] != false;
     final useAll = settings['use_all_campaigns'] is bool
         ? settings['use_all_campaigns'] == true
