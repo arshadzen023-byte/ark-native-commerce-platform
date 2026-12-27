@@ -141,4 +141,164 @@ void main() {
     expect(find.text('MORE'), findsOneWidget);
     expect(find.text('Random Pick'), findsOneWidget);
   });
+  testWidgets('HTML currency entities render as the real rupee symbol', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AdsSliderComponent(
+          config: const <String, dynamic>{
+            'ads_enabled': true,
+            'promo_autoplay': false,
+            'show_title': false,
+            'show_ad_badge': false,
+            'show_discount': false,
+            'show_original_price': false,
+            'show_product_price': true,
+          },
+          campaigns: const <Map<String, dynamic>>[
+            <String, dynamic>{
+              'campaign_id': 77,
+              'products': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 778,
+                  'name': 'Entity Price Product',
+                  'price_html': '<span>&#8377;1,488.00</span>',
+                  'price': '',
+                  'sale_price': '',
+                  'regular_price': '',
+                },
+              ],
+            },
+          ],
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    expect(find.text('₹1,488.00'), findsOneWidget);
+    expect(find.textContaining('&#8377;'), findsNothing);
+  });
+
+  testWidgets('arrows work when section title is hidden and dots can be disabled', (tester) async {
+    final products = <Map<String, dynamic>>[
+      <String, dynamic>{...campaignProduct, 'id': 801, 'name': 'First Ad Product'},
+      <String, dynamic>{...campaignProduct, 'id': 802, 'name': 'Second Ad Product'},
+    ];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AdsSliderComponent(
+          config: const <String, dynamic>{
+            'ads_enabled': true,
+            'promo_autoplay': false,
+            'show_title': false,
+            'show_campaign_heading': false,
+            'show_arrows': true,
+            'show_dots': true,
+          },
+          campaigns: <Map<String, dynamic>>[
+            <String, dynamic>{'campaign_id': 80, 'products': products},
+          ],
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    expect(find.byTooltip('Previous ad'), findsOneWidget);
+    expect(find.byTooltip('Next ad'), findsOneWidget);
+    expect(find.byType(AnimatedContainer), findsNWidgets(2));
+
+    final pageView = tester.widget<PageView>(find.byType(PageView));
+    final controller = pageView.controller!;
+    await tester.tap(find.byTooltip('Next ad'));
+    await tester.pumpAndSettle();
+    expect(controller.page!.round(), 1);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AdsSliderComponent(
+          config: const <String, dynamic>{
+            'ads_enabled': true,
+            'promo_autoplay': false,
+            'show_title': false,
+            'show_arrows': false,
+            'show_dots': false,
+          },
+          campaigns: <Map<String, dynamic>>[
+            <String, dynamic>{'campaign_id': 80, 'products': products},
+          ],
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    expect(find.byTooltip('Previous ad'), findsNothing);
+    expect(find.byTooltip('Next ad'), findsNothing);
+    expect(find.byType(AnimatedContainer), findsNothing);
+  });
+
+  testWidgets('full-width Ads section fills the available phone viewport', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AdsSliderComponent(
+          config: const <String, dynamic>{
+            'ads_enabled': true,
+            'promo_autoplay': false,
+            'promo_card_width': 1200,
+            'promo_card_height': 144,
+            'show_title': false,
+          },
+          campaigns: const <Map<String, dynamic>>[
+            <String, dynamic>{
+              'campaign_id': 99,
+              'products': <Map<String, dynamic>>[campaignProduct],
+            },
+          ],
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    final sectionAlign = find.byType(Align).last;
+    final sectionWidth = tester.getSize(sectionAlign).width;
+    final cardWidth = tester.getSize(find.byKey(const ValueKey('ads-slider-product-card-421-sponsored'))).width;
+    expect(sectionWidth, greaterThan(0));
+    expect(cardWidth, greaterThan(240));
+    expect(cardWidth, lessThanOrEqualTo(sectionWidth));
+  });
+
+  testWidgets('Premium and Minimal card styles use distinct visual elevation', (tester) async {
+    Widget styled(String style, int id) => AdsSliderComponent(
+      config: <String, dynamic>{
+        'ads_enabled': true,
+        'promo_autoplay': false,
+        'show_title': false,
+        'ads_style': style,
+      },
+      campaigns: <Map<String, dynamic>>[
+        <String, dynamic>{
+          'campaign_id': id,
+          'products': <Map<String, dynamic>>[
+            <String, dynamic>{...campaignProduct, 'id': id},
+          ],
+        },
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Column(children: [
+          styled('premium', 901),
+          styled('minimal', 902),
+        ]),
+      ),
+    ));
+    await tester.pump();
+
+    final premium = tester.widget<Material>(
+      find.byKey(const ValueKey('ads-slider-product-card-901-sponsored')),
+    );
+    final minimal = tester.widget<Material>(
+      find.byKey(const ValueKey('ads-slider-product-card-902-sponsored')),
+    );
+    expect(premium.elevation, greaterThan(minimal.elevation));
+  });
+
 }
