@@ -55,9 +55,10 @@ void main() {
     expect(find.text('25% OFF'), findsOneWidget);
     expect(find.text('AD'), findsOneWidget);
     expect(find.byType(Row), findsWidgets);
-    final cardMaterial = find.descendant(of: find.byType(AdsSliderComponent), matching: find.byType(Material));
-    expect(tester.getSize(cardMaterial.first).height, 132);
-    expect(tester.getSize(cardMaterial.first).width, greaterThan(240));
+    final card = find.byKey(const ValueKey('ads-slider-product-card-421-sponsored'));
+    expect(card, findsOneWidget);
+    expect(tester.getSize(card).height, 132);
+    expect(tester.getSize(card).width, greaterThan(240));
   });
 
   testWidgets('Ads visibility toggles hide image title price discount and badge', (tester) async {
