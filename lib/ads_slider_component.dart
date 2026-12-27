@@ -407,13 +407,13 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: 'Previous ad',
-                onPressed: () => controller?.previousPage(duration: const Duration(milliseconds: 260), curve: Curves.easeOut),
+                onPressed: () => controller.previousPage(duration: const Duration(milliseconds: 260), curve: Curves.easeOut),
                 icon: const Icon(Icons.chevron_left_rounded),
               ),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: 'Next ad',
-                onPressed: () => controller?.nextPage(duration: const Duration(milliseconds: 260), curve: Curves.easeOut),
+                onPressed: () => controller.nextPage(duration: const Duration(milliseconds: 260), curve: Curves.easeOut),
                 icon: const Icon(Icons.chevron_right_rounded),
               ),
             ],
