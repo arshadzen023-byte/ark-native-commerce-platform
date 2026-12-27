@@ -2662,13 +2662,6 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
     Widget content;
     if (isAdsSlider) {
-        ]),
-      );
-      return InkWell(onTap: onEdit, child: previewCard);
-    }
-
-    Widget content;
-    if (isAdsSlider) {
       Map<String, dynamic> toPreviewAdProduct(Map<String, dynamic> product) {
         final priceData = product['prices'] is Map ? Map<String, dynamic>.from(product['prices'] as Map) : <String,dynamic>{};
         final minor = (priceData['currency_minor_unit'] as num?)?.toInt() ?? 2;
@@ -2716,21 +2709,6 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ? previewProducts
           : (currentProductSample == null ? <Map<String,dynamic>>[] : <Map<String,dynamic>>[currentProductSample]);
       final previewItems = previewSource.map((product) => toPreviewAdProduct(Map<String,dynamic>.from(product))).toList();
-      final previewCampaigns = <Map<String,dynamic>>[{
-        'campaign_id': 0,
-        'id': 0,
-        'heading': (properties['title'] ?? component.title).toString(),
-        'products': previewItems.take(4).toList(),
-      }];
-      content = AdsSliderComponent(
-        key: ValueKey('designer-ads-preview-${component.id}'),
-        config: <String,dynamic>{...properties, 'title': component.title, 'ads_enabled': true},
-        campaigns: previewItems.isEmpty ? const <Map<String,dynamic>>[] : previewCampaigns,
-        trendingProducts: properties['show_trending_items'] == true ? previewItems.take(4).toList() : const <Map<String,dynamic>>[],
-        customProducts: properties['show_custom_products'] == true ? previewItems.take(4).toList() : const <Map<String,dynamic>>[],
-        randomProducts: properties['include_random_products'] == true ? previewItems.reversed.take(4).toList() : const <Map<String,dynamic>>[],
-        preview: true,
-        applySectionLayout: false,
       final previewCampaigns = <Map<String,dynamic>>[{
         'campaign_id': 0,
         'id': 0,
