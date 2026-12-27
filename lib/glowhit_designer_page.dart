@@ -2662,14 +2662,22 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
     Widget content;
     if (isAdsSlider) {
+        ]),
+      );
+      return InkWell(onTap: onEdit, child: previewCard);
+    }
+
+    Widget content;
+    if (isAdsSlider) {
       Map<String, dynamic> toPreviewAdProduct(Map<String, dynamic> product) {
         final priceData = product['prices'] is Map ? Map<String, dynamic>.from(product['prices'] as Map) : <String,dynamic>{};
         final minor = (priceData['currency_minor_unit'] as num?)?.toInt() ?? 2;
         final divisor = minor == 0 ? 1.0 : minor == 1 ? 10.0 : minor == 2 ? 100.0 : 1000.0;
         String amount(String key) {
-          final raw = priceData[key];
-          final parsed = double.tryParse((raw ?? '').toString());
-          return parsed == null ? '' : (parsed / divisor).toStringAsFixed(minor.clamp(0, 3));
+          final raw = priceData[key] ?? product[key];
+          final parsed = double.tryParse((raw ?? '').toString().replaceAll(',', ''));
+          if (parsed != null) return (parsed / divisor).toStringAsFixed(minor.clamp(0, 3));
+          return '';
         }
         final images = product['images'] is List ? product['images'] as List : const [];
         final firstImage = images.isNotEmpty && images.first is Map ? images.first as Map : const {};
@@ -2680,17 +2688,48 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             double.parse(regular) > double.parse(sale)
             ? (((double.parse(regular) - double.parse(sale)) / double.parse(regular)) * 100).round()
             : 0;
+        final htmlPrice = decodeDesignerHtmlEntities(
+          (product['price_html'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\\s+'), ' ').trim(),
+        );
         return <String,dynamic>{
           'id': product['id'], 'name': product['name'],
-          'image': firstImage['thumbnail'] ?? firstImage['src'] ?? '',
-          'price': current, 'regular_price': regular, 'sale_price': sale,
-          'currency_symbol': priceData['currency_symbol'] ?? '₹',
-          'price_html': product['price_html'] ?? '',
+          'image': firstImage['thumbnail'] ?? firstImage['src'] ?? product['image'] ?? '',
+          'price': current.isNotEmpty ? current : htmlPrice,
+          'regular_price': regular, 'sale_price': sale,
+          'currency_symbol': priceData['currency_symbol'] ?? product['currency_symbol'] ?? '₹',
+          'price_html': htmlPrice,
           'discount_percent': discount,
           'permalink': product['permalink'] ?? '',
         };
       }
-      final previewItems = previewProducts.map((product) => toPreviewAdProduct(Map<String,dynamic>.from(product))).toList();
+      final currentProductSample = selectedPage == 'Product'
+          ? pages[selectedPage]!.where((entry) => entry.type == 'Product')
+              .expand((entry) => (entry.properties['sample_products'] is List
+                  ? entry.properties['sample_products'] as List
+                  : <dynamic>[]))
+              .whereType<Map>()
+              .map((entry) => Map<String,dynamic>.from(entry))
+              .firstOrNull
+          : null;
+      final previewSource = previewProducts.isNotEmpty
+          ? previewProducts
+          : (currentProductSample == null ? <Map<String,dynamic>>[] : <Map<String,dynamic>>[currentProductSample]);
+      final previewItems = previewSource.map((product) => toPreviewAdProduct(Map<String,dynamic>.from(product))).toList();
+      final previewCampaigns = <Map<String,dynamic>>[{
+        'campaign_id': 0,
+        'id': 0,
+        'heading': (properties['title'] ?? component.title).toString(),
+        'products': previewItems.take(4).toList(),
+      }];
+      content = AdsSliderComponent(
+        key: ValueKey('designer-ads-preview-${component.id}'),
+        config: <String,dynamic>{...properties, 'title': component.title, 'ads_enabled': true},
+        campaigns: previewItems.isEmpty ? const <Map<String,dynamic>>[] : previewCampaigns,
+        trendingProducts: properties['show_trending_items'] == true ? previewItems.take(4).toList() : const <Map<String,dynamic>>[],
+        customProducts: properties['show_custom_products'] == true ? previewItems.take(4).toList() : const <Map<String,dynamic>>[],
+        randomProducts: properties['include_random_products'] == true ? previewItems.reversed.take(4).toList() : const <Map<String,dynamic>>[],
+        preview: true,
+        applySectionLayout: false,
       final previewCampaigns = <Map<String,dynamic>>[{
         'campaign_id': 0,
         'id': 0,
