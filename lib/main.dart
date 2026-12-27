@@ -1345,13 +1345,13 @@ class _StoreHomeState extends State<StoreHome> {
         : config['use_all_campaigns'] != false;
     final ids = useAll ? <int>[] : (pageIds.isNotEmpty ? pageIds : componentIds);
     final includeTrending = settings['include_trending'] == true || config['show_trending_items'] == true;
-    final showCustom = settings['show_custom_products'] == true;
-    final customIdsRaw = settings['custom_product_ids'];
+    final showCustom = settings['show_custom_products'] == true || config['show_custom_products'] == true;
+    final customIdsRaw = settings['custom_product_ids'] ?? config['custom_product_ids'];
     final customIds = showCustom && customIdsRaw is List
         ? customIdsRaw.map((e) => int.tryParse(e.toString()) ?? 0).where((id) => id > 0).take(30).toList()
         : <int>[];
-    final includeRandom = settings['include_random_products'] == true;
-    final randomLimit = (settings['random_product_count'] as num?)?.toInt() ?? 4;
+    final includeRandom = settings['include_random_products'] == true || config['include_random_products'] == true;
+    final randomLimit = (settings['random_product_count'] as num?)?.toInt() ?? (config['random_product_count'] as num?)?.toInt() ?? 4;
     if (!useAll && ids.isEmpty && !includeTrending && customIds.isEmpty && !includeRandom) {
       return const SizedBox.shrink();
     }
