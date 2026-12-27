@@ -25,7 +25,7 @@ class AdsSliderComponent extends StatefulWidget {
 
 class _AdsSliderComponentState extends State<AdsSliderComponent>
     with WidgetsBindingObserver {
-  late final PageController _controller;
+  late PageController _controller;
   Timer? _timer;
   int _index = 0;
   bool _userInteracting = false;
@@ -70,11 +70,25 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
   @override
   void initState() {
     super.initState();
-    _controller = PageController(viewportFraction:
-        ((widget.config['promo_card_width'] as num?)?.toDouble() ?? .78)
-            .clamp(.35, 1.0));
+    _controller = PageController(viewportFraction: _viewportFraction(context));
     WidgetsBinding.instance.addObserver(this);
     _restartTimer();
+  }
+
+  double _viewportFraction(BuildContext context) {
+    final width = (widget.config['promo_card_width'] as num?)?.toDouble() ?? 252;
+    return (width / MediaQuery.sizeOf(context).width).clamp(.35, 1.0).toDouble();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = _viewportFraction(context);
+    if ((_controller.viewportFraction - next).abs() > .01) {
+      final oldPage = _controller.hasClients ? (_controller.page ?? 0).round() : _index;
+      _controller.dispose();
+      _controller = PageController(initialPage: oldPage, viewportFraction: next);
+    }
   }
 
   @override
@@ -82,6 +96,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.config['promo_autoplay'] != widget.config['promo_autoplay'] ||
         oldWidget.config['promo_interval_ms'] != widget.config['promo_interval_ms'] ||
+        oldWidget.config['promo_card_width'] != widget.config['promo_card_width'] ||
         oldWidget.campaigns != widget.campaigns ||
         oldWidget.trendingProducts != widget.trendingProducts) {
       _index = 0;
@@ -195,8 +210,16 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
               ]),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+              padding: EdgeInsets.fromLTRB(
+              ((widget.config['card_padding_horizontal'] as num?)?.toDouble() ?? 10).clamp(0, 28),
+              ((widget.config['card_padding_vertical'] as num?)?.toDouble() ?? 8).clamp(0, 28),
+              ((widget.config['card_padding_horizontal'] as num?)?.toDouble() ?? 10).clamp(0, 28),
+              ((widget.config['card_padding_vertical'] as num?)?.toDouble() ?? 9).clamp(0, 28),
+            ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (sponsored && widget.config['show_campaign_heading'] != false && (product['campaign_heading'] ?? '').toString().trim().isNotEmpty)
+                  Padding(padding: const EdgeInsets.only(bottom: 3), child: Text((product['campaign_heading'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: _color(widget.config['campaign_heading_color'], const Color(0xFF51408F)), fontSize: 10, fontWeight: FontWeight.w800))),
                 if (widget.config['show_product_title'] != false)
                   Text(title.isEmpty ? 'Product' : title, maxLines: 2,
                       overflow: TextOverflow.ellipsis,
