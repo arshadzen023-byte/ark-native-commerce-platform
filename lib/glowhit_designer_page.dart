@@ -1782,6 +1782,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       item.title = 'Ads Sliders';
       item.properties.addAll(<String, dynamic>{
         'original_section_type': 'ads_slider', 'ads_enabled': true,
+        'background_color': '#00000000', 'section_background': 'transparent',
         'use_all_campaigns': true, 'campaign_ids': <int>[], 'show_trending_items': false,
         'trending_source': 'best_selling', 'trending_limit': 4,
         'promo_autoplay': true, 'promo_interval_ms': 3500,
