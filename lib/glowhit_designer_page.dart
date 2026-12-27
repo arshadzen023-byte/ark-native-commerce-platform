@@ -1395,6 +1395,21 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           if (requestedAds is Map && jsonEncode(requestedAds) != jsonEncode(savedAds)) {
             throw Exception('WordPress did not preserve Ads Sliders per-page settings. Update ARK App Designer bridge to retain ads_sliders_settings.');
           }
+          final requestedPages = publishedConfig['pages'] is Map ? publishedConfig['pages'] as Map : const {};
+          for (final page in requestedPages.entries) {
+            final pageKey = page.key.toString();
+            final pageValue = page.value;
+            final requestedSections = pageValue is Map && pageValue['sections'] is List ? pageValue['sections'] as List : const [];
+            final savedPageValue = serverConfig['pages'] is Map ? (serverConfig['pages'] as Map)[pageKey] : null;
+            final savedSections = savedPageValue is Map && savedPageValue['sections'] is List ? savedPageValue['sections'] as List : const [];
+            for (final requested in requestedSections.whereType<Map>().where((section) => section['designer_component_type'] == 'ads_slider')) {
+              final id = (requested['id'] ?? '').toString();
+              final saved = savedSections.whereType<Map>().cast<Map>().where((section) => (section['id'] ?? '').toString() == id).firstOrNull;
+              if (saved == null || saved['designer_component_type'] != 'ads_slider' || jsonEncode(saved['campaign_ids'] ?? []) != jsonEncode(requested['campaign_ids'] ?? [])) {
+                throw Exception('WordPress did not preserve Ads Sliders component settings on page '+pageKey+'. Check the active ARK App Designer sanitizer version.');
+              }
+            }
+          }
           final roundTripMismatch = validateDesignerDraftReadback(publishedConfig, serverConfig);
           if (roundTripMismatch != null) {
             throw Exception('WordPress Publish JSON mismatch: $roundTripMismatch');
