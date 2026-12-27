@@ -231,7 +231,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     final badgeBg = _color(widget.config['promo_badge_background'], const Color(0xFF51408F));
     final badgeText = _color(widget.config['promo_badge_text'], Colors.white);
     final priceColor = _color(widget.config['promo_price_color'] ?? widget.config['price_color'], const Color(0xFF16734A));
-    final titleColor = _color(widget.config['product_title_color'] ?? widget.config['title_color'], const Color(0xFF24212B));
+    final titleColor = _color(widget.config['product_title_color'] ?? widget.config['text_color'] ?? widget.config['title_color'], const Color(0xFF24212B));
     final discount = _discount(product);
     final current = _price(product, sale: true).isNotEmpty
         ? _price(product, sale: true)
