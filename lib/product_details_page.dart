@@ -813,7 +813,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
             customProducts: rows('custom_products'),
             randomProducts: rows('random_products'),
             onProductTap: widget.onPromoProductTap,
-            applySectionLayout: false,
+            applySectionLayout: true,
           );
         },
       );
@@ -837,6 +837,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         ? Map<String, dynamic>.from(section['properties'] as Map)
         : <String, dynamic>{};
     final config = <String, dynamic>{...nested, ...section};
+    // Ads Sliders owns its complete section shell, just like the Home renderer.
+    // Avoid wrapping it a second time with another title/margin/padding layer.
+    if (_sectionRole(config) == 'ads_slider') return _renderSection(section);
     final spec = DesignerLayoutSpec.fromMap(config);
     final rawHeight = config['height_px'] ?? config['height'];
     final minHeight = rawHeight is num ? rawHeight.toDouble() : 0.0;
