@@ -33,7 +33,7 @@ class DesignerComponentCatalog {
   };
 
   static const propertyGroups = <String, List<String>>{
-    'Color': <String>['background_color', 'title_color', 'text_color', 'card_background'],
+    'Color': <String>['background_color', 'title_color', 'text_color', 'card_background', 'promo_card_background', 'promo_badge_background', 'promo_badge_text', 'promo_price_color', 'campaign_heading_color', 'product_title_color'],
     'Title': <String>[
       'title', 'description', 'show_title', 'countdown_enabled',
       'countdown_time', 'title_text_align', 'title_font_size',
@@ -42,19 +42,23 @@ class DesignerComponentCatalog {
     'Padding': <String>['padding_top', 'padding_bottom', 'padding_left', 'padding_right'],
     'Margin': <String>['margin_top', 'margin_bottom', 'margin_left', 'margin_right'],
     'Dimension': <String>[
-      'height', 'width', 'max_cross_axis_extent', 'main_axis_spacing',
+      'height', 'width', 'max_cross_axis_extent', 'promo_card_width', 'promo_card_height', 'promo_image_size', 'main_axis_spacing',
       'cross_axis_spacing', 'border_radius', 'horizontal', 'cross_axis_count',
       'cross_aspect_ratio', 'elevation', 'fixed_grid_view_count',
     ],
     'Settings': <String>[
-      'visible', 'show_product_image', 'show_product_title',
-      'show_product_price', 'show_product_discount', 'show_wishlist',
+      'visible', 'ads_enabled', 'show_product_image', 'show_product_title',
+      'show_product_price', 'show_product_discount', 'show_ad_badge',
+      'show_original_price', 'show_campaign_heading', 'show_trending_items',
+      'show_custom_products', 'include_random_products', 'promo_autoplay',
+      'campaign_ids', 'custom_product_ids', 'trending_source', 'trending_limit',
+      'random_product_count', 'show_wishlist',
       'show_share', 'show_add_to_cart', 'source', 'category_id', 'tag_id',
       'parent_category_id', 'show_all_categories',
     ],
     'Children': <String>['children', 'attachment_id', 'image_url', 'link', 'text'],
     'Style': <String>[
-      'title_background_color', 'italic', 'letter_spacing',
+      'title_background_color', 'italic', 'letter_spacing', 'ads_style', 'ad_label', 'card_padding_horizontal', 'card_padding_vertical',
       'word_spacing', 'font_family', 'card_design', 'card_radius',
       'card_depth', 'entrance_animation', 'card_animation',
     ],
