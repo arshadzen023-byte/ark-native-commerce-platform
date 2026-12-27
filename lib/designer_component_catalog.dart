@@ -28,6 +28,7 @@ class DesignerComponentCatalog {
       'Product Gallery', 'Product Details', 'Product Description',
       'Product Attributes',
     ],
+    'More': <String>['Ads Sliders'],
     'Other': <String>['Existing section'],
   };
 
@@ -77,6 +78,7 @@ class DesignerComponentCatalog {
     'Product Details': 'product_details',
     'Product Description': 'product_description',
     'Product Attributes': 'product_attributes',
+    'Ads Sliders': 'ads_slider',
   };
 
   static String roleForLayout(String layout) =>
@@ -86,6 +88,8 @@ class DesignerComponentCatalog {
     'product_grid', 'product_carousel', 'product_slider',
     'product_list', 'product_scroll',
   }.contains(role.toLowerCase());
+
+  static bool isAdsSliderRole(String role) => role.toLowerCase() == 'ads_slider';
 
   static bool isNativeProductRole(String role) => const <String>{
     'product_gallery', 'product_details', 'product_description',
