@@ -41,7 +41,8 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
 
   Color _color(dynamic raw, Color fallback) {
     final value = (raw ?? '').toString().trim().replaceFirst('#', '');
-    if (value.isEmpty || value.toLowerCase() == 'transparent') return Colors.transparent;
+    if (value.isEmpty) return fallback;
+    if (value.toLowerCase() == 'transparent') return Colors.transparent;
     final parsed = int.tryParse(value, radix: 16);
     if (parsed == null) return fallback;
     if (value.length == 6) return Color(0xFF000000 | parsed);
