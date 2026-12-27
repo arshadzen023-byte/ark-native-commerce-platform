@@ -212,6 +212,7 @@ class WooStoreApi {
   Future<Map<String, dynamic>> getAdsSlidersFeed({
     String page = 'home',
     List<int> campaignIds = const <int>[],
+    bool filterCampaigns = false,
     bool includeTrending = false,
     String trendingSource = 'best_selling',
     int trendingLimit = 4,
@@ -220,6 +221,7 @@ class WooStoreApi {
       ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-native/v1/ads-sliders'),
     ).replace(queryParameters: <String, String>{
       'page': page,
+      if (filterCampaigns) 'filter_campaigns': '1',
       if (campaignIds.isNotEmpty) 'campaign_ids': campaignIds.join(','),
       'include_trending': includeTrending ? '1' : '0',
       'trending_source': trendingSource,
