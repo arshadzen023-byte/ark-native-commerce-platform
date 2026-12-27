@@ -1344,6 +1344,7 @@ class _StoreHomeState extends State<StoreHome> {
         ? settings['use_all_campaigns'] == true
         : config['use_all_campaigns'] != false;
     final ids = useAll ? <int>[] : (pageIds.isNotEmpty ? pageIds : componentIds);
+    if (!useAll && ids.isEmpty && !includeTrending) return const SizedBox.shrink();
     final includeTrending = settings['include_trending'] == true || config['show_trending_items'] == true;
     final trendingSource = (settings['trending_source'] ?? config['trending_source'] ?? 'best_selling').toString();
     final trendingLimit = (settings['trending_limit'] as num?)?.toInt() ?? (config['trending_limit'] as num?)?.toInt() ?? 4;
