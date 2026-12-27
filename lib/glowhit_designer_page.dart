@@ -3822,11 +3822,11 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
   late Map<String, dynamic> value;
   late Map<String, dynamic> pages;
   late Future<List<Map<String, dynamic>>> campaignsFuture;
-  final TextEditingController _productSearchController = TextEditingController();
-  Timer? _productSearchDebounce;
-  List<Map<String, dynamic>> _productSearchResults = <Map<String, dynamic>>[];
-  bool _productSearchLoading = false;
-  String _productSearchError = '';
+  final Map<String, TextEditingController> _productSearchControllers = <String, TextEditingController>{};
+  final Map<String, Timer> _productSearchDebounces = <String, Timer>{};
+  final Map<String, List<Map<String, dynamic>>> _productSearchResults = <String, List<Map<String, dynamic>>>{};
+  final Map<String, bool> _productSearchLoading = <String, bool>{};
+  final Map<String, String> _productSearchError = <String, String>{};
 
   @override
   void initState() {
@@ -3868,30 +3868,37 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
     setState(() => pages[key] = config);
   }
 
-  void _queueProductSearch(String query) {
-    _productSearchDebounce?.cancel();
+  void _queueProductSearch(String pageKey, String query) {
+    _productSearchDebounces[pageKey]?.cancel();
     if (query.trim().length < 2) {
-      setState(() { _productSearchResults = <Map<String, dynamic>>[]; _productSearchError = ''; _productSearchLoading = false; });
+      setState(() {
+        _productSearchResults[pageKey] = <Map<String, dynamic>>[];
+        _productSearchError[pageKey] = '';
+        _productSearchLoading[pageKey] = false;
+      });
       return;
     }
-    _productSearchDebounce = Timer(const Duration(milliseconds: 350), () async {
+    _productSearchDebounces[pageKey] = Timer(const Duration(milliseconds: 350), () async {
       if (!mounted) return;
-      setState(() { _productSearchLoading = true; _productSearchError = ''; });
+      setState(() { _productSearchLoading[pageKey] = true; _productSearchError[pageKey] = ''; });
       try {
         final rows = await widget.searchProducts(query);
-        if (mounted) setState(() => _productSearchResults = rows);
+        if (mounted) setState(() => _productSearchResults[pageKey] = rows);
       } catch (error) {
-        if (mounted) setState(() { _productSearchResults = <Map<String, dynamic>>[]; _productSearchError = error.toString(); });
+        if (mounted) setState(() {
+          _productSearchResults[pageKey] = <Map<String, dynamic>>[];
+          _productSearchError[pageKey] = error.toString();
+        });
       } finally {
-        if (mounted) setState(() => _productSearchLoading = false);
+        if (mounted) setState(() => _productSearchLoading[pageKey] = false);
       }
     });
   }
 
   @override
   void dispose() {
-    _productSearchDebounce?.cancel();
-    _productSearchController.dispose();
+    for (final timer in _productSearchDebounces.values) { timer.cancel(); }
+    for (final controller in _productSearchControllers.values) { controller.dispose(); }
     super.dispose();
   }
 
@@ -3972,6 +3979,10 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                             .map((e) => int.tryParse(e.toString()) ?? 0)
                             .where((e) => e > 0).toSet();
                         final useAll = config['use_all_campaigns'] != false;
+                        final productSearchController = _productSearchControllers.putIfAbsent(key, TextEditingController.new);
+                        final productSearchResults = _productSearchResults[key] ?? const <Map<String, dynamic>>[];
+                        final productSearchLoading = _productSearchLoading[key] == true;
+                        final productSearchError = _productSearchError[key] ?? '';
                         return Card(
                           margin: const EdgeInsets.only(bottom: 12),
                           child: Padding(
@@ -4061,28 +4072,28 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                               ),
                               if (config['show_custom_products'] == true) ...[
                                 TextField(
-                                  controller: _productSearchController,
+                                  controller: productSearchController,
                                   decoration: InputDecoration(
                                     labelText: 'Search products to add',
                                     hintText: 'Enter product name…',
                                     prefixIcon: const Icon(Icons.search_rounded),
-                                    suffixIcon: _productSearchController.text.isEmpty ? null : IconButton(
+                                    suffixIcon: productSearchController.text.isEmpty ? null : IconButton(
                                       tooltip: 'Clear search',
                                       onPressed: () {
-                                        _productSearchController.clear();
-                                        _queueProductSearch('');
+                                        productSearchController.clear();
+                                        _queueProductSearch(key, '');
                                       },
                                       icon: const Icon(Icons.close_rounded),
                                     ),
                                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                   ),
-                                  onChanged: _queueProductSearch,
+                                  onChanged: (query) => _queueProductSearch(key, query),
                                 ),
-                                if (_productSearchLoading) const Padding(
+                                if (productSearchLoading) const Padding(
                                   padding: EdgeInsets.all(8), child: LinearProgressIndicator(),
                                 ),
-                                if (_productSearchError.isNotEmpty)
-                                  Padding(padding: const EdgeInsets.only(top: 8), child: Text(_productSearchError, style: const TextStyle(color: Colors.red))),
+                                if (productSearchError.isNotEmpty)
+                                  Padding(padding: const EdgeInsets.only(top: 8), child: Text(productSearchError, style: const TextStyle(color: Colors.red))),
                                 if (customSelected.isNotEmpty) ...[
                                   const SizedBox(height: 8),
                                   Text('${customSelected.length} selected product(s)', style: const TextStyle(fontWeight: FontWeight.w700, color: _designerPurple)),
@@ -4095,8 +4106,8 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                                     },
                                   )).toList()),
                                 ],
-                                if (_productSearchResults.isNotEmpty)
-                                  ..._productSearchResults.map((product) {
+                                if (productSearchResults.isNotEmpty)
+                                  ...productSearchResults.map((product) {
                                     final id = (product['id'] as num?)?.toInt() ?? 0;
                                     final image = (product['image'] ?? '').toString();
                                     return CheckboxListTile(
@@ -4119,7 +4130,7 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                                       },
                                     );
                                   }),
-                                if (_productSearchController.text.trim().length >= 2 && !_productSearchLoading && _productSearchResults.isEmpty && _productSearchError.isEmpty)
+                                if (productSearchController.text.trim().length >= 2 && !productSearchLoading && productSearchResults.isEmpty && productSearchError.isEmpty)
                                   const Padding(padding: EdgeInsets.all(8), child: Text('No products found. Try another product name.')),
                               ],
                               const Divider(height: 18),
