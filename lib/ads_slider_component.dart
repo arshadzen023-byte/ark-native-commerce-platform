@@ -270,7 +270,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                     ColoredBox(
                       color: _color(widget.config['image_background_color'], const Color(0xFFF5F3F8)),
                       child: image.startsWith('http')
-                          ? Image.network(image, fit: BoxFit.contain, gaplessPlayback: true,
+                          ? Image.network(image, fit: (widget.config['promo_image_fit'] ?? 'contain') == 'cover' ? BoxFit.cover : BoxFit.contain, gaplessPlayback: true,
                               filterQuality: FilterQuality.medium,
                               errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)))
                           : const Center(child: Icon(Icons.shopping_bag_outlined, size: 34)),
@@ -390,18 +390,34 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
       if (showHeading)
         Padding(
           padding: EdgeInsets.only(bottom: _number('title_bottom_spacing', 8, min: 0, max: 40)),
-          child: Text(heading, maxLines: 2, overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: _color(widget.config['title_color'] ?? widget.config['text_color'], const Color(0xFF24212B)),
-              fontSize: _number('title_font_size', 18, min: 10, max: 32),
-              fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
-              letterSpacing: _number('letter_spacing', 0, min: 0, max: 20),
-              wordSpacing: _number('word_spacing', 0, min: 0, max: 30),
-              fontWeight: (widget.config['title_font_weight'] ?? 'bold') == 'normal'
-                  ? FontWeight.normal
-                  : (widget.config['title_font_weight'] ?? 'bold') == 'medium' ? FontWeight.w500 : FontWeight.bold,
-              fontStyle: widget.config['italic'] == true ? FontStyle.italic : FontStyle.normal,
-            )),
+          child: Row(children: [
+            Expanded(child: Text(heading, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: _color(widget.config['title_color'] ?? widget.config['text_color'], const Color(0xFF24212B)),
+                fontSize: _number('title_font_size', 18, min: 10, max: 32),
+                fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
+                letterSpacing: _number('letter_spacing', 0, min: 0, max: 20),
+                wordSpacing: _number('word_spacing', 0, min: 0, max: 30),
+                fontWeight: (widget.config['title_font_weight'] ?? 'bold') == 'normal'
+                    ? FontWeight.normal
+                    : (widget.config['title_font_weight'] ?? 'bold') == 'medium' ? FontWeight.w500 : FontWeight.bold,
+                fontStyle: widget.config['italic'] == true ? FontStyle.italic : FontStyle.normal,
+              ))),
+            if (_flag('show_arrows', fallback: false) && cards.length > 1) ...[
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Previous ad',
+                onPressed: () => controller?.previousPage(duration: const Duration(milliseconds: 260), curve: Curves.easeOut),
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Next ad',
+                onPressed: () => controller?.nextPage(duration: const Duration(milliseconds: 260), curve: Curves.easeOut),
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ],
+          ]),
         ),
       SizedBox(
         height: cardHeight,
