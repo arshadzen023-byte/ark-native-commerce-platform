@@ -62,11 +62,6 @@ void main() {
   });
 
   testWidgets('Ads visibility toggles hide image title price discount and badge', (tester) async {
-    await tester.view.setPhysicalSize(const Size(412, 915));
-    await tester.view.setDevicePixelRatio(1);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: AdsSliderComponent(
@@ -105,11 +100,6 @@ void main() {
   });
 
   testWidgets('manual, trending and random products get distinct badges', (tester) async {
-    await tester.view.setPhysicalSize(const Size(412, 915));
-    await tester.view.setDevicePixelRatio(1);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
     Map<String, dynamic> item(int id, String name) => <String, dynamic>{
       'id': id, 'name': name, 'price': '99.00', 'regular_price': '99.00',
       'sale_price': '99.00', 'image': '',
