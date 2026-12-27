@@ -1390,6 +1390,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             );
           }
           final serverConfig = Map<String, dynamic>.from(serverValue);
+          final requestedAds = publishedConfig['ads_sliders_settings'];
+          final savedAds = serverConfig['ads_sliders_settings'];
+          if (requestedAds is Map && jsonEncode(requestedAds) != jsonEncode(savedAds)) {
+            throw Exception('WordPress did not preserve Ads Sliders per-page settings. Update ARK App Designer bridge to retain ads_sliders_settings.');
+          }
           final roundTripMismatch = validateDesignerDraftReadback(publishedConfig, serverConfig);
           if (roundTripMismatch != null) {
             throw Exception('WordPress Publish JSON mismatch: $roundTripMismatch');
