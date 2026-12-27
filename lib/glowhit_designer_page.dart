@@ -463,6 +463,10 @@ class DesignerComponent {
       designerType = 'category_${variant}';
       storedType = 'category_grid';
       storedVariant = variant;
+    } else if (type == 'More' && (values['designer_component_type'] ?? '') == 'ads_slider') {
+      designerType = 'ads_slider';
+      storedType = 'ads_slider';
+      storedVariant = 'slider';
     } else if (type == 'Product') {
       final roleValue = (values['designer_component_type'] ?? '').toString().toLowerCase();
       final normalizedRole = roleValue == 'product_slider'
@@ -795,6 +799,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'category_scroll' => 'Category Scroll',
         _ => 'Category Grid',
       };
+    } else if (rawType == 'ads_slider') {
+      type = 'More';
+      layout = 'Ads Sliders';
     } else if (rawType.startsWith('product')) {
       type = 'Product';
       layout = switch (rawType) {
@@ -857,6 +864,18 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     properties['countdown_enabled'] = normalized['countdown_enabled'] ?? false;
     properties['countdown_time'] = normalized['countdown_time'] ?? '';
     properties['children'] = normalized['children'] ?? normalized['slides'] ?? <dynamic>[];
+    if (type == 'More' && layout == 'Ads Sliders') {
+      properties['designer_component_type'] = 'ads_slider';
+      properties['original_section_type'] = 'ads_slider';
+      properties['ads_enabled'] = normalized['ads_enabled'] ?? true;
+      properties['show_trending_items'] = normalized['show_trending_items'] == true;
+      properties['trending_source'] = normalized['trending_source'] ?? 'best_selling';
+      properties['trending_limit'] = normalized['trending_limit'] ?? 4;
+      properties['promo_autoplay'] = normalized['promo_autoplay'] != false;
+      properties['promo_interval_ms'] = normalized['promo_interval_ms'] ?? 3500;
+      properties['promo_card_height'] = normalized['promo_card_height'] ?? 220;
+      properties['promo_card_width'] = normalized['promo_card_width'] ?? .78;
+    }
 
     if (type == 'Product') {
       final role = layout.toLowerCase();
@@ -1712,8 +1731,23 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         .replaceFirst('${type.toLowerCase()} ', '')
         .replaceAll(' ', '_');
     final canonicalRole = DesignerComponentCatalog.roleForLayout(selectedLayout);
-    item.properties['designer_component_type'] = canonicalRole;
-    item.properties['layout_variant'] = variant;
+    item.properties['designer_component_type'] = type == 'More' ? 'ads_slider' : canonicalRole;
+    item.properties['layout_variant'] = type == 'More' ? 'slider' : variant;
+    if (type == 'More') {
+      item.title = 'Ads Sliders';
+      item.properties.addAll(<String, dynamic>{
+        'original_section_type': 'ads_slider', 'ads_enabled': true,
+        'campaign_ids': <int>[], 'show_trending_items': false,
+        'trending_source': 'best_selling', 'trending_limit': 4,
+        'promo_autoplay': true, 'promo_interval_ms': 3500,
+        'promo_card_height': 220.0, 'promo_card_width': .78,
+        'show_ad_badge': true, 'show_discount': true,
+        'show_original_price': true, 'show_campaign_heading': true,
+        'show_product_title': true, 'ad_label': 'Ad', 'ads_style': 'premium',
+        'promo_card_background': '#FFFFFF', 'promo_badge_background': '#51408F',
+        'promo_badge_text': '#FFFFFF', 'promo_price_color': '#16734A',
+      });
+    }
     if (type == 'Category') item.properties['category_layout'] = variant;
     if (type == 'Product' && DesignerComponentCatalog.isProductCollectionRole(canonicalRole)) {
       item.properties['card_width'] = .46;
@@ -1797,7 +1831,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         child: SizedBox(
           height: MediaQuery.of(sheetContext).size.height * .76,
           child: DefaultTabController(
-            length: 3,
+            length: 4,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Padding(
                 padding: EdgeInsets.fromLTRB(18, 10, 18, 8),
@@ -1809,6 +1843,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   Tab(text: 'Banner'),
                   Tab(text: 'Category'),
                   Tab(text: 'Product'),
+                  Tab(text: 'More'),
                 ],
               ),
               Expanded(
@@ -1816,6 +1851,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   _layoutPickerList(sheetContext, 'Banner'),
                   _layoutPickerList(sheetContext, 'Category'),
                   _layoutPickerList(sheetContext, 'Product'),
+                  _layoutPickerList(sheetContext, 'More'),
                 ]),
               ),
             ]),
@@ -1849,6 +1885,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       'Banner' => Icons.view_carousel_rounded,
       'Category' => Icons.category_rounded,
       'Product' => Icons.shopping_bag_rounded,
+      'More' => Icons.campaign_rounded,
       _ => Icons.widgets_rounded,
     };
     return Icon(icon, color: _designerPurple, size: size);
