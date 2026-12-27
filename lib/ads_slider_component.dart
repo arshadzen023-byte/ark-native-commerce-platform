@@ -470,7 +470,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
   @override
   Widget build(BuildContext context) {
     final cards = _cards;
-    if (!_flag('ads_enabled') && !widget.preview) return const SizedBox.shrink();
+    if ((!_flag('ads_enabled') || !_flag('enabled')) && !widget.preview) return const SizedBox.shrink();
     final content = _content(cards);
     if (!widget.applySectionLayout) return content;
 
