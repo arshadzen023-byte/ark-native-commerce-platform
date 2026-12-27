@@ -874,7 +874,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       properties['promo_autoplay'] = normalized['promo_autoplay'] != false;
       properties['promo_interval_ms'] = normalized['promo_interval_ms'] ?? 3500;
       properties['promo_card_height'] = normalized['promo_card_height'] ?? 220;
-      properties['promo_card_width'] = normalized['promo_card_width'] ?? .78;
+      properties['promo_card_width'] = normalized['promo_card_width'] ?? 252;
     }
 
     if (type == 'Product') {
