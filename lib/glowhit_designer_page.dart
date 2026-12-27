@@ -875,9 +875,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       properties['promo_autoplay'] = normalized['promo_autoplay'] != false;
       properties['use_campaign_speed'] = normalized['use_campaign_speed'] != false;
       properties['promo_interval_ms'] = normalized['promo_interval_ms'] ?? 3500;
-      properties['promo_card_height'] = normalized['promo_card_height'] ?? 132;
-      properties['promo_card_width'] = normalized['promo_card_width'] ?? 320;
-      properties['promo_image_size'] = normalized['promo_image_size'] ?? 88;
+      properties['promo_card_height'] = normalized['promo_card_height'] ?? 144;
+      properties['promo_card_width'] = normalized['promo_card_width'] ?? 380;
+      properties['promo_image_size'] = normalized['promo_image_size'] ?? 104;
       properties['show_product_image'] = normalized['show_product_image'] ?? true;
       properties['show_product_price'] = normalized['show_product_price'] ?? true;
       properties['show_custom_products'] = normalized['show_custom_products'] == true;
@@ -1810,13 +1810,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'use_all_campaigns': true, 'campaign_ids': <int>[], 'show_trending_items': false,
         'trending_source': 'best_selling', 'trending_limit': 4,
         'promo_autoplay': true, 'use_campaign_speed': true, 'promo_interval_ms': 3500,
-        'promo_card_height': 132.0, 'promo_card_width': 320.0, 'promo_image_size': 88.0,
+        'promo_card_height': 144.0, 'promo_card_width': 380.0, 'promo_image_size': 104.0,
         'show_ad_badge': true, 'show_discount': true,
         'show_original_price': true, 'show_campaign_heading': true,
         'show_product_image': true, 'show_product_title': true, 'show_product_price': true,
         'show_custom_products': false, 'custom_product_ids': <int>[],
         'include_random_products': false, 'random_product_count': 4,
-        'card_padding_horizontal': 10.0, 'card_padding_vertical': 8.0,
+        'card_padding_horizontal': 12.0, 'card_padding_vertical': 10.0,
         'ad_label': 'Ad', 'ads_style': 'premium',
         'promo_card_background': '#FFFFFF', 'promo_badge_background': '#51408F',
         'promo_badge_text': '#FFFFFF', 'promo_price_color': '#16734A',
@@ -4910,7 +4910,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
       final alias = aliases[key];
       if (alias != null) item.properties[alias] = value;
       if (item.type == 'More' && item.properties['designer_component_type'] == 'ads_slider') {
-        if (key == 'height') item.properties['promo_card_height'] = (value as num).toDouble().clamp(96, 180);
+        if (key == 'height') item.properties['promo_card_height'] = (value as num).toDouble().clamp(112, 240);
         if (key == 'promo_card_height') item.properties['height'] = value;
       }
       if (key == 'width') item.properties['width_pct'] = ((value as num).toDouble() * 100);
@@ -5545,8 +5545,8 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               ],
               onChanged: (value) { if (value != null) _change('ads_style', value); },
             ),
-            _slider('Product title font size', 'product_title_font_size', min: 10, max: 20),
-            _slider('Product price font size', 'price_font_size', min: 10, max: 22),
+            _slider('Product title font size', 'product_title_font_size', min: 10, max: 24),
+            _slider('Product price font size', 'price_font_size', min: 10, max: 26),
             _colorChoice('Promo Card Background', 'promo_card_background', const ['#FFFFFF','#F7F7FA','#F1ECFF','#202033']),
             _colorChoice('AD Badge Background', 'promo_badge_background', const ['#51408F','#16734A','#B23B32','#202033']),
             _colorChoice('AD Badge Text', 'promo_badge_text', const ['#FFFFFF','#202033']),
@@ -5734,11 +5734,11 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                     if (item.properties['designer_component_type'] == 'ads_slider') ...[
                       const Divider(),
                       const Text('Ads Card Dimensions', style: TextStyle(fontWeight: FontWeight.w800)),
-                      _slider('Horizontal card width (px)', 'promo_card_width', min: 240, max: 380),
-                      _slider('Horizontal card height (px)', 'promo_card_height', min: 96, max: 180),
-                      _slider('Product image width (px)', 'promo_image_size', min: 64, max: 140),
-                      _slider('Card inner horizontal padding', 'card_padding_horizontal', min: 0, max: 28),
-                      _slider('Card inner vertical padding', 'card_padding_vertical', min: 0, max: 28),
+                      _slider('Horizontal card width (px)', 'promo_card_width', min: 260, max: 1200),
+                      _slider('Horizontal card height (px)', 'promo_card_height', min: 112, max: 240),
+                      _slider('Product image width (px)', 'promo_image_size', min: 72, max: 220),
+                      _slider('Card inner horizontal padding', 'card_padding_horizontal', min: 0, max: 40),
+                      _slider('Card inner vertical padding', 'card_padding_vertical', min: 0, max: 40),
                       _slider('Campaign card gap', 'cross_axis_spacing', min: 0, max: 32),
                     ],
                     _slider('Max Cross Axis Extent', 'max_cross_axis_extent', min: 80, max: 600),
