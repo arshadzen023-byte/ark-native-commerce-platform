@@ -1246,36 +1246,59 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     if (previewCatalogLoading) return;
     if (mounted) setState(() { previewCatalogLoading = true; previewCatalogError = null; });
     try {
-      final responses = await Future.wait([
-        http.get(
-          ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'per_page':'40'}),
-          headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
-        ).timeout(const Duration(seconds: 20)),
-        http.get(
-          ArkTenantScope.storeUri('wp-json/wc/store/v1/products/categories', query: {'per_page':'40','hide_empty':'true'}),
-          headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
-        ).timeout(const Duration(seconds: 20)),
+      // The product and category previews are independent resources. A
+      // categories timeout must not discard already-fetched product previews.
+      final results = await Future.wait([
+        () async {
+          try {
+            final response = await http.get(
+              ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'per_page':'40'}),
+              headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+            ).timeout(const Duration(seconds: 14));
+            if (response.statusCode != 200) throw Exception('Products API returned HTTP ${response.statusCode}.');
+            final decoded = jsonDecode(response.body);
+            if (decoded is! List) throw Exception('Products API returned invalid JSON data.');
+            return <String, dynamic>{
+              'items': decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(),
+              'error': '',
+            };
+          } catch (error) {
+            return <String, dynamic>{'items': <Map<String, dynamic>>[], 'error': _friendlyDesignerError(error)};
+          }
+        }(),
+        () async {
+          try {
+            final response = await http.get(
+              ArkTenantScope.storeUri('wp-json/wc/store/v1/products/categories', query: {'per_page':'40','hide_empty':'true'}),
+              headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+            ).timeout(const Duration(seconds: 8));
+            if (response.statusCode != 200) throw Exception('Categories API returned HTTP ${response.statusCode}.');
+            final decoded = jsonDecode(response.body);
+            if (decoded is! List) throw Exception('Categories API returned invalid JSON data.');
+            return <String, dynamic>{
+              'items': decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(),
+              'error': '',
+            };
+          } catch (error) {
+            return <String, dynamic>{'items': <Map<String, dynamic>>[], 'error': _friendlyDesignerError(error)};
+          }
+        }(),
       ]);
-      if (responses[0].statusCode != 200) {
-        throw Exception('Products API returned HTTP ${responses[0].statusCode}.');
-      }
-      if (responses[1].statusCode != 200) {
-        throw Exception('Categories API returned HTTP ${responses[1].statusCode}.');
-      }
-      final products = jsonDecode(responses[0].body);
-      final categories = jsonDecode(responses[1].body);
-      if (products is! List || categories is! List) {
-        throw Exception('WooCommerce returned an invalid preview catalogue.');
-      }
       if (!mounted) return;
-      final parsedProducts = products.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      final parsedProducts = List<Map<String, dynamic>>.from(results[0]['items'] as List);
+      final parsedCategories = List<Map<String, dynamic>>.from(results[1]['items'] as List);
+      final productError = (results[0]['error'] ?? '').toString();
+      final categoryError = (results[1]['error'] ?? '').toString();
       setState(() {
         previewProducts = parsedProducts;
-        previewCategories = categories.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        previewCategories = parsedCategories;
         previewProductMetadata = <String, dynamic>{};
-        previewCatalogError = previewProducts.isEmpty && previewCategories.isEmpty
-            ? 'WooCommerce returned no products or categories for preview.'
-            : null;
+        previewCatalogError = parsedProducts.isNotEmpty
+            ? null
+            : (productError.isNotEmpty ? productError : 'No WooCommerce product is available for preview.');
+        if (parsedCategories.isEmpty && categoryError.isNotEmpty && parsedProducts.isNotEmpty) {
+          previewCatalogError = null;
+        }
       });
       if (parsedProducts.isNotEmpty) {
         final sampleId = int.tryParse((parsedProducts.first['id'] ?? '').toString()) ?? 0;
