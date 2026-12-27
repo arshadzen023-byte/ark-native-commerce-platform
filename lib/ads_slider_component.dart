@@ -140,20 +140,28 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
   @override
   void didUpdateWidget(covariant AdsSliderComponent oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final widthChanged = oldWidget.config['promo_card_width'] != widget.config['promo_card_width'];
     if (oldWidget.config['promo_autoplay'] != widget.config['promo_autoplay'] ||
         oldWidget.config['show_arrows'] != widget.config['show_arrows'] ||
         oldWidget.config['show_dots'] != widget.config['show_dots'] ||
         oldWidget.config['promo_interval_ms'] != widget.config['promo_interval_ms'] ||
         oldWidget.config['use_campaign_speed'] != widget.config['use_campaign_speed'] ||
-        oldWidget.config['promo_card_width'] != widget.config['promo_card_width'] ||
+        widthChanged ||
         oldWidget.config['campaign_ids'] != widget.config['campaign_ids'] ||
         oldWidget.config['use_all_campaigns'] != widget.config['use_all_campaigns'] ||
+        oldWidget.config['ads_style'] != widget.config['ads_style'] ||
         oldWidget.campaigns != widget.campaigns ||
         oldWidget.trendingProducts != widget.trendingProducts ||
         oldWidget.customProducts != widget.customProducts ||
         oldWidget.randomProducts != widget.randomProducts) {
       _index = 0;
-      if (_controller?.hasClients == true) _controller!.jumpToPage(0);
+      if (widthChanged) {
+        final previous = _controller;
+        _controller = PageController(viewportFraction: _viewportFraction(context));
+        previous?.dispose();
+      } else if (_controller?.hasClients == true) {
+        _controller!.jumpToPage(0);
+      }
       _restartTimer();
     }
   }
@@ -242,13 +250,22 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     final showOriginal = _flag('show_original_price') && regular.isNotEmpty && regular != current;
     final adsStyle = (widget.config['ads_style'] ?? 'premium').toString();
     final radius = _number('border_radius', adsStyle == 'minimal' ? 8 : adsStyle == 'compact' ? 10 : 16, min: 0, max: 36);
-    final cardElevation = _number('elevation', adsStyle == 'minimal' ? 0 : adsStyle == 'compact' ? 1 : 2, min: 0, max: 12);
+    final cardElevation = _number('elevation', adsStyle == 'minimal' ? 0 : adsStyle == 'compact' ? 1 : 3, min: 0, max: 12);
+    final borderColor = _color(
+      widget.config['card_border_color'],
+      adsStyle == 'minimal' ? const Color(0xFFE2E3E8) : const Color(0x1A51408F),
+    );
+    final innerHorizontal = _number('card_padding_horizontal', adsStyle == 'compact' ? 7 : 10, min: 0, max: 40);
+    final innerVertical = _number('card_padding_vertical', adsStyle == 'compact' ? 5 : 8, min: 0, max: 40);
 
     return Material(
       key: ValueKey('ads-slider-product-card-${product['id'] ?? title}-$kind'),
       color: background,
       elevation: cardElevation,
-      borderRadius: BorderRadius.circular(radius),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide(color: borderColor, width: adsStyle == 'minimal' ? 1 : .5),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onProductTap == null
@@ -295,8 +312,8 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: _number('card_padding_horizontal', 10, min: 0, max: 24),
-                    vertical: _number('card_padding_vertical', 8, min: 0, max: 24),
+                    horizontal: innerHorizontal,
+                    vertical: innerVertical,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -423,6 +440,28 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                 icon: const Icon(Icons.chevron_right_rounded),
               ),
             ],
+          ]),
+        ),
+      if (!showHeading && _flag('show_arrows', fallback: false) && cards.length > 1)
+        Align(
+          alignment: Alignment.centerRight,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Previous ad',
+              onPressed: () => controller.previousPage(
+                duration: const Duration(milliseconds: 260), curve: Curves.easeOut,
+              ),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Next ad',
+              onPressed: () => controller.nextPage(
+                duration: const Duration(milliseconds: 260), curve: Curves.easeOut,
+              ),
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
           ]),
         ),
       SizedBox(
