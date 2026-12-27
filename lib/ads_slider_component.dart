@@ -243,11 +243,13 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     final showBadge = _flag('show_ad_badge') || !sponsored;
     final showDiscount = _flag('show_discount') && discount > 0;
     final showOriginal = _flag('show_original_price') && regular.isNotEmpty && regular != current;
-    final radius = _number('border_radius', 14, min: 0, max: 36);
+    final adsStyle = (widget.config['ads_style'] ?? 'premium').toString();
+    final radius = _number('border_radius', adsStyle == 'minimal' ? 8 : adsStyle == 'compact' ? 10 : 16, min: 0, max: 36);
+    final cardElevation = _number('elevation', adsStyle == 'minimal' ? 0 : adsStyle == 'compact' ? 1 : 2, min: 0, max: 12);
 
     return Material(
       color: background,
-      elevation: _number('elevation', 1, min: 0, max: 12),
+      elevation: cardElevation,
       borderRadius: BorderRadius.circular(radius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -302,6 +304,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                             maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: _color(widget.config['campaign_heading_color'], const Color(0xFF51408F)),
                               fontSize: _number('campaign_heading_font_size', 10, min: 8, max: 16),
+                              fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
                               fontWeight: FontWeight.w800)),
                         ),
                       if (showTitle)
@@ -309,6 +312,9 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                           maxLines: 2, overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: titleColor,
                             fontSize: _number('product_title_font_size', 13, min: 10, max: 20),
+                            fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
+                            letterSpacing: _number('letter_spacing', 0, min: 0, max: 20),
+                            wordSpacing: _number('word_spacing', 0, min: 0, max: 30),
                             fontWeight: FontWeight.w700)),
                       if (showPrice || showDiscount || showOriginal) ...[
                         const SizedBox(height: 5),
@@ -316,7 +322,8 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                           if (showPrice && current.isNotEmpty)
                             Text(current, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: priceColor, fontWeight: FontWeight.w900,
-                                fontSize: _number('price_font_size', 14, min: 10, max: 22))),
+                                fontSize: _number('price_font_size', 14, min: 10, max: 22),
+                                fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString())),
                           if (showOriginal)
                             Text(regular, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: Colors.black45, fontSize: 10,
@@ -384,6 +391,9 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
             style: TextStyle(
               color: _color(widget.config['title_color'] ?? widget.config['text_color'], const Color(0xFF24212B)),
               fontSize: _number('title_font_size', 18, min: 10, max: 32),
+              fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
+              letterSpacing: _number('letter_spacing', 0, min: 0, max: 20),
+              wordSpacing: _number('word_spacing', 0, min: 0, max: 30),
               fontWeight: (widget.config['title_font_weight'] ?? 'bold') == 'normal'
                   ? FontWeight.normal
                   : (widget.config['title_font_weight'] ?? 'bold') == 'medium' ? FontWeight.w500 : FontWeight.bold,
