@@ -3709,6 +3709,199 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
   }
 }
 
+class _AdsSlidersSettingsPage extends StatefulWidget {
+  const _AdsSlidersSettingsPage({
+    required this.initial,
+    required this.activePages,
+    required this.loadCampaigns,
+  });
+  final Map<String, dynamic> initial;
+  final List<Map<String, String>> activePages;
+  final Future<List<Map<String, dynamic>>> Function() loadCampaigns;
+
+  @override
+  State<_AdsSlidersSettingsPage> createState() => _AdsSlidersSettingsPageState();
+}
+
+class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
+  late Map<String, dynamic> value;
+  late Map<String, dynamic> pages;
+  late Future<List<Map<String, dynamic>>> campaignsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    value = Map<String, dynamic>.from(widget.initial);
+    final raw = value['pages'];
+    pages = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+    campaignsFuture = widget.loadCampaigns();
+  }
+
+  Map<String, dynamic> _page(String key) {
+    final raw = pages[key];
+    return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{
+      'enabled': true,
+      'campaign_ids': <int>[],
+      'include_trending': false,
+      'trending_source': 'best_selling',
+      'trending_limit': 4,
+    };
+  }
+
+  void _update(String key, Map<String, dynamic> config) {
+    setState(() => pages[key] = config);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Ads Sliders Settings'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, <String, dynamic>{
+              ...value, 'version': 1, 'pages': pages,
+            }),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+      body: widget.activePages.isEmpty
+          ? const Center(child: Padding(
+              padding: EdgeInsets.all(28),
+              child: Text('Add an Ads Sliders component to a page first. That page will appear here automatically.', textAlign: TextAlign.center),
+            ))
+          : FutureBuilder<List<Map<String, dynamic>>>(
+              future: campaignsFuture,
+              builder: (context, snapshot) {
+                final campaigns = snapshot.data ?? const <Map<String, dynamic>>[];
+                return ListView(
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    const Text('Control campaigns separately on every page where Ads Sliders is active.',
+                      style: TextStyle(color: _designerMuted)),
+                    const SizedBox(height: 12),
+                    if (snapshot.connectionState == ConnectionState.waiting)
+                      const LinearProgressIndicator(),
+                    if (snapshot.hasError)
+                      Card(child: ListTile(
+                        leading: const Icon(Icons.cloud_off_outlined),
+                        title: const Text('Campaigns could not be loaded'),
+                        subtitle: Text(snapshot.error.toString()),
+                        trailing: IconButton(icon: const Icon(Icons.refresh),
+                          onPressed: () => setState(() => campaignsFuture = widget.loadCampaigns())),
+                      )),
+                    if (snapshot.hasData && campaigns.isEmpty)
+                      const Card(child: ListTile(
+                        leading: Icon(Icons.campaign_outlined),
+                        title: Text('No active campaigns'),
+                        subtitle: Text('Publish an enabled Promo Campaign in WordPress. Its date schedule and product targeting will be applied automatically.'),
+                      )),
+                    for (final page in widget.activePages) ...[
+                      Builder(builder: (context) {
+                        final key = page['key'] ?? '';
+                        final title = page['title'] ?? key;
+                        final config = _page(key);
+                        final selected = (config['campaign_ids'] as List? ?? const [])
+                            .map((e) => int.tryParse(e.toString()) ?? 0)
+                            .where((e) => e > 0).toSet();
+                        final useAll = config['use_all_campaigns'] != false;
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Row(children: [
+                                Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                                Switch(value: config['enabled'] != false, onChanged: (enabled) {
+                                  config['enabled'] = enabled; _update(key, config);
+                                }),
+                              ]),
+                              Text(config['enabled'] == false ? 'Ads are disabled on this page.' : 'Ads are active on this page.',
+                                  style: const TextStyle(fontSize: 12, color: _designerMuted)),
+                              const Divider(height: 18),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Use all active campaigns'),
+                                subtitle: const Text('WordPress still applies category/product targets and schedule.'),
+                                value: useAll,
+                                onChanged: (enabled) {
+                                  config['use_all_campaigns'] = enabled;
+                                  if (enabled) config['campaign_ids'] = <int>[];
+                                  _update(key, config);
+                                },
+                              ),
+                              if (!useAll) ...[
+                                const Text('Choose campaigns', style: TextStyle(fontWeight: FontWeight.w700)),
+                                if (campaigns.isEmpty)
+                                  const Padding(padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: Text('No campaigns available to select.')),
+                                for (final campaign in campaigns)
+                                  CheckboxListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    value: selected.contains(int.tryParse((campaign['id'] ?? '').toString()) ?? 0),
+                                    title: Text((campaign['title'] ?? campaign['heading'] ?? 'Campaign').toString()),
+                                    subtitle: Text('Campaign #${campaign['id'] ?? '—'} · ${((campaign['products'] is List) ? (campaign['products'] as List).length : 0)} products'),
+                                    onChanged: (checked) {
+                                      final id = int.tryParse((campaign['id'] ?? '').toString()) ?? 0;
+                                      if (id <= 0) return;
+                                      if (checked == true) selected.add(id); else selected.remove(id);
+                                      config['campaign_ids'] = selected.toList()..sort();
+                                      _update(key, config);
+                                    },
+                                  ),
+                              ],
+                              const Divider(height: 18),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Show Trending Items with Ads'),
+                                subtitle: const Text('Append a separate Trending-labelled product selection.'),
+                                value: config['include_trending'] == true,
+                                onChanged: (enabled) { config['include_trending'] = enabled; _update(key, config); },
+                              ),
+                              if (config['include_trending'] == true) ...[
+                                DropdownButtonFormField<String>(
+                                  initialValue: const ['best_selling','new_arrivals','featured','sale'].contains(config['trending_source'])
+                                      ? config['trending_source'] : 'best_selling',
+                                  decoration: const InputDecoration(labelText: 'Trending source'),
+                                  items: const [
+                                    DropdownMenuItem(value: 'best_selling', child: Text('Best Selling')),
+                                    DropdownMenuItem(value: 'new_arrivals', child: Text('New Arrivals')),
+                                    DropdownMenuItem(value: 'featured', child: Text('Featured')),
+                                    DropdownMenuItem(value: 'sale', child: Text('On Sale')),
+                                  ],
+                                  onChanged: (source) { if (source != null) { config['trending_source'] = source; _update(key, config); } },
+                                ),
+                                const SizedBox(height: 8),
+                                DropdownButtonFormField<int>(
+                                  initialValue: [2,4,6,8,10,12].contains((config['trending_limit'] as num?)?.toInt())
+                                      ? (config['trending_limit'] as num).toInt() : 4,
+                                  decoration: const InputDecoration(labelText: 'Number of trending products'),
+                                  items: [2,4,6,8,10,12].map((count) => DropdownMenuItem(value: count, child: Text('$count products'))).toList(),
+                                  onChanged: (count) { if (count != null) { config['trending_limit'] = count; _update(key, config); } },
+                                ),
+                              ],
+                            ]),
+                          ),
+                        );
+                      }),
+                    ],
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () => Navigator.pop(context, <String, dynamic>{
+                        ...value, 'version': 1, 'pages': pages,
+                      }),
+                      icon: const Icon(Icons.check_circle_outline),
+                      label: const Text('Save Ads Settings'),
+                    ),
+                  ],
+                );
+              },
+            ),
+    );
+  }
+}
+
 class _OrderConfirmationSettingsPage extends StatefulWidget {
   const _OrderConfirmationSettingsPage({required this.initial, required this.onChooseMedia, required this.onUploadLottie});
   final Map<String, dynamic> initial;
