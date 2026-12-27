@@ -4834,6 +4834,10 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
       };
       final alias = aliases[key];
       if (alias != null) item.properties[alias] = value;
+      if (item.type == 'More' && item.properties['designer_component_type'] == 'ads_slider') {
+        if (key == 'height') item.properties['promo_card_height'] = (value as num).toDouble().clamp(96, 180);
+        if (key == 'promo_card_height') item.properties['height'] = value;
+      }
       if (key == 'width') item.properties['width_pct'] = ((value as num).toDouble() * 100);
       if (key == 'autoplay_seconds') item.properties['interval_ms'] = ((value as num).toDouble() * 1000).round();
       if (key == 'fade') item.properties['transition'] = value == true ? 'fade' : 'slide';
@@ -5446,6 +5450,19 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
       return ListView(padding: const EdgeInsets.all(14), children: [
         _section('Style', [
           if (item.type == 'More') ...[
+            DropdownButtonFormField<String>(
+              initialValue: const ['premium','minimal','compact','custom'].contains(item.properties['ads_style']) ? item.properties['ads_style'] : 'premium',
+              decoration: const InputDecoration(labelText: 'Ads Card Style'),
+              items: const [
+                DropdownMenuItem(value: 'premium', child: Text('Premium · soft elevation')),
+                DropdownMenuItem(value: 'minimal', child: Text('Minimal · clean flat')),
+                DropdownMenuItem(value: 'compact', child: Text('Compact · tight spacing')),
+                DropdownMenuItem(value: 'custom', child: Text('Custom · use my values')),
+              ],
+              onChanged: (value) { if (value != null) _change('ads_style', value); },
+            ),
+            _slider('Product title font size', 'product_title_font_size', min: 10, max: 20),
+            _slider('Product price font size', 'price_font_size', min: 10, max: 22),
             _colorChoice('Promo Card Background', 'promo_card_background', const ['#FFFFFF','#F7F7FA','#F1ECFF','#202033']),
             _colorChoice('AD Badge Background', 'promo_badge_background', const ['#51408F','#16734A','#B23B32','#202033']),
             _colorChoice('AD Badge Text', 'promo_badge_text', const ['#FFFFFF','#202033']),
