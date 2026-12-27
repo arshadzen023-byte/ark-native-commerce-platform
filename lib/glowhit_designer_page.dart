@@ -3376,6 +3376,25 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     return result;
   }
 
+  Future<List<Map<String, dynamic>>> _searchAdsSliderProducts(String search) async {
+    final query = search.trim();
+    if (query.length < 2) return <Map<String, dynamic>>[];
+    final uri = ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'search': query, 'per_page': '12'});
+    final response = await http.get(uri, headers: const {'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) throw Exception('Product search failed (HTTP ${response.statusCode}).');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List) return <Map<String, dynamic>>[];
+    return decoded.whereType<Map>().map((product) {
+      final images = product['images'] is List ? product['images'] as List : const [];
+      final firstImage = images.isNotEmpty && images.first is Map ? images.first as Map : const {};
+      return <String, dynamic>{
+        'id': product['id'], 'name': product['name'] ?? 'Product',
+        'image': firstImage['thumbnail'] ?? firstImage['src'] ?? '',
+        'price_html': product['price_html'] ?? '',
+      };
+    }).where((product) => (product['id'] as num?)?.toInt() != null).toList();
+  }
+
   Future<List<Map<String, dynamic>>> _loadAdsSliderCampaigns() async {
     final uri = ArkTenantScope.withDesigner(ArkAppConfig.resolve('wp-json/ark-native/v1/ads-sliders'));
     final response = await http.get(uri, headers: const {'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
@@ -3394,6 +3413,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       activeAdsSliderPages: _activeAdsSliderPages(),
       onAdsSlidersSettingsChanged: (value) => setState(() => wordpressConfig['ads_sliders_settings'] = value),
       loadAdsCampaigns: _loadAdsSliderCampaigns,
+      searchAdsProducts: _searchAdsSliderProducts,
       saving: saving,
       publishing: publishing,
       navigationConfig: navigationConfig,
@@ -3503,6 +3523,7 @@ class _DesignerSettingsPage extends StatefulWidget {
     required this.activeAdsSliderPages,
     required this.onAdsSlidersSettingsChanged,
     required this.loadAdsCampaigns,
+    required this.searchAdsProducts,
     required this.onReorder,
     required this.onTemplates,
     required this.onMyTemplates,
@@ -3526,6 +3547,7 @@ class _DesignerSettingsPage extends StatefulWidget {
   final List<Map<String, String>> activeAdsSliderPages;
   final ValueChanged<Map<String, dynamic>> onAdsSlidersSettingsChanged;
   final Future<List<Map<String, dynamic>>> Function() loadAdsCampaigns;
+  final Future<List<Map<String, dynamic>>> Function(String query) searchAdsProducts;
   final VoidCallback onReorder;
   final VoidCallback onTemplates;
   final VoidCallback onMyTemplates;
@@ -3645,6 +3667,7 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
                         initial: widget.adsSlidersSettings,
                         activePages: widget.activeAdsSliderPages,
                         loadCampaigns: widget.loadAdsCampaigns,
+                        searchProducts: widget.searchAdsProducts,
                       )),
                     );
                     if (result != null) widget.onAdsSlidersSettingsChanged(result);
@@ -3757,10 +3780,12 @@ class _AdsSlidersSettingsPage extends StatefulWidget {
     required this.initial,
     required this.activePages,
     required this.loadCampaigns,
+    required this.searchProducts,
   });
   final Map<String, dynamic> initial;
   final List<Map<String, String>> activePages;
   final Future<List<Map<String, dynamic>>> Function() loadCampaigns;
+  final Future<List<Map<String, dynamic>>> Function(String query) searchProducts;
 
   @override
   State<_AdsSlidersSettingsPage> createState() => _AdsSlidersSettingsPageState();
@@ -3770,6 +3795,11 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
   late Map<String, dynamic> value;
   late Map<String, dynamic> pages;
   late Future<List<Map<String, dynamic>>> campaignsFuture;
+  final TextEditingController _productSearchController = TextEditingController();
+  Timer? _productSearchDebounce;
+  List<Map<String, dynamic>> _productSearchResults = <Map<String, dynamic>>[];
+  bool _productSearchLoading = false;
+  String _productSearchError = '';
 
   @override
   void initState() {
@@ -3788,11 +3818,42 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
       'include_trending': false,
       'trending_source': 'best_selling',
       'trending_limit': 4,
+      'show_custom_products': false,
+      'custom_product_ids': <int>[],
+      'include_random_products': false,
+      'random_product_count': 4,
     };
   }
 
   void _update(String key, Map<String, dynamic> config) {
     setState(() => pages[key] = config);
+  }
+
+  void _queueProductSearch(String query) {
+    _productSearchDebounce?.cancel();
+    if (query.trim().length < 2) {
+      setState(() { _productSearchResults = <Map<String, dynamic>>[]; _productSearchError = ''; _productSearchLoading = false; });
+      return;
+    }
+    _productSearchDebounce = Timer(const Duration(milliseconds: 350), () async {
+      if (!mounted) return;
+      setState(() { _productSearchLoading = true; _productSearchError = ''; });
+      try {
+        final rows = await widget.searchProducts(query);
+        if (mounted) setState(() => _productSearchResults = rows);
+      } catch (error) {
+        if (mounted) setState(() { _productSearchResults = <Map<String, dynamic>>[]; _productSearchError = error.toString(); });
+      } finally {
+        if (mounted) setState(() => _productSearchLoading = false);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _productSearchDebounce?.cancel();
+    _productSearchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -3821,8 +3882,28 @@ class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
                 return ListView(
                   padding: const EdgeInsets.all(14),
                   children: [
-                    const Text('Control campaigns separately on every page where Ads Sliders is active.',
-                      style: TextStyle(color: _designerMuted)),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: [Color(0xFF51408F), Color(0xFF8168BD)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('Build your product strip', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 5),
+                        const Text('Choose a source for each page. Promo campaigns keep their WordPress targeting rules.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          _adsSourcePill(Icons.campaign_rounded, 'Campaigns'),
+                          const SizedBox(width: 7),
+                          _adsSourcePill(Icons.touch_app_rounded, 'Your picks'),
+                          const SizedBox(width: 7),
+                          _adsSourcePill(Icons.shuffle_rounded, 'Random'),
+                        ]),
+                      ]),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text('Choose which products appear on each active page.', style: TextStyle(color: _designerMuted)),
                     const SizedBox(height: 12),
                     if (snapshot.connectionState == ConnectionState.waiting)
                       const LinearProgressIndicator(),
