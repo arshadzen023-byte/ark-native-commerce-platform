@@ -2797,11 +2797,30 @@ class _StoreHomeState extends State<StoreHome> {
   @override Widget build(BuildContext context) {
     final titles = ['Shopping', 'Categories', 'Wishlist', 'Cart', 'Account'];
     Widget page;
-    if (tab == 0) page = catalog();
-    else if (tab == 1) page = const Center(child: Text('Product categories are available from the store catalog.'));
-    else if (tab == 2) page = wishlist.isEmpty ? const Center(child: Text('Your wishlist is empty')) : GridView.count(crossAxisCount: 2, childAspectRatio: .66, children: wishlist.map(productCard).toList());
-    else if (tab == 3) page = _cartPage();
-    else page = account();
+    if (tab == 0) {
+      page = catalog();
+    } else if (tab == 1) {
+      final sections = _publishedPageSections('categories').map((section) => _designerSection(section, pageKey: 'categories')).toList();
+      page = ListView(children: [
+        ...sections,
+        if (sections.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Product categories are available from the store catalog.'))),
+      ]);
+    } else if (tab == 2) {
+      final sections = _publishedPageSections('wishlist').map((section) => _designerSection(section, pageKey: 'wishlist')).toList();
+      page = ListView(children: [
+        ...sections,
+        if (wishlist.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Your wishlist is empty')))
+        else Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2, childAspectRatio: .66, children: wishlist.map(productCard).toList())),
+      ]);
+    } else if (tab == 3) {
+      page = _cartPage();
+    } else {
+      final sections = _publishedPageSections('account').map((section) => _designerSection(section, pageKey: 'account')).toList();
+      page = Column(children: [
+        ...sections,
+        Expanded(child: account()),
+      ]);
+    }
     final currentPageKey = tab == 0 ? (searchFocusNode.hasFocus ? 'search' : 'home') : tab == 1 ? 'categories' : tab == 2 ? 'wishlist' : tab == 3 ? 'cart' : 'account';
     final configuredAppBar = _buildConfiguredAppBar(currentPageKey);
     final hasHomeDesignerSections = designerConfig['pages'] is Map &&
