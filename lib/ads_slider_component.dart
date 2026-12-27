@@ -199,10 +199,34 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
   String _plain(dynamic value) {
     var text = (value ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), ' ');
     const entities = <String, String>{
-      '&nbsp;': ' ', '&#160;': ' ', '&amp;': '&', '&quot;': '"',
-      '&#039;': "'", '&apos;': "'", '&lt;': '<', '&gt;': '>',
-      '&#8377;': '₹', '&#x20B9;': '₹', '&#X20B9;': '₹',
-      '&euro;': '€', '&pound;': '£', '&dollar;': r'
+      '&nbsp;': ' ',
+      '&#160;': ' ',
+      '&amp;': '&',
+      '&quot;': '"',
+      '&#039;': "'",
+      '&apos;': "'",
+      '&lt;': '<',
+      '&gt;': '>',
+      '&#8377;': '₹',
+      '&#x20B9;': '₹',
+      '&#X20B9;': '₹',
+      '&euro;': '€',
+      '&pound;': '£',
+      '&dollar;': r'$',
+    };
+    entities.forEach((entity, decoded) {
+      text = text.replaceAll(entity, decoded);
+    });
+    text = text.replaceAllMapped(RegExp(r'&#(\\d+);'), (match) {
+      final code = int.tryParse(match.group(1) ?? '');
+      return code == null ? match.group(0)! : String.fromCharCode(code);
+    });
+    text = text.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (match) {
+      final code = int.tryParse(match.group(1) ?? '', radix: 16);
+      return code == null ? match.group(0)! : String.fromCharCode(code);
+    });
+    return text.replaceAll(RegExp(r'\\s+'), ' ').trim();
+  }
 
   int _discount(Map<String, dynamic> product) {
     final declared = int.tryParse((product['discount_percent'] ?? '').toString());
