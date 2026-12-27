@@ -400,7 +400,9 @@ jobs:
           done
 
       - name: Upload release APK
+        id: upload_release_apk
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: ark-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tenant_id || 'ci-validation' }}-${{ github.event.inputs.build_id || github.run_id }}-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
@@ -409,3 +411,22 @@ jobs:
             build/app/outputs/flutter-apk/app-x86_64-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Report APK delivery status
+        if: always()
+        shell: bash
+        env:
+          UPLOAD_OUTCOME: ${{ steps.upload_release_apk.outcome }}
+        run: |
+          if [ "$UPLOAD_OUTCOME" = "success" ]; then
+            echo "APK_ARTIFACT_STATUS=AVAILABLE" >> "$GITHUB_STEP_SUMMARY"
+            echo "Release APK artifact uploaded successfully."
+          else
+            {
+              echo "### APK built, artifact upload failed"
+              echo "Flutter Analyze, tests and Release APK build completed before this step."
+              echo "The APK is NOT available as a downloadable GitHub artifact."
+              echo "Check Actions artifact storage quota, then re-run this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Release APK was built, but artifact upload failed (outcome: $UPLOAD_OUTCOME). Do not start customer build until an APK artifact is available."
+          fi
