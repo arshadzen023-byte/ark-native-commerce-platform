@@ -1165,7 +1165,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           loadedRemote = true;
         }
       } catch (e) {
-        error = 'WordPress Designer config could not be loaded: $e';
+        error = 'WordPress connection is unavailable. Your local Designer draft is safe. ' + _friendlyDesignerError(e);
       }
     }
 
@@ -3567,7 +3567,31 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             )),
           ]),
         ),
-        if (error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(error!, style: const TextStyle(color: Colors.red))),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF7E8),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: const Color(0xFFEBD4A9)),
+              ),
+              child: Row(children: [
+                const Icon(Icons.cloud_off_rounded, color: Color(0xFF9B6A1D), size: 20),
+                const SizedBox(width: 9),
+                Expanded(child: Text(error!, style: const TextStyle(color: Color(0xFF815719), fontSize: 12))),
+                TextButton(
+                  onPressed: loading ? null : () {
+                    setState(() { loading = true; error = null; });
+                    _loadDraft();
+                  },
+                  child: const Text('Retry'),
+                ),
+              ]),
+            ),
+          ),
         Expanded(
           child: currentComponents.isEmpty
               ? const Center(child: Text('No components on this page. Tap Add component.'))
