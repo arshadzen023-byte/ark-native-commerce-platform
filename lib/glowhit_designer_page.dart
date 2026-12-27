@@ -875,9 +875,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       properties['promo_autoplay'] = normalized['promo_autoplay'] != false;
       properties['use_campaign_speed'] = normalized['use_campaign_speed'] != false;
       properties['promo_interval_ms'] = normalized['promo_interval_ms'] ?? 3500;
-      properties['promo_card_height'] = normalized['promo_card_height'] ?? 132;
-      properties['promo_card_width'] = normalized['promo_card_width'] ?? 320;
-      properties['promo_image_size'] = normalized['promo_image_size'] ?? 88;
+      properties['promo_card_height'] = normalized['promo_card_height'] ?? 144;
+      properties['promo_card_width'] = normalized['promo_card_width'] ?? 380;
+      properties['promo_image_size'] = normalized['promo_image_size'] ?? 104;
       properties['show_product_image'] = normalized['show_product_image'] ?? true;
       properties['show_product_price'] = normalized['show_product_price'] ?? true;
       properties['show_custom_products'] = normalized['show_custom_products'] == true;
@@ -1165,7 +1165,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           loadedRemote = true;
         }
       } catch (e) {
-        error = 'WordPress Designer config could not be loaded: $e';
+        error = 'WordPress connection is unavailable. Your local Designer draft is safe. ' + _friendlyDesignerError(e);
       }
     }
 
@@ -1246,36 +1246,59 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     if (previewCatalogLoading) return;
     if (mounted) setState(() { previewCatalogLoading = true; previewCatalogError = null; });
     try {
-      final responses = await Future.wait([
-        http.get(
-          ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'per_page':'40'}),
-          headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
-        ).timeout(const Duration(seconds: 20)),
-        http.get(
-          ArkTenantScope.storeUri('wp-json/wc/store/v1/products/categories', query: {'per_page':'40','hide_empty':'true'}),
-          headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
-        ).timeout(const Duration(seconds: 20)),
+      // The product and category previews are independent resources. A
+      // categories timeout must not discard already-fetched product previews.
+      final results = await Future.wait([
+        () async {
+          try {
+            final response = await http.get(
+              ArkTenantScope.storeUri('wp-json/wc/store/v1/products', query: {'per_page':'40'}),
+              headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+            ).timeout(const Duration(seconds: 14));
+            if (response.statusCode != 200) throw Exception('Products API returned HTTP ${response.statusCode}.');
+            final decoded = jsonDecode(response.body);
+            if (decoded is! List) throw Exception('Products API returned invalid JSON data.');
+            return <String, dynamic>{
+              'items': decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(),
+              'error': '',
+            };
+          } catch (error) {
+            return <String, dynamic>{'items': <Map<String, dynamic>>[], 'error': _friendlyDesignerError(error)};
+          }
+        }(),
+        () async {
+          try {
+            final response = await http.get(
+              ArkTenantScope.storeUri('wp-json/wc/store/v1/products/categories', query: {'per_page':'40','hide_empty':'true'}),
+              headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+            ).timeout(const Duration(seconds: 8));
+            if (response.statusCode != 200) throw Exception('Categories API returned HTTP ${response.statusCode}.');
+            final decoded = jsonDecode(response.body);
+            if (decoded is! List) throw Exception('Categories API returned invalid JSON data.');
+            return <String, dynamic>{
+              'items': decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(),
+              'error': '',
+            };
+          } catch (error) {
+            return <String, dynamic>{'items': <Map<String, dynamic>>[], 'error': _friendlyDesignerError(error)};
+          }
+        }(),
       ]);
-      if (responses[0].statusCode != 200) {
-        throw Exception('Products API returned HTTP ${responses[0].statusCode}.');
-      }
-      if (responses[1].statusCode != 200) {
-        throw Exception('Categories API returned HTTP ${responses[1].statusCode}.');
-      }
-      final products = jsonDecode(responses[0].body);
-      final categories = jsonDecode(responses[1].body);
-      if (products is! List || categories is! List) {
-        throw Exception('WooCommerce returned an invalid preview catalogue.');
-      }
       if (!mounted) return;
-      final parsedProducts = products.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      final parsedProducts = List<Map<String, dynamic>>.from(results[0]['items'] as List);
+      final parsedCategories = List<Map<String, dynamic>>.from(results[1]['items'] as List);
+      final productError = (results[0]['error'] ?? '').toString();
+      final categoryError = (results[1]['error'] ?? '').toString();
       setState(() {
         previewProducts = parsedProducts;
-        previewCategories = categories.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        previewCategories = parsedCategories;
         previewProductMetadata = <String, dynamic>{};
-        previewCatalogError = previewProducts.isEmpty && previewCategories.isEmpty
-            ? 'WooCommerce returned no products or categories for preview.'
-            : null;
+        previewCatalogError = parsedProducts.isNotEmpty
+            ? null
+            : (productError.isNotEmpty ? productError : 'No WooCommerce product is available for preview.');
+        if (parsedCategories.isEmpty && categoryError.isNotEmpty && parsedProducts.isNotEmpty) {
+          previewCatalogError = null;
+        }
       });
       if (parsedProducts.isNotEmpty) {
         final sampleId = int.tryParse((parsedProducts.first['id'] ?? '').toString()) ?? 0;
@@ -1787,13 +1810,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'use_all_campaigns': true, 'campaign_ids': <int>[], 'show_trending_items': false,
         'trending_source': 'best_selling', 'trending_limit': 4,
         'promo_autoplay': true, 'use_campaign_speed': true, 'promo_interval_ms': 3500,
-        'promo_card_height': 132.0, 'promo_card_width': 320.0, 'promo_image_size': 88.0,
+        'promo_card_height': 144.0, 'promo_card_width': 380.0, 'promo_image_size': 104.0,
         'show_ad_badge': true, 'show_discount': true,
         'show_original_price': true, 'show_campaign_heading': true,
         'show_product_image': true, 'show_product_title': true, 'show_product_price': true,
         'show_custom_products': false, 'custom_product_ids': <int>[],
         'include_random_products': false, 'random_product_count': 4,
-        'card_padding_horizontal': 10.0, 'card_padding_vertical': 8.0,
+        'card_padding_horizontal': 12.0, 'card_padding_vertical': 10.0,
         'ad_label': 'Ad', 'ads_style': 'premium',
         'promo_card_background': '#FFFFFF', 'promo_badge_background': '#51408F',
         'promo_badge_text': '#FFFFFF', 'promo_price_color': '#16734A',
@@ -2644,9 +2667,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final minor = (priceData['currency_minor_unit'] as num?)?.toInt() ?? 2;
         final divisor = minor == 0 ? 1.0 : minor == 1 ? 10.0 : minor == 2 ? 100.0 : 1000.0;
         String amount(String key) {
-          final raw = priceData[key];
-          final parsed = double.tryParse((raw ?? '').toString());
-          return parsed == null ? '' : (parsed / divisor).toStringAsFixed(minor.clamp(0, 3));
+          final raw = priceData[key] ?? product[key];
+          final parsed = double.tryParse((raw ?? '').toString().replaceAll(',', ''));
+          if (parsed != null) return (parsed / divisor).toStringAsFixed(minor.clamp(0, 3));
+          return '';
         }
         final images = product['images'] is List ? product['images'] as List : const [];
         final firstImage = images.isNotEmpty && images.first is Map ? images.first as Map : const {};
@@ -2657,17 +2681,34 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             double.parse(regular) > double.parse(sale)
             ? (((double.parse(regular) - double.parse(sale)) / double.parse(regular)) * 100).round()
             : 0;
+        final htmlPrice = decodeDesignerHtmlEntities(
+          (product['price_html'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\\s+'), ' ').trim(),
+        );
         return <String,dynamic>{
           'id': product['id'], 'name': product['name'],
-          'image': firstImage['thumbnail'] ?? firstImage['src'] ?? '',
-          'price': current, 'regular_price': regular, 'sale_price': sale,
-          'currency_symbol': priceData['currency_symbol'] ?? '₹',
-          'price_html': product['price_html'] ?? '',
+          'image': firstImage['thumbnail'] ?? firstImage['src'] ?? product['image'] ?? '',
+          'price': current.isNotEmpty ? current : htmlPrice,
+          'regular_price': regular, 'sale_price': sale,
+          'currency_symbol': priceData['currency_symbol'] ?? product['currency_symbol'] ?? '₹',
+          'price_html': htmlPrice,
           'discount_percent': discount,
           'permalink': product['permalink'] ?? '',
         };
       }
-      final previewItems = previewProducts.map((product) => toPreviewAdProduct(Map<String,dynamic>.from(product))).toList();
+      final productSamples = selectedPage == 'Product'
+          ? pages[selectedPage]!.where((entry) => entry.type == 'Product')
+              .expand((entry) => (entry.properties['sample_products'] is List
+                  ? entry.properties['sample_products'] as List
+                  : <dynamic>[]))
+              .whereType<Map>()
+              .map((entry) => Map<String,dynamic>.from(entry))
+              .toList()
+          : <Map<String,dynamic>>[];
+      final currentProductSample = productSamples.isEmpty ? null : productSamples.first;
+      final previewSource = previewProducts.isNotEmpty
+          ? previewProducts
+          : (currentProductSample == null ? <Map<String,dynamic>>[] : <Map<String,dynamic>>[currentProductSample]);
+      final previewItems = previewSource.map((product) => toPreviewAdProduct(Map<String,dynamic>.from(product))).toList();
       final previewCampaigns = <Map<String,dynamic>>[{
         'campaign_id': 0,
         'id': 0,
@@ -3504,7 +3545,31 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             )),
           ]),
         ),
-        if (error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(error!, style: const TextStyle(color: Colors.red))),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF7E8),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: const Color(0xFFEBD4A9)),
+              ),
+              child: Row(children: [
+                const Icon(Icons.cloud_off_rounded, color: Color(0xFF9B6A1D), size: 20),
+                const SizedBox(width: 9),
+                Expanded(child: Text(error!, style: const TextStyle(color: Color(0xFF815719), fontSize: 12))),
+                TextButton(
+                  onPressed: loading ? null : () {
+                    setState(() { loading = true; error = null; });
+                    _loadDraft();
+                  },
+                  child: const Text('Retry'),
+                ),
+              ]),
+            ),
+          ),
         Expanded(
           child: currentComponents.isEmpty
               ? const Center(child: Text('No components on this page. Tap Add component.'))
@@ -4847,7 +4912,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
       final alias = aliases[key];
       if (alias != null) item.properties[alias] = value;
       if (item.type == 'More' && item.properties['designer_component_type'] == 'ads_slider') {
-        if (key == 'height') item.properties['promo_card_height'] = (value as num).toDouble().clamp(96, 180);
+        if (key == 'height') item.properties['promo_card_height'] = (value as num).toDouble().clamp(112, 240);
         if (key == 'promo_card_height') item.properties['height'] = value;
       }
       if (key == 'width') item.properties['width_pct'] = ((value as num).toDouble() * 100);
@@ -5482,8 +5547,8 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               ],
               onChanged: (value) { if (value != null) _change('ads_style', value); },
             ),
-            _slider('Product title font size', 'product_title_font_size', min: 10, max: 20),
-            _slider('Product price font size', 'price_font_size', min: 10, max: 22),
+            _slider('Product title font size', 'product_title_font_size', min: 10, max: 24),
+            _slider('Product price font size', 'price_font_size', min: 10, max: 26),
             _colorChoice('Promo Card Background', 'promo_card_background', const ['#FFFFFF','#F7F7FA','#F1ECFF','#202033']),
             _colorChoice('AD Badge Background', 'promo_badge_background', const ['#51408F','#16734A','#B23B32','#202033']),
             _colorChoice('AD Badge Text', 'promo_badge_text', const ['#FFFFFF','#202033']),
@@ -5671,11 +5736,11 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                     if (item.properties['designer_component_type'] == 'ads_slider') ...[
                       const Divider(),
                       const Text('Ads Card Dimensions', style: TextStyle(fontWeight: FontWeight.w800)),
-                      _slider('Horizontal card width (px)', 'promo_card_width', min: 240, max: 380),
-                      _slider('Horizontal card height (px)', 'promo_card_height', min: 96, max: 180),
-                      _slider('Product image width (px)', 'promo_image_size', min: 64, max: 140),
-                      _slider('Card inner horizontal padding', 'card_padding_horizontal', min: 0, max: 28),
-                      _slider('Card inner vertical padding', 'card_padding_vertical', min: 0, max: 28),
+                      _slider('Horizontal card width (px)', 'promo_card_width', min: 260, max: 1200),
+                      _slider('Horizontal card height (px)', 'promo_card_height', min: 112, max: 240),
+                      _slider('Product image width (px)', 'promo_image_size', min: 72, max: 220),
+                      _slider('Card inner horizontal padding', 'card_padding_horizontal', min: 0, max: 40),
+                      _slider('Card inner vertical padding', 'card_padding_vertical', min: 0, max: 40),
                       _slider('Campaign card gap', 'cross_axis_spacing', min: 0, max: 32),
                     ],
                     _slider('Max Cross Axis Extent', 'max_cross_axis_extent', min: 80, max: 600),

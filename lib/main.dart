@@ -1335,7 +1335,15 @@ class _StoreHomeState extends State<StoreHome> {
   }
 
   Future<Map<String, dynamic>> _loadProductAdsFeed(Map<String, dynamic> componentConfig) async {
-    final settings = _adsSliderPageSettings('product');
+    final rawSettings = _adsSliderPageSettings('product');
+    final settings = <String, dynamic>{
+      ...rawSettings,
+      if (rawSettings['enabled'] == null) 'enabled': true,
+      if (rawSettings['include_trending'] == null) 'include_trending': false,
+      if (rawSettings['show_custom_products'] == null) 'show_custom_products': false,
+      if (rawSettings['include_random_products'] == null) 'include_random_products': false,
+      if (rawSettings['campaign_ids'] == null) 'campaign_ids': <int>[],
+    };
     final enabled = settings['enabled'] != false && componentConfig['ads_enabled'] != false;
     final useAll = settings['use_all_campaigns'] is bool
         ? settings['use_all_campaigns'] == true
@@ -1431,7 +1439,23 @@ class _StoreHomeState extends State<StoreHome> {
         }
         if (snapshot.hasError) {
           debugPrint('[ARK Ads Sliders] Feed failed for $pageKey: ${snapshot.error}');
-          return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(children: [
+              const Expanded(child: Text(
+                'Offers could not load right now.',
+                style: TextStyle(color: Colors.black54, fontSize: 12),
+              )),
+              TextButton.icon(
+                onPressed: () {
+                  _adsSliderFutures.remove(key);
+                  setState(() {});
+                },
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Retry'),
+              ),
+            ]),
+          );
         }
         final data = snapshot.data ?? const <String, dynamic>{};
         List<Map<String, dynamic>> rows(String name) => data[name] is List

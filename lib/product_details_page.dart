@@ -789,7 +789,15 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         if (rawPromos.isEmpty) return const SizedBox.shrink();
         return AdsSliderComponent(config: config, campaigns: rawPromos, onProductTap: widget.onPromoProductTap, applySectionLayout: false);
       }
-      final feedKey = (section['id'] ?? config['id'] ?? 'product-ads').toString();
+      final componentId = (section['id'] ?? config['id'] ?? 'product-ads').toString();
+      final settingsSignature = <String>[
+        (config['ads_enabled'] ?? true).toString(),
+        (config['promo_card_width'] ?? '').toString(),
+        (config['promo_card_height'] ?? '').toString(),
+        (config['show_product_price'] ?? '').toString(),
+        (config['show_product_title'] ?? '').toString(),
+      ].join(':');
+      final feedKey = 'product:$componentId:${product['id']}:$settingsSignature';
       final future = _productAdsFeedFutures.putIfAbsent(feedKey, () => loader(config));
       return FutureBuilder<Map<String, dynamic>>(
         key: ValueKey('product-ads-feed-$feedKey-${product['id'] ?? ''}'),
@@ -806,6 +814,28 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           List<Map<String, dynamic>> rows(String name) => data[name] is List
               ? (data[name] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
               : <Map<String, dynamic>>[];
+          // Campaigns from product['promos'] are already target-filtered by the
+          // Promo module. Keep them visible even when the optional per-page
+          // trending/custom feed times out.
+          final hasOptionalItems = rows('trending').isNotEmpty ||
+              rows('custom_products').isNotEmpty || rows('random_products').isNotEmpty;
+          if (snapshot.hasError && rawPromos.isEmpty && !hasOptionalItems) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                const Expanded(child: Text('Offers could not load right now.',
+                    style: TextStyle(color: Colors.black54, fontSize: 12))),
+                TextButton.icon(
+                  onPressed: () {
+                    _productAdsFeedFutures.remove(feedKey);
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Retry'),
+                ),
+              ]),
+            );
+          }
           return AdsSliderComponent(
             config: <String, dynamic>{...config, ...pageSettings},
             campaigns: rawPromos,

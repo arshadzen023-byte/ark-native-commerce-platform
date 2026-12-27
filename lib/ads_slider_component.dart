@@ -61,8 +61,12 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
       : fallback;
 
   double _viewportFraction(BuildContext context) {
-    final width = _number('promo_card_width', 320, min: 240, max: 380);
-    return (width / MediaQuery.sizeOf(context).width).clamp(.68, 1.0).toDouble();
+    // The page itself is full width; this controls only how much of the
+    // neighbouring card peeks into the viewport. Keep a generous default on
+    // phones, but allow wider cards on tablets.
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final width = _number('promo_card_width', screenWidth - 32, min: 240, max: 1200);
+    return (width / screenWidth).clamp(.72, 1.0).toDouble();
   }
 
   List<Map<String, dynamic>> get _cards {
@@ -136,18 +140,28 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
   @override
   void didUpdateWidget(covariant AdsSliderComponent oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final widthChanged = oldWidget.config['promo_card_width'] != widget.config['promo_card_width'];
     if (oldWidget.config['promo_autoplay'] != widget.config['promo_autoplay'] ||
+        oldWidget.config['show_arrows'] != widget.config['show_arrows'] ||
+        oldWidget.config['show_dots'] != widget.config['show_dots'] ||
         oldWidget.config['promo_interval_ms'] != widget.config['promo_interval_ms'] ||
         oldWidget.config['use_campaign_speed'] != widget.config['use_campaign_speed'] ||
-        oldWidget.config['promo_card_width'] != widget.config['promo_card_width'] ||
+        widthChanged ||
         oldWidget.config['campaign_ids'] != widget.config['campaign_ids'] ||
         oldWidget.config['use_all_campaigns'] != widget.config['use_all_campaigns'] ||
+        oldWidget.config['ads_style'] != widget.config['ads_style'] ||
         oldWidget.campaigns != widget.campaigns ||
         oldWidget.trendingProducts != widget.trendingProducts ||
         oldWidget.customProducts != widget.customProducts ||
         oldWidget.randomProducts != widget.randomProducts) {
       _index = 0;
-      if (_controller?.hasClients == true) _controller!.jumpToPage(0);
+      if (widthChanged) {
+        final previous = _controller;
+        _controller = PageController(viewportFraction: _viewportFraction(context));
+        previous?.dispose();
+      } else if (_controller?.hasClients == true) {
+        _controller!.jumpToPage(0);
+      }
       _restartTimer();
     }
   }
@@ -182,28 +196,56 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     });
   }
 
-  String _plain(dynamic value) => (value ?? '').toString()
-      .replaceAll(RegExp(r'<[^>]*>'), ' ')
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&#8377;', '₹')
-      .replaceAll('&#x20B9;', '₹')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&#039;', "'")
-      .replaceAll(RegExp(r'\s+'), ' ').trim();
+  String _plain(dynamic value) {
+    var text = (value ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), ' ');
+    const entities = <String, String>{
+      '&nbsp;': ' ',
+      '&#160;': ' ',
+      '&amp;': '&',
+      '&quot;': '"',
+      '&#039;': "'",
+      '&apos;': "'",
+      '&lt;': '<',
+      '&gt;': '>',
+      '&#8377;': '₹',
+      '&#x20B9;': '₹',
+      '&#X20B9;': '₹',
+      '&euro;': '€',
+      '&pound;': '£',
+      '&dollar;': r'$',
+    };
+    entities.forEach((entity, decoded) {
+      text = text.replaceAll(entity, decoded);
+    });
+    text = text.replaceAllMapped(RegExp(r'&#(\d+);'), (match) {
+      final code = int.tryParse(match.group(1) ?? '');
+      return code == null ? match.group(0)! : String.fromCharCode(code);
+    });
+    text = text.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (match) {
+      final code = int.tryParse(match.group(1) ?? '', radix: 16);
+      return code == null ? match.group(0)! : String.fromCharCode(code);
+    });
+    return text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
 
   String _price(Map<String, dynamic> product, {required bool sale}) {
     final candidate = sale
         ? (product['sale_price'] ?? product['price'] ?? '')
         : (product['regular_price'] ?? product['price'] ?? '');
-    final raw = candidate.toString().trim();
-    if (raw.isNotEmpty) {
-      if (raw.contains(RegExp(r'[^0-9.,]'))) return _plain(raw);
-      final currency = (product['currency_symbol'] ?? '₹').toString();
-      final parsed = double.tryParse(raw.replaceAll(',', ''));
-      return parsed == null ? '$currency$raw' : '$currency${parsed.toStringAsFixed(2)}';
+    final raw = _plain(candidate);
+    final numeric = raw.replaceAll(',', '');
+    final parsed = double.tryParse(numeric);
+    if (parsed != null) {
+      final currency = _plain(product['currency_symbol'] ?? '₹');
+      final decimals = parsed == parsed.roundToDouble() ? 2 : 2;
+      return '$currency${parsed.toStringAsFixed(decimals)}';
     }
-    return _plain(product['price_html']);
+    // A preformatted HTML price may already contain a currency symbol. Never
+    // prepend another currency symbol to it.
+    final htmlPrice = _plain(product['price_html']);
+    if (htmlPrice.isNotEmpty) return htmlPrice;
+    if (raw.isNotEmpty) return raw;
+    return '';
   }
 
   int _discount(Map<String, dynamic> product) {
@@ -231,9 +273,9 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
             ? ((product['images'] as List).first is Map
                 ? ((product['images'] as List).first as Map)['src'] : '')
             : '')).toString();
-    final cardHeight = _number('promo_card_height', 132, min: 96, max: 180);
-    final imageSize = _number('promo_image_size', 88, min: 64, max: 140)
-        .clamp(64, cardHeight - 16).toDouble();
+    final cardHeight = _number('promo_card_height', 144, min: 112, max: 240);
+    final imageSize = _number('promo_image_size', 104, min: 72, max: 220)
+        .clamp(64, cardHeight).toDouble();
     final background = _color(widget.config['promo_card_background'] ?? widget.config['card_background'], Colors.white);
     final badgeBg = _color(widget.config['promo_badge_background'], const Color(0xFF51408F));
     final badgeText = _color(widget.config['promo_badge_text'], Colors.white);
@@ -252,13 +294,22 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     final showOriginal = _flag('show_original_price') && regular.isNotEmpty && regular != current;
     final adsStyle = (widget.config['ads_style'] ?? 'premium').toString();
     final radius = _number('border_radius', adsStyle == 'minimal' ? 8 : adsStyle == 'compact' ? 10 : 16, min: 0, max: 36);
-    final cardElevation = _number('elevation', adsStyle == 'minimal' ? 0 : adsStyle == 'compact' ? 1 : 2, min: 0, max: 12);
+    final cardElevation = _number('elevation', adsStyle == 'minimal' ? 0 : adsStyle == 'compact' ? 1 : 3, min: 0, max: 12);
+    final borderColor = _color(
+      widget.config['card_border_color'],
+      adsStyle == 'minimal' ? const Color(0xFFE2E3E8) : const Color(0x1A51408F),
+    );
+    final innerHorizontal = _number('card_padding_horizontal', adsStyle == 'compact' ? 7 : 10, min: 0, max: 40);
+    final innerVertical = _number('card_padding_vertical', adsStyle == 'compact' ? 5 : 8, min: 0, max: 40);
 
     return Material(
       key: ValueKey('ads-slider-product-card-${product['id'] ?? title}-$kind'),
       color: background,
       elevation: cardElevation,
-      borderRadius: BorderRadius.circular(radius),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide(color: borderColor, width: adsStyle == 'minimal' ? 1 : .5),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onProductTap == null
@@ -275,11 +326,20 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                   height: cardHeight,
                   child: Stack(fit: StackFit.expand, children: [
                     ColoredBox(
-                      color: _color(widget.config['image_background_color'], const Color(0xFFF5F3F8)),
+                      color: _color(widget.config['image_background_color'], Colors.white),
                       child: image.startsWith('http')
-                          ? Image.network(image, fit: (widget.config['promo_image_fit'] ?? 'contain') == 'cover' ? BoxFit.cover : BoxFit.contain, gaplessPlayback: true,
-                              filterQuality: FilterQuality.medium,
-                              errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)))
+                          ? Image.network(
+                              image,
+                              width: imageSize,
+                              height: cardHeight,
+                              fit: (widget.config['promo_image_fit'] ?? 'contain') == 'cover'
+                                  ? BoxFit.cover : BoxFit.contain,
+                              gaplessPlayback: true,
+                              filterQuality: FilterQuality.high,
+                              errorBuilder: (_, __, ___) => const Center(
+                                child: Icon(Icons.broken_image_outlined),
+                              ),
+                            )
                           : const Center(child: Icon(Icons.shopping_bag_outlined, size: 34)),
                     ),
                     if (showBadge)
@@ -296,8 +356,8 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: _number('card_padding_horizontal', 10, min: 0, max: 24),
-                    vertical: _number('card_padding_vertical', 8, min: 0, max: 24),
+                    horizontal: innerHorizontal,
+                    vertical: innerVertical,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,7 +371,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                           child: Text((product['campaign_heading'] ?? '').toString(),
                             maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: _color(widget.config['campaign_heading_color'], const Color(0xFF51408F)),
-                              fontSize: _number('campaign_heading_font_size', 10, min: 8, max: 16),
+                              fontSize: _number('campaign_heading_font_size', 11, min: 8, max: 20),
                               fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
                               fontWeight: FontWeight.w800)),
                         ),
@@ -319,7 +379,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                         Text(title.isEmpty ? 'Product' : title,
                           maxLines: 2, overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: titleColor,
-                            fontSize: _number('product_title_font_size', 13, min: 10, max: 20),
+                            fontSize: _number('product_title_font_size', 14, min: 10, max: 24),
                             fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString(),
                             letterSpacing: _number('letter_spacing', 0, min: 0, max: 20),
                             wordSpacing: _number('word_spacing', 0, min: 0, max: 30),
@@ -330,7 +390,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                           if (showPrice && current.isNotEmpty)
                             Text(current, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: priceColor, fontWeight: FontWeight.w900,
-                                fontSize: _number('price_font_size', 14, min: 10, max: 22),
+                                fontSize: _number('price_font_size', 16, min: 10, max: 26),
                                 fontFamily: (widget.config['font_family'] ?? '').toString().isEmpty ? null : widget.config['font_family'].toString())),
                           if (showOriginal)
                             Text(regular, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -374,7 +434,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     // Home renderer owns the shell here; Product Details and Designer preview
     // already draw the title outside this widget.
     final showHeading = widget.applySectionLayout && _flag('show_title') && heading.trim().isNotEmpty;
-    final cardHeight = _number('promo_card_height', 132, min: 96, max: 180);
+    final cardHeight = _number('promo_card_height', 144, min: 112, max: 240);
     final gap = _number('cross_axis_spacing', 10, min: 0, max: 40);
     final controller = _controller!;
     if (cards.isEmpty) {
@@ -424,6 +484,28 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
                 icon: const Icon(Icons.chevron_right_rounded),
               ),
             ],
+          ]),
+        ),
+      if (!showHeading && _flag('show_arrows', fallback: false) && cards.length > 1)
+        Align(
+          alignment: Alignment.centerRight,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Previous ad',
+              onPressed: () => controller.previousPage(
+                duration: const Duration(milliseconds: 260), curve: Curves.easeOut,
+              ),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Next ad',
+              onPressed: () => controller.nextPage(
+                duration: const Duration(milliseconds: 260), curve: Curves.easeOut,
+              ),
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
           ]),
         ),
       SizedBox(
@@ -485,9 +567,13 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
     final padding = _edgeInsets('padding');
     final screenWidth = MediaQuery.sizeOf(context).width;
     final rawWidth = widget.config['width_pct'] ?? widget.config['width'];
-    final valueWidth = rawWidth is num ? rawWidth.toDouble() : double.tryParse((rawWidth ?? '1').toString()) ?? 1;
+    final valueWidth = rawWidth is num ? rawWidth.toDouble() : double.tryParse((rawWidth ?? '1').toString()) ?? 100;
     final widthFactor = (valueWidth > 1 ? valueWidth / 100 : valueWidth).clamp(.1, 1.0).toDouble();
+    // Keep the section at the available screen width by default. Card width is
+    // only the PageView item width and must not shrink the section wrapper.
     final availableWidth = (screenWidth - margin.horizontal).clamp(0.0, screenWidth).toDouble();
+    final fullWidthByDefault = rawWidth == null;
+    final sectionWidth = availableWidth * (fullWidthByDefault ? 1.0 : widthFactor);
     final backgroundColor = _color(widget.config['background_color'] ?? widget.config['section_background'], Colors.transparent);
     final backgroundImage = (widget.config['background_image_url'] ?? '').toString();
     final decoration = BoxDecoration(
@@ -505,7 +591,7 @@ class _AdsSliderComponentState extends State<AdsSliderComponent>
         _ => Alignment.center,
       },
       child: Container(
-        width: availableWidth * widthFactor,
+        width: sectionWidth,
         margin: margin,
         padding: padding,
         decoration: decoration,
