@@ -1739,7 +1739,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       item.title = 'Ads Sliders';
       item.properties.addAll(<String, dynamic>{
         'original_section_type': 'ads_slider', 'ads_enabled': true,
-        'campaign_ids': <int>[], 'show_trending_items': false,
+        'use_all_campaigns': true, 'campaign_ids': <int>[], 'show_trending_items': false,
         'trending_source': 'best_selling', 'trending_limit': 4,
         'promo_autoplay': true, 'promo_interval_ms': 3500,
         'promo_card_height': 220.0, 'promo_card_width': .78,
@@ -4825,10 +4825,12 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
           _section('Ads Sliders · Campaign source', [
             _switch('Ads component ON / OFF', 'ads_enabled'),
             const Text('Only published, scheduled and product-eligible campaigns are shown.', style: TextStyle(fontSize: 12, color: _designerMuted)),
-            TextFormField(initialValue: ((item.properties['campaign_ids'] as List?) ?? const []).join(','),
-              decoration: const InputDecoration(labelText: 'Campaign IDs (comma separated)', helperText: 'Blank = all active campaigns'),
-              keyboardType: TextInputType.number,
-              onChanged: (value) => _change('campaign_ids', value.split(',').map((part) => int.tryParse(part.trim())).whereType<int>().where((id) => id > 0).toList())),
+            _switch('Use all active campaigns', 'use_all_campaigns'),
+            if (item.properties['use_all_campaigns'] != true)
+              TextFormField(initialValue: ((item.properties['campaign_ids'] as List?) ?? const []).join(','),
+                decoration: const InputDecoration(labelText: 'Campaign IDs (comma separated)', helperText: 'Enter selected WordPress campaign IDs'),
+                keyboardType: TextInputType.number,
+                onChanged: (value) => _change('campaign_ids', value.split(',').map((part) => int.tryParse(part.trim())).whereType<int>().where((id) => id > 0).toList())),
             _switch('Show Trending Items with ads', 'show_trending_items'),
             DropdownButtonFormField<String>(initialValue: const ['best_selling','new_arrivals','featured','sale'].contains(item.properties['trending_source']) ? item.properties['trending_source'] : 'best_selling',
               decoration: const InputDecoration(labelText: 'Trending product source'),
