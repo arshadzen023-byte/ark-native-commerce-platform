@@ -873,6 +873,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       properties['trending_source'] = normalized['trending_source'] ?? 'best_selling';
       properties['trending_limit'] = normalized['trending_limit'] ?? 4;
       properties['promo_autoplay'] = normalized['promo_autoplay'] != false;
+      properties['use_campaign_speed'] = normalized['use_campaign_speed'] != false;
       properties['promo_interval_ms'] = normalized['promo_interval_ms'] ?? 3500;
       properties['promo_card_height'] = normalized['promo_card_height'] ?? 132;
       properties['promo_card_width'] = normalized['promo_card_width'] ?? 320;
@@ -1785,7 +1786,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'background_color': '#00000000', 'section_background': 'transparent',
         'use_all_campaigns': true, 'campaign_ids': <int>[], 'show_trending_items': false,
         'trending_source': 'best_selling', 'trending_limit': 4,
-        'promo_autoplay': true, 'promo_interval_ms': 3500,
+        'promo_autoplay': true, 'use_campaign_speed': true, 'promo_interval_ms': 3500,
         'promo_card_height': 132.0, 'promo_card_width': 320.0, 'promo_image_size': 88.0,
         'show_ad_badge': true, 'show_discount': true,
         'show_original_price': true, 'show_campaign_heading': true,
@@ -5334,7 +5335,8 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
               onChanged:(value){if(value!=null)_change('trending_source',value);}),
             _slider('Trending product count', 'trending_limit', min: 1, max: 12),
             _switch('Automatic slide', 'promo_autoplay'),
-            _slider('Slide interval (ms)', 'promo_interval_ms', min: 1800, max: 9000),
+            _switch('Use Promo campaign auto-slide speed', 'use_campaign_speed'),
+            _slider('App slide interval (ms)', 'promo_interval_ms', min: 1800, max: 9000),
             _switch('Show navigation arrows', 'show_arrows'),
             _switch('Show slide dots', 'show_dots'),
             DropdownButtonFormField<String>(
