@@ -12,6 +12,7 @@ import 'package:lottie/lottie.dart';
 
 import 'customer_account_page.dart';
 import 'designer_banner_carousel.dart';
+import 'ads_slider_component.dart';
 import 'designer_layout_contract.dart';
 import 'designer_component_catalog.dart';
 import 'designer_countdown.dart';
@@ -463,6 +464,10 @@ class DesignerComponent {
       designerType = 'category_${variant}';
       storedType = 'category_grid';
       storedVariant = variant;
+    } else if (type == 'More' && (values['designer_component_type'] ?? '') == 'ads_slider') {
+      designerType = 'ads_slider';
+      storedType = 'ads_slider';
+      storedVariant = 'slider';
     } else if (type == 'Product') {
       final roleValue = (values['designer_component_type'] ?? '').toString().toLowerCase();
       final normalizedRole = roleValue == 'product_slider'
@@ -795,6 +800,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'category_scroll' => 'Category Scroll',
         _ => 'Category Grid',
       };
+    } else if (rawType == 'ads_slider') {
+      type = 'More';
+      layout = 'Ads Sliders';
     } else if (rawType.startsWith('product')) {
       type = 'Product';
       layout = switch (rawType) {
@@ -857,6 +865,18 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     properties['countdown_enabled'] = normalized['countdown_enabled'] ?? false;
     properties['countdown_time'] = normalized['countdown_time'] ?? '';
     properties['children'] = normalized['children'] ?? normalized['slides'] ?? <dynamic>[];
+    if (type == 'More' && layout == 'Ads Sliders') {
+      properties['designer_component_type'] = 'ads_slider';
+      properties['original_section_type'] = 'ads_slider';
+      properties['ads_enabled'] = normalized['ads_enabled'] ?? true;
+      properties['show_trending_items'] = normalized['show_trending_items'] == true;
+      properties['trending_source'] = normalized['trending_source'] ?? 'best_selling';
+      properties['trending_limit'] = normalized['trending_limit'] ?? 4;
+      properties['promo_autoplay'] = normalized['promo_autoplay'] != false;
+      properties['promo_interval_ms'] = normalized['promo_interval_ms'] ?? 3500;
+      properties['promo_card_height'] = normalized['promo_card_height'] ?? 220;
+      properties['promo_card_width'] = normalized['promo_card_width'] ?? 252;
+    }
 
     if (type == 'Product') {
       final role = layout.toLowerCase();
@@ -1296,6 +1316,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'navigation_bar': navigationConfig.toJson(),
         'app_bar': appBarConfig.toJson(),
         'floating_actions': floatingActions,
+        'ads_sliders_settings': _currentAdsSlidersSettings(),
         'order_confirmation': _currentOrderConfirmationConfig(),
       };
       final localJson = const JsonEncoder.withIndent('  ').convert(localData);
@@ -1322,6 +1343,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       publishedConfig['navigation_bar'] = navigationConfig.toJson();
       publishedConfig['app_bar'] = appBarConfig.toJson();
       publishedConfig['floating_actions'] = floatingActions;
+      publishedConfig['ads_sliders_settings'] = _currentAdsSlidersSettings();
       publishedConfig['order_confirmation'] = _currentOrderConfirmationConfig();
       // Splash is a shared published setting, not merely a local preference.
       final splashPrefs = await SharedPreferences.getInstance();
@@ -1369,6 +1391,41 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             );
           }
           final serverConfig = Map<String, dynamic>.from(serverValue);
+          final requestedAds = publishedConfig['ads_sliders_settings'];
+          final savedAds = serverConfig['ads_sliders_settings'];
+          if (requestedAds is Map) {
+            if (savedAds is! Map) throw Exception('WordPress did not return Ads Sliders per-page settings.');
+            final requestedPageSettings = requestedAds['pages'] is Map ? requestedAds['pages'] as Map : const {};
+            final savedPageSettings = savedAds['pages'] is Map ? savedAds['pages'] as Map : const {};
+            for (final entry in requestedPageSettings.entries) {
+              final requestedPageConfig = entry.value is Map ? entry.value as Map : const {};
+              final savedPageConfig = savedPageSettings[entry.key] is Map ? savedPageSettings[entry.key] as Map : const {};
+              for (final field in ['enabled','campaign_ids','use_all_campaigns','include_trending','trending_source','trending_limit']) {
+                final fallback = switch (field) { 'enabled' => true, 'use_all_campaigns' => true, 'include_trending' => false, 'trending_source' => 'best_selling', 'trending_limit' => 4, _ => const <int>[] };
+                if (jsonEncode(requestedPageConfig[field] ?? fallback) != jsonEncode(savedPageConfig[field] ?? fallback)) {
+                  throw Exception('WordPress changed Ads Sliders "$field" setting on page ${entry.key}.');
+                }
+              }
+            }
+          }
+          final requestedPages = publishedConfig['pages'] is Map ? publishedConfig['pages'] as Map : const {};
+          for (final page in requestedPages.entries) {
+            final pageKey = page.key.toString();
+            final pageValue = page.value;
+            final requestedSections = pageValue is Map && pageValue['sections'] is List ? pageValue['sections'] as List : const [];
+            final savedPageValue = serverConfig['pages'] is Map ? (serverConfig['pages'] as Map)[pageKey] : null;
+            final savedSections = savedPageValue is Map && savedPageValue['sections'] is List ? savedPageValue['sections'] as List : const [];
+            for (final requested in requestedSections.whereType<Map>().where((section) => section['designer_component_type'] == 'ads_slider')) {
+              final id = (requested['id'] ?? '').toString();
+              Map? saved;
+              for (final candidate in savedSections.whereType<Map>()) {
+                if ((candidate['id'] ?? '').toString() == id) { saved = candidate; break; }
+              }
+              if (saved == null || saved['designer_component_type'] != 'ads_slider' || jsonEncode(saved['campaign_ids'] ?? []) != jsonEncode(requested['campaign_ids'] ?? [])) {
+                throw Exception('WordPress did not preserve Ads Sliders component settings on page '+pageKey+'. Check the active ARK App Designer sanitizer version.');
+              }
+            }
+          }
           final roundTripMismatch = validateDesignerDraftReadback(publishedConfig, serverConfig);
           if (roundTripMismatch != null) {
             throw Exception('WordPress Publish JSON mismatch: $roundTripMismatch');
@@ -1712,8 +1769,23 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         .replaceFirst('${type.toLowerCase()} ', '')
         .replaceAll(' ', '_');
     final canonicalRole = DesignerComponentCatalog.roleForLayout(selectedLayout);
-    item.properties['designer_component_type'] = canonicalRole;
-    item.properties['layout_variant'] = variant;
+    item.properties['designer_component_type'] = type == 'More' ? 'ads_slider' : canonicalRole;
+    item.properties['layout_variant'] = type == 'More' ? 'slider' : variant;
+    if (type == 'More') {
+      item.title = 'Ads Sliders';
+      item.properties.addAll(<String, dynamic>{
+        'original_section_type': 'ads_slider', 'ads_enabled': true,
+        'use_all_campaigns': true, 'campaign_ids': <int>[], 'show_trending_items': false,
+        'trending_source': 'best_selling', 'trending_limit': 4,
+        'promo_autoplay': true, 'promo_interval_ms': 3500,
+        'promo_card_height': 220.0, 'promo_card_width': .78,
+        'show_ad_badge': true, 'show_discount': true,
+        'show_original_price': true, 'show_campaign_heading': true,
+        'show_product_title': true, 'ad_label': 'Ad', 'ads_style': 'premium',
+        'promo_card_background': '#FFFFFF', 'promo_badge_background': '#51408F',
+        'promo_badge_text': '#FFFFFF', 'promo_price_color': '#16734A',
+      });
+    }
     if (type == 'Category') item.properties['category_layout'] = variant;
     if (type == 'Product' && DesignerComponentCatalog.isProductCollectionRole(canonicalRole)) {
       item.properties['card_width'] = .46;
@@ -1797,7 +1869,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         child: SizedBox(
           height: MediaQuery.of(sheetContext).size.height * .76,
           child: DefaultTabController(
-            length: 3,
+            length: 4,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Padding(
                 padding: EdgeInsets.fromLTRB(18, 10, 18, 8),
@@ -1809,6 +1881,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   Tab(text: 'Banner'),
                   Tab(text: 'Category'),
                   Tab(text: 'Product'),
+                  Tab(text: 'More'),
                 ],
               ),
               Expanded(
@@ -1816,6 +1889,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   _layoutPickerList(sheetContext, 'Banner'),
                   _layoutPickerList(sheetContext, 'Category'),
                   _layoutPickerList(sheetContext, 'Product'),
+                  _layoutPickerList(sheetContext, 'More'),
                 ]),
               ),
             ]),
@@ -1849,6 +1923,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       'Banner' => Icons.view_carousel_rounded,
       'Category' => Icons.category_rounded,
       'Product' => Icons.shopping_bag_rounded,
+      'More' => Icons.campaign_rounded,
       _ => Icons.widgets_rounded,
     };
     return Icon(icon, color: _designerPurple, size: size);
@@ -2153,6 +2228,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final margin = mediaOnly ? EdgeInsets.zero : layoutSpec.margin;
     final padding = mediaOnly ? EdgeInsets.zero : layoutSpec.padding;
     final isBanner = component.type == 'Banner';
+    final isAdsSlider = component.type == 'More' && properties['designer_component_type'] == 'ads_slider';
     final isProduct = component.type == 'Product';
     final isCategory = component.type == 'Category';
     final layout = component.layout.toLowerCase();
@@ -2549,7 +2625,26 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     }
 
     Widget content;
-    if (mediaOnly) {
+    if (isAdsSlider) {
+      final previewCampaigns = <Map<String,dynamic>>[{
+        'id': 0,
+        'heading': 'Recommended offers',
+        'products': previewProducts.take(4).map((product) => <String,dynamic>{
+          'id': product['id'], 'name': product['name'],
+          'image': (product['images'] is List && (product['images'] as List).isNotEmpty && (product['images'] as List).first is Map)
+              ? ((product['images'] as List).first as Map)['src'] ?? '' : '',
+          'price': product['price'] ?? '', 'regular_price': product['regular_price'] ?? '',
+          'sale_price': product['sale_price'] ?? '', 'permalink': product['permalink'] ?? '',
+        }).toList(),
+      }];
+      content = AdsSliderComponent(
+        key: ValueKey('designer-ads-preview-${component.id}'),
+        config: <String,dynamic>{...properties, 'title': component.title, 'ads_enabled': true},
+        campaigns: previewProducts.isEmpty ? const <Map<String,dynamic>>[] : previewCampaigns,
+        trendingProducts: properties['show_trending_items'] == true ? previewProducts.take(4).toList() : const <Map<String,dynamic>>[],
+        preview: true,
+      );
+    } else if (mediaOnly) {
       // The Properties live preview is intentionally media-only: no title,
       // product-card surface, category label, elevation or decorative shell.
       if (isBanner) {
@@ -3254,9 +3349,39 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     Navigator.of(context).pop();
   }
 
+  Map<String, dynamic> _currentAdsSlidersSettings() {
+    final raw = wordpressConfig['ads_sliders_settings'];
+    return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{'version': 1, 'pages': <String, dynamic>{}};
+  }
+
+  List<Map<String, String>> _activeAdsSliderPages() {
+    final result = <Map<String, String>>[];
+    for (final page in _pages) {
+      final active = (pages[page] ?? const <DesignerComponent>[]).any((component) =>
+          component.enabled && component.properties['designer_component_type'] == 'ads_slider');
+      if (active) result.add({'key': _wordpressPageKey(page), 'title': page});
+    }
+    return result;
+  }
+
+  Future<List<Map<String, dynamic>>> _loadAdsSliderCampaigns() async {
+    final uri = ArkTenantScope.withDesigner(ArkAppConfig.resolve('wp-json/ark-native/v1/ads-sliders'));
+    final response = await http.get(uri, headers: const {'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode < 200 || response.statusCode >= 300 || decoded is! Map) {
+      throw Exception('Could not load WordPress Ads campaigns (HTTP ${response.statusCode}).');
+    }
+    final rows = decoded['campaigns'];
+    return rows is List ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList() : <Map<String, dynamic>>[];
+  }
+
   Future<void> _openDesignerSettings() async {
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _DesignerSettingsPage(
       onOpenProductSettings: _openProductSettingsFromMenu,
+      adsSlidersSettings: _currentAdsSlidersSettings(),
+      activeAdsSliderPages: _activeAdsSliderPages(),
+      onAdsSlidersSettingsChanged: (value) => setState(() => wordpressConfig['ads_sliders_settings'] = value),
+      loadAdsCampaigns: _loadAdsSliderCampaigns,
       saving: saving,
       publishing: publishing,
       navigationConfig: navigationConfig,
@@ -3362,6 +3487,10 @@ class _DesignerSettingsPage extends StatefulWidget {
     required this.onOpenFloatingActions,
     required this.onOpenNavigation,
     required this.onOpenProductSettings,
+    required this.adsSlidersSettings,
+    required this.activeAdsSliderPages,
+    required this.onAdsSlidersSettingsChanged,
+    required this.loadAdsCampaigns,
     required this.onReorder,
     required this.onTemplates,
     required this.onMyTemplates,
@@ -3381,6 +3510,10 @@ class _DesignerSettingsPage extends StatefulWidget {
   final VoidCallback onOpenFloatingActions;
   final VoidCallback onOpenNavigation;
   final VoidCallback onOpenProductSettings;
+  final Map<String, dynamic> adsSlidersSettings;
+  final List<Map<String, String>> activeAdsSliderPages;
+  final ValueChanged<Map<String, dynamic>> onAdsSlidersSettingsChanged;
+  final Future<List<Map<String, dynamic>>> Function() loadAdsCampaigns;
   final VoidCallback onReorder;
   final VoidCallback onTemplates;
   final VoidCallback onMyTemplates;
@@ -3490,6 +3623,27 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  leading: const Icon(Icons.campaign_rounded, color: _designerPurple),
+                  title: const Text('Ads Sliders Settings', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('${widget.activeAdsSliderPages.length} active page(s) · campaigns, trending products and page controls'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: working ? null : () async {
+                    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+                      MaterialPageRoute(builder: (_) => _AdsSlidersSettingsPage(
+                        initial: widget.adsSlidersSettings,
+                        activePages: widget.activeAdsSliderPages,
+                        loadCampaigns: widget.loadAdsCampaigns,
+                      )),
+                    );
+                    if (result != null) widget.onAdsSlidersSettingsChanged(result);
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   leading: const Icon(Icons.receipt_long_rounded, color: _designerPurple),
                   title: const Text('Order Setting', style: TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text('${widget.orderConfirmation['design'] ?? 'premium'} · confirmation page, animation and order details'),
@@ -3582,6 +3736,199 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _AdsSlidersSettingsPage extends StatefulWidget {
+  const _AdsSlidersSettingsPage({
+    required this.initial,
+    required this.activePages,
+    required this.loadCampaigns,
+  });
+  final Map<String, dynamic> initial;
+  final List<Map<String, String>> activePages;
+  final Future<List<Map<String, dynamic>>> Function() loadCampaigns;
+
+  @override
+  State<_AdsSlidersSettingsPage> createState() => _AdsSlidersSettingsPageState();
+}
+
+class _AdsSlidersSettingsPageState extends State<_AdsSlidersSettingsPage> {
+  late Map<String, dynamic> value;
+  late Map<String, dynamic> pages;
+  late Future<List<Map<String, dynamic>>> campaignsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    value = Map<String, dynamic>.from(widget.initial);
+    final raw = value['pages'];
+    pages = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+    campaignsFuture = widget.loadCampaigns();
+  }
+
+  Map<String, dynamic> _page(String key) {
+    final raw = pages[key];
+    return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{
+      'enabled': true,
+      'campaign_ids': <int>[],
+      'include_trending': false,
+      'trending_source': 'best_selling',
+      'trending_limit': 4,
+    };
+  }
+
+  void _update(String key, Map<String, dynamic> config) {
+    setState(() => pages[key] = config);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Ads Sliders Settings'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, <String, dynamic>{
+              ...value, 'version': 1, 'pages': pages,
+            }),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+      body: widget.activePages.isEmpty
+          ? const Center(child: Padding(
+              padding: EdgeInsets.all(28),
+              child: Text('Add an Ads Sliders component to a page first. That page will appear here automatically.', textAlign: TextAlign.center),
+            ))
+          : FutureBuilder<List<Map<String, dynamic>>>(
+              future: campaignsFuture,
+              builder: (context, snapshot) {
+                final campaigns = snapshot.data ?? const <Map<String, dynamic>>[];
+                return ListView(
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    const Text('Control campaigns separately on every page where Ads Sliders is active.',
+                      style: TextStyle(color: _designerMuted)),
+                    const SizedBox(height: 12),
+                    if (snapshot.connectionState == ConnectionState.waiting)
+                      const LinearProgressIndicator(),
+                    if (snapshot.hasError)
+                      Card(child: ListTile(
+                        leading: const Icon(Icons.cloud_off_outlined),
+                        title: const Text('Campaigns could not be loaded'),
+                        subtitle: Text(snapshot.error.toString()),
+                        trailing: IconButton(icon: const Icon(Icons.refresh),
+                          onPressed: () => setState(() => campaignsFuture = widget.loadCampaigns())),
+                      )),
+                    if (snapshot.hasData && campaigns.isEmpty)
+                      const Card(child: ListTile(
+                        leading: Icon(Icons.campaign_outlined),
+                        title: Text('No active campaigns'),
+                        subtitle: Text('Publish an enabled Promo Campaign in WordPress. Its date schedule and product targeting will be applied automatically.'),
+                      )),
+                    for (final page in widget.activePages) ...[
+                      Builder(builder: (context) {
+                        final key = page['key'] ?? '';
+                        final title = page['title'] ?? key;
+                        final config = _page(key);
+                        final selected = (config['campaign_ids'] as List? ?? const [])
+                            .map((e) => int.tryParse(e.toString()) ?? 0)
+                            .where((e) => e > 0).toSet();
+                        final useAll = config['use_all_campaigns'] != false;
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Row(children: [
+                                Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                                Switch(value: config['enabled'] != false, onChanged: (enabled) {
+                                  config['enabled'] = enabled; _update(key, config);
+                                }),
+                              ]),
+                              Text(config['enabled'] == false ? 'Ads are disabled on this page.' : 'Ads are active on this page.',
+                                  style: const TextStyle(fontSize: 12, color: _designerMuted)),
+                              const Divider(height: 18),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Use all active campaigns'),
+                                subtitle: const Text('WordPress still applies category/product targets and schedule.'),
+                                value: useAll,
+                                onChanged: (enabled) {
+                                  config['use_all_campaigns'] = enabled;
+                                  if (enabled) config['campaign_ids'] = <int>[];
+                                  _update(key, config);
+                                },
+                              ),
+                              if (!useAll) ...[
+                                const Text('Choose campaigns', style: TextStyle(fontWeight: FontWeight.w700)),
+                                if (campaigns.isEmpty)
+                                  const Padding(padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: Text('No campaigns available to select.')),
+                                for (final campaign in campaigns)
+                                  CheckboxListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    value: selected.contains(int.tryParse((campaign['campaign_id'] ?? campaign['id'] ?? '').toString()) ?? 0),
+                                    title: Text((campaign['title'] ?? campaign['heading'] ?? 'Campaign').toString()),
+                                    subtitle: Text('Campaign #${campaign['campaign_id'] ?? '—'} · ${((campaign['products'] is List) ? (campaign['products'] as List).length : 0)} products'),
+                                    onChanged: (checked) {
+                                      final id = int.tryParse((campaign['campaign_id'] ?? campaign['id'] ?? '').toString()) ?? 0;
+                                      if (id <= 0) return;
+                                      if (checked == true) selected.add(id); else selected.remove(id);
+                                      config['campaign_ids'] = selected.toList()..sort();
+                                      _update(key, config);
+                                    },
+                                  ),
+                              ],
+                              const Divider(height: 18),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Show Trending Items with Ads'),
+                                subtitle: const Text('Append a separate Trending-labelled product selection.'),
+                                value: config['include_trending'] == true,
+                                onChanged: (enabled) { config['include_trending'] = enabled; _update(key, config); },
+                              ),
+                              if (config['include_trending'] == true) ...[
+                                DropdownButtonFormField<String>(
+                                  initialValue: const ['best_selling','new_arrivals','featured','sale'].contains(config['trending_source'])
+                                      ? config['trending_source'] : 'best_selling',
+                                  decoration: const InputDecoration(labelText: 'Trending source'),
+                                  items: const [
+                                    DropdownMenuItem(value: 'best_selling', child: Text('Best Selling')),
+                                    DropdownMenuItem(value: 'new_arrivals', child: Text('New Arrivals')),
+                                    DropdownMenuItem(value: 'featured', child: Text('Featured')),
+                                    DropdownMenuItem(value: 'sale', child: Text('On Sale')),
+                                  ],
+                                  onChanged: (source) { if (source != null) { config['trending_source'] = source; _update(key, config); } },
+                                ),
+                                const SizedBox(height: 8),
+                                DropdownButtonFormField<int>(
+                                  initialValue: [2,4,6,8,10,12].contains((config['trending_limit'] as num?)?.toInt())
+                                      ? (config['trending_limit'] as num).toInt() : 4,
+                                  decoration: const InputDecoration(labelText: 'Number of trending products'),
+                                  items: [2,4,6,8,10,12].map((count) => DropdownMenuItem(value: count, child: Text('$count products'))).toList(),
+                                  onChanged: (count) { if (count != null) { config['trending_limit'] = count; _update(key, config); } },
+                                ),
+                              ],
+                            ]),
+                          ),
+                        );
+                      }),
+                    ],
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () => Navigator.pop(context, <String, dynamic>{
+                        ...value, 'version': 1, 'pages': pages,
+                      }),
+                      icon: const Icon(Icons.check_circle_outline),
+                      label: const Text('Save Ads Settings'),
+                    ),
+                  ],
+                );
+              },
+            ),
     );
   }
 }
@@ -4723,6 +5070,32 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
             onChanged: (value) => _change('parent_category_id', int.tryParse(value) ?? 0),
           ),
         ],
+        if (item.type == 'More' && item.properties['designer_component_type'] == 'ads_slider') ...[
+          _section('Ads Sliders · Campaign source', [
+            _switch('Ads component ON / OFF', 'ads_enabled'),
+            const Text('Only published, scheduled and product-eligible campaigns are shown.', style: TextStyle(fontSize: 12, color: _designerMuted)),
+            _switch('Use all active campaigns', 'use_all_campaigns'),
+            if (item.properties['use_all_campaigns'] != true)
+              TextFormField(initialValue: ((item.properties['campaign_ids'] as List?) ?? const []).join(','),
+                decoration: const InputDecoration(labelText: 'Campaign IDs (comma separated)', helperText: 'Enter selected WordPress campaign IDs'),
+                keyboardType: TextInputType.number,
+                onChanged: (value) => _change('campaign_ids', value.split(',').map((part) => int.tryParse(part.trim())).whereType<int>().where((id) => id > 0).toList())),
+            _switch('Show Trending Items with ads', 'show_trending_items'),
+            DropdownButtonFormField<String>(initialValue: const ['best_selling','new_arrivals','featured','sale'].contains(item.properties['trending_source']) ? item.properties['trending_source'] : 'best_selling',
+              decoration: const InputDecoration(labelText: 'Trending product source'),
+              items: const [DropdownMenuItem(value:'best_selling',child:Text('Best Selling')),DropdownMenuItem(value:'new_arrivals',child:Text('New Arrivals')),DropdownMenuItem(value:'featured',child:Text('Featured')),DropdownMenuItem(value:'sale',child:Text('On Sale'))],
+              onChanged:(value){if(value!=null)_change('trending_source',value);}),
+            _slider('Trending product count', 'trending_limit', min: 1, max: 12),
+            _switch('Automatic slide', 'promo_autoplay'),
+            _slider('Slide interval (ms)', 'promo_interval_ms', min: 1500, max: 9000),
+            _switch('Show campaign heading', 'show_campaign_heading'),
+            _colorChoice('Campaign Heading Colour', 'campaign_heading_color', const ['#51408F','#202033','#16734A','#B23B32','#FFFFFF']),
+            _switch('Show AD badge', 'show_ad_badge'),
+            _switch('Show product title', 'show_product_title'),
+            _switch('Show discount', 'show_discount'),
+            _switch('Show original price', 'show_original_price'),
+          ]),
+        ],
         if (item.type == 'Product') ...[
           if (item.layout.toLowerCase().contains('gallery')) ...[
             _section('Product Gallery Settings', [
@@ -4835,6 +5208,13 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     if (item.type != 'Banner') {
       return ListView(padding: const EdgeInsets.all(14), children: [
         _section('Style', [
+          if (item.type == 'More') ...[
+            _colorChoice('Promo Card Background', 'promo_card_background', const ['#FFFFFF','#F7F7FA','#F1ECFF','#202033']),
+            _colorChoice('AD Badge Background', 'promo_badge_background', const ['#51408F','#16734A','#B23B32','#202033']),
+            _colorChoice('AD Badge Text', 'promo_badge_text', const ['#FFFFFF','#202033']),
+            _colorChoice('Promo Price Color', 'promo_price_color', const ['#16734A','#51408F','#202033','#B23B32']),
+            TextFormField(initialValue: (item.properties['ad_label'] ?? 'Ad').toString(), decoration: const InputDecoration(labelText: 'Ad label'), onChanged: (value) => _change('ad_label', value)),
+          ],
           _switch('Italic', 'italic'),
           _slider('Font Size', 'title_font_size', min: 8, max: 72),
           _slider('Letter Spacing', 'letter_spacing', min: 0, max: 20),
@@ -4914,7 +5294,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final layouts = _GlowHitDesignerPageState._layoutTypes[item.type]!;
+    final layouts = _GlowHitDesignerPageState._layoutTypes[item.type] ?? const <String>['Existing section'];
     return Theme(
       data: ThemeData(
         brightness: Brightness.light,
@@ -5011,6 +5391,15 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                   _section('Dimension', [
                     _slider('Height', 'height', min: 40, max: 500),
                     _slider('Width', 'width', min: .05, max: 1),
+                    if (item.properties['designer_component_type'] == 'ads_slider') ...[
+                      const Divider(),
+                      const Text('Ads Card Dimensions', style: TextStyle(fontWeight: FontWeight.w800)),
+                      _slider('Ad card width (px)', 'promo_card_width', min: 180, max: 360),
+                      _slider('Ad card height (px)', 'promo_card_height', min: 96, max: 220),
+                      _slider('Card inner horizontal padding', 'card_padding_horizontal', min: 0, max: 28),
+                      _slider('Card inner vertical padding', 'card_padding_vertical', min: 0, max: 28),
+                      _slider('Campaign card gap', 'cross_axis_spacing', min: 0, max: 32),
+                    ],
                     _slider('Max Cross Axis Extent', 'max_cross_axis_extent', min: 80, max: 600),
                     _slider('Main Axis Spacing', 'main_axis_spacing', max: 60),
                     _slider('Cross Axis Spacing', 'cross_axis_spacing', max: 60),
