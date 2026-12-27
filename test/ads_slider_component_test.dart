@@ -16,11 +16,6 @@ void main() {
   };
 
   testWidgets('Ads Slider renders medium horizontal campaign card and prices', (tester) async {
-    await tester.view.setPhysicalSize(const Size(412, 915));
-    await tester.view.setDevicePixelRatio(1);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: AdsSliderComponent(
@@ -60,9 +55,9 @@ void main() {
     expect(find.text('25% OFF'), findsOneWidget);
     expect(find.text('AD'), findsOneWidget);
     expect(find.byType(Row), findsWidgets);
-    final card = tester.getSize(find.byType(Material).last);
-    expect(card.height, 132);
-    expect(card.width, greaterThan(240));
+    final cardMaterial = find.descendant(of: find.byType(AdsSliderComponent), matching: find.byType(Material));
+    expect(tester.getSize(cardMaterial.first).height, 132);
+    expect(tester.getSize(cardMaterial.first).width, greaterThan(240));
   });
 
   testWidgets('Ads visibility toggles hide image title price discount and badge', (tester) async {
