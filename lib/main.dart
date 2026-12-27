@@ -1431,7 +1431,23 @@ class _StoreHomeState extends State<StoreHome> {
         }
         if (snapshot.hasError) {
           debugPrint('[ARK Ads Sliders] Feed failed for $pageKey: ${snapshot.error}');
-          return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(children: [
+              const Expanded(child: Text(
+                'Offers could not load right now.',
+                style: TextStyle(color: Colors.black54, fontSize: 12),
+              )),
+              TextButton.icon(
+                onPressed: () {
+                  _adsSliderFutures.remove(key);
+                  setState(() {});
+                },
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Retry'),
+              ),
+            ]),
+          );
         }
         final data = snapshot.data ?? const <String, dynamic>{};
         List<Map<String, dynamic>> rows(String name) => data[name] is List
