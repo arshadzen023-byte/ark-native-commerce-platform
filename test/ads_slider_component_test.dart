@@ -100,6 +100,7 @@ void main() {
     expect(find.text('₹199.00'), findsNothing);
     expect(find.text('25% OFF'), findsNothing);
     expect(find.text('AD'), findsNothing);
+    expect(find.byIcon(Icons.shopping_bag_outlined), findsNothing);
     expect(find.byType(PageView), findsOneWidget);
   });
 
