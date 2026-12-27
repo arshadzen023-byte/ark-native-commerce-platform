@@ -50,7 +50,7 @@ class DesignerComponentCatalog {
       'visible', 'ads_enabled', 'show_product_image', 'show_product_title',
       'show_product_price', 'show_product_discount', 'show_ad_badge',
       'show_original_price', 'show_campaign_heading', 'show_trending_items',
-      'show_custom_products', 'include_random_products', 'promo_autoplay',
+      'show_custom_products', 'include_random_products', 'promo_autoplay', 'use_campaign_speed',
       'campaign_ids', 'custom_product_ids', 'trending_source', 'trending_limit',
       'random_product_count', 'show_arrows', 'show_dots', 'show_wishlist',
       'show_share', 'show_add_to_cart', 'source', 'category_id', 'tag_id',
