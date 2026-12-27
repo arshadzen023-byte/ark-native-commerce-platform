@@ -2702,15 +2702,16 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           'permalink': product['permalink'] ?? '',
         };
       }
-      final currentProductSample = selectedPage == 'Product'
+      final productSamples = selectedPage == 'Product'
           ? pages[selectedPage]!.where((entry) => entry.type == 'Product')
               .expand((entry) => (entry.properties['sample_products'] is List
                   ? entry.properties['sample_products'] as List
                   : <dynamic>[]))
               .whereType<Map>()
               .map((entry) => Map<String,dynamic>.from(entry))
-              .firstOrNull
-          : null;
+              .toList()
+          : <Map<String,dynamic>>[];
+      final currentProductSample = productSamples.isEmpty ? null : productSamples.first;
       final previewSource = previewProducts.isNotEmpty
           ? previewProducts
           : (currentProductSample == null ? <Map<String,dynamic>>[] : <Map<String,dynamic>>[currentProductSample]);
