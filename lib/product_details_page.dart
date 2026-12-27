@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'designer_layout_contract.dart';
+import 'ads_slider_component.dart';
 
 const _brandPurple = Color(0xFF51408F);
 
@@ -19,6 +20,7 @@ class ProductDetailsPage extends StatefulWidget {
     this.appBar,
     this.designerSections = const <Map<String, dynamic>>[],
     this.loadNativeProductData,
+    this.onPromoProductTap,
   });
 
   final Map<String, dynamic> product;
@@ -30,6 +32,7 @@ class ProductDetailsPage extends StatefulWidget {
   final PreferredSizeWidget? appBar;
   final List<Map<String, dynamic>> designerSections;
   final Future<Map<String, dynamic>> Function(int productId)? loadNativeProductData;
+  final ValueChanged<Map<String, dynamic>>? onPromoProductTap;
 
   @override
   State<ProductDetailsPage> createState() => _ProductDetailsPageState();
@@ -772,6 +775,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     if (type.contains('attributes') || variant == 'attributes') return _attributes(config);
     if (type.contains('delivery')) return _delivery(config);
     if (type.contains('reviews')) return _reviews(config);
+    if (type == 'ads_slider') {
+      final rawPromos = product['promos'] is List ? (product['promos'] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList() : <Map<String,dynamic>>[];
+      final pageSettingsRaw = product['ads_sliders_settings'];
+      return AdsSliderComponent(config: config, campaigns: rawPromos, onProductTap: widget.onPromoProductTap);
+    }
     if (type.contains('offers')) return _offers(config);
     if (type.contains('recommended')) return _recommended(config);
     if (type == 'product_title' || variant == 'title') return _singleProductTitle(config);
