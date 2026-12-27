@@ -1315,6 +1315,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         'navigation_bar': navigationConfig.toJson(),
         'app_bar': appBarConfig.toJson(),
         'floating_actions': floatingActions,
+        'ads_sliders_settings': _currentAdsSlidersSettings(),
         'order_confirmation': _currentOrderConfirmationConfig(),
       };
       final localJson = const JsonEncoder.withIndent('  ').convert(localData);
@@ -1341,6 +1342,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       publishedConfig['navigation_bar'] = navigationConfig.toJson();
       publishedConfig['app_bar'] = appBarConfig.toJson();
       publishedConfig['floating_actions'] = floatingActions;
+      publishedConfig['ads_sliders_settings'] = _currentAdsSlidersSettings();
       publishedConfig['order_confirmation'] = _currentOrderConfirmationConfig();
       // Splash is a shared published setting, not merely a local preference.
       final splashPrefs = await SharedPreferences.getInstance();
@@ -3291,9 +3293,39 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     Navigator.of(context).pop();
   }
 
+  Map<String, dynamic> _currentAdsSlidersSettings() {
+    final raw = wordpressConfig['ads_sliders_settings'];
+    return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{'version': 1, 'pages': <String, dynamic>{}};
+  }
+
+  List<Map<String, String>> _activeAdsSliderPages() {
+    final result = <Map<String, String>>[];
+    for (final page in _pages) {
+      final active = (pages[page] ?? const <DesignerComponent>[]).any((component) =>
+          component.enabled && component.properties['designer_component_type'] == 'ads_slider');
+      if (active) result.add({'key': _wordpressPageKey(page), 'title': page});
+    }
+    return result;
+  }
+
+  Future<List<Map<String, dynamic>>> _loadAdsSliderCampaigns() async {
+    final uri = ArkTenantScope.withDesigner(ArkAppConfig.resolve('wp-json/ark-native/v1/ads-sliders'));
+    final response = await http.get(uri, headers: const {'Accept': 'application/json'}).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode < 200 || response.statusCode >= 300 || decoded is! Map) {
+      throw Exception('Could not load WordPress Ads campaigns (HTTP ${response.statusCode}).');
+    }
+    final rows = decoded['campaigns'];
+    return rows is List ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList() : <Map<String, dynamic>>[];
+  }
+
   Future<void> _openDesignerSettings() async {
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _DesignerSettingsPage(
       onOpenProductSettings: _openProductSettingsFromMenu,
+      adsSlidersSettings: _currentAdsSlidersSettings(),
+      activeAdsSliderPages: _activeAdsSliderPages(),
+      onAdsSlidersSettingsChanged: (value) => setState(() => wordpressConfig['ads_sliders_settings'] = value),
+      loadAdsCampaigns: _loadAdsSliderCampaigns,
       saving: saving,
       publishing: publishing,
       navigationConfig: navigationConfig,
@@ -3399,6 +3431,10 @@ class _DesignerSettingsPage extends StatefulWidget {
     required this.onOpenFloatingActions,
     required this.onOpenNavigation,
     required this.onOpenProductSettings,
+    required this.adsSlidersSettings,
+    required this.activeAdsSliderPages,
+    required this.onAdsSlidersSettingsChanged,
+    required this.loadAdsCampaigns,
     required this.onReorder,
     required this.onTemplates,
     required this.onMyTemplates,
@@ -3418,6 +3454,10 @@ class _DesignerSettingsPage extends StatefulWidget {
   final VoidCallback onOpenFloatingActions;
   final VoidCallback onOpenNavigation;
   final VoidCallback onOpenProductSettings;
+  final Map<String, dynamic> adsSlidersSettings;
+  final List<Map<String, String>> activeAdsSliderPages;
+  final ValueChanged<Map<String, dynamic>> onAdsSlidersSettingsChanged;
+  final Future<List<Map<String, dynamic>>> Function() loadAdsCampaigns;
   final VoidCallback onReorder;
   final VoidCallback onTemplates;
   final VoidCallback onMyTemplates;
@@ -3520,6 +3560,27 @@ class _DesignerSettingsPageState extends State<_DesignerSettingsPage> {
                   subtitle: const Text('Gallery, price, description, SKU, vendor, GST, stock and buttons'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: working ? null : widget.onOpenProductSettings,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  leading: const Icon(Icons.campaign_rounded, color: _designerPurple),
+                  title: const Text('Ads Sliders Settings', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('${widget.activeAdsSliderPages.length} active page(s) · campaigns, trending products and page controls'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: working ? null : () async {
+                    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+                      MaterialPageRoute(builder: (_) => _AdsSlidersSettingsPage(
+                        initial: widget.adsSlidersSettings,
+                        activePages: widget.activeAdsSliderPages,
+                        loadCampaigns: widget.loadAdsCampaigns,
+                      )),
+                    );
+                    if (result != null) widget.onAdsSlidersSettingsChanged(result);
+                  },
                 ),
               ),
               const SizedBox(height: 12),
@@ -4760,6 +4821,29 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
             onChanged: (value) => _change('parent_category_id', int.tryParse(value) ?? 0),
           ),
         ],
+        if (item.type == 'More' && item.properties['designer_component_type'] == 'ads_slider') ...[
+          _section('Ads Sliders · Campaign source', [
+            _switch('Ads component ON / OFF', 'ads_enabled'),
+            const Text('Only published, scheduled and product-eligible campaigns are shown.', style: TextStyle(fontSize: 12, color: _designerMuted)),
+            TextFormField(initialValue: ((item.properties['campaign_ids'] as List?) ?? const []).join(','),
+              decoration: const InputDecoration(labelText: 'Campaign IDs (comma separated)', helperText: 'Blank = all active campaigns'),
+              keyboardType: TextInputType.number,
+              onChanged: (value) => _change('campaign_ids', value.split(',').map((part) => int.tryParse(part.trim())).whereType<int>().where((id) => id > 0).toList())),
+            _switch('Show Trending Items with ads', 'show_trending_items'),
+            DropdownButtonFormField<String>(initialValue: const ['best_selling','new_arrivals','featured','sale'].contains(item.properties['trending_source']) ? item.properties['trending_source'] : 'best_selling',
+              decoration: const InputDecoration(labelText: 'Trending product source'),
+              items: const [DropdownMenuItem(value:'best_selling',child:Text('Best Selling')),DropdownMenuItem(value:'new_arrivals',child:Text('New Arrivals')),DropdownMenuItem(value:'featured',child:Text('Featured')),DropdownMenuItem(value:'sale',child:Text('On Sale'))],
+              onChanged:(value){if(value!=null)_change('trending_source',value);}),
+            _slider('Trending product count', 'trending_limit', min: 1, max: 12),
+            _switch('Automatic slide', 'promo_autoplay'),
+            _slider('Slide interval (ms)', 'promo_interval_ms', min: 1500, max: 9000),
+            _switch('Show campaign heading', 'show_campaign_heading'),
+            _switch('Show AD badge', 'show_ad_badge'),
+            _switch('Show product title', 'show_product_title'),
+            _switch('Show discount', 'show_discount'),
+            _switch('Show original price', 'show_original_price'),
+          ]),
+        ],
         if (item.type == 'Product') ...[
           if (item.layout.toLowerCase().contains('gallery')) ...[
             _section('Product Gallery Settings', [
@@ -4872,6 +4956,13 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     if (item.type != 'Banner') {
       return ListView(padding: const EdgeInsets.all(14), children: [
         _section('Style', [
+          if (item.type == 'More') ...[
+            _colorChoice('Promo Card Background', 'promo_card_background', const ['#FFFFFF','#F7F7FA','#F1ECFF','#202033']),
+            _colorChoice('AD Badge Background', 'promo_badge_background', const ['#51408F','#16734A','#B23B32','#202033']),
+            _colorChoice('AD Badge Text', 'promo_badge_text', const ['#FFFFFF','#202033']),
+            _colorChoice('Promo Price Color', 'promo_price_color', const ['#16734A','#51408F','#202033','#B23B32']),
+            TextFormField(initialValue: (item.properties['ad_label'] ?? 'Ad').toString(), decoration: const InputDecoration(labelText: 'Ad label'), onChanged: (value) => _change('ad_label', value)),
+          ],
           _switch('Italic', 'italic'),
           _slider('Font Size', 'title_font_size', min: 8, max: 72),
           _slider('Letter Spacing', 'letter_spacing', min: 0, max: 20),
@@ -4951,7 +5042,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final layouts = _GlowHitDesignerPageState._layoutTypes[item.type]!;
+    final layouts = _GlowHitDesignerPageState._layoutTypes[item.type] ?? const <String>['Existing section'];
     return Theme(
       data: ThemeData(
         brightness: Brightness.light,
