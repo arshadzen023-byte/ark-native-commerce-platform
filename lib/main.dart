@@ -3342,9 +3342,17 @@ class RecentlyViewedPage extends StatelessWidget {
         // Keep the published Home grid identical to Designer preview. The
         // previous 1.2 multiplier inflated each row by 20%, creating large
         // blank bands between Shop The Look tiles after publish.
-        final bannerGridRowExtent = designerBannerGridChildExtent(height, bannerGridAspect);
+        final bannerGridContentWidth = (MediaQuery.of(context).size.width -
+                sectionMargin.horizontal - paddingLeft - paddingRight)
+            .clamp(40.0, MediaQuery.of(context).size.width).toDouble();
+        final bannerGridCardHeight = designerBannerGridCardExtent(
+          availableWidth: bannerGridContentWidth,
+          crossAxisCount: bannerGridColumns,
+          crossAxisSpacing: crossAxisGap,
+          aspectRatio: bannerGridAspect,
+        );
         final bannerGridRows = (bannerGridSlides.length / bannerGridColumns).ceil().clamp(1, 40);
-        final bannerGridHeight = bannerGridRowExtent * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
+        final bannerGridHeight = bannerGridCardHeight * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
         final sectionWidthFactor = bannerGrid ? 1.0 : renderSpec.widthFactor;
         return Align(
           alignment: designerSectionAlignment(config['alignment']),
@@ -3379,15 +3387,19 @@ class RecentlyViewedPage extends StatelessWidget {
                         crossAxisCount: bannerGridColumns,
                         crossAxisSpacing: crossAxisGap,
                         mainAxisSpacing: mainAxisGap,
-                        mainAxisExtent: bannerGridRowExtent,
+                        childAspectRatio: bannerGridAspect,
                       ),
                       itemBuilder: (_, index) {
                         final slide = bannerGridSlides[index];
                         final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
                         return LayoutBuilder(builder: (context, constraints) {
+                          final mediaHeight = designerBannerGridChildExtent(
+                            height,
+                            constraints.maxHeight,
+                          );
                           final mediaWidth = designerBannerGridChildWidth(
                             availableWidth: constraints.maxWidth,
-                            mediaHeight: bannerGridRowExtent,
+                            mediaHeight: mediaHeight,
                             aspectRatio: bannerGridAspect,
                             widthFactor: renderSpec.widthFactor,
                             maxCrossAxisExtent: maxChildWidth,
@@ -3407,17 +3419,15 @@ class RecentlyViewedPage extends StatelessWidget {
                                 // cropped image bottoms and unstable row geometry.
                                 child: SizedBox(
                                   width: mediaWidth,
-                                  height: bannerGridRowExtent,
+                                  height: mediaHeight,
                                   child: url.isEmpty
                                       ? const ColoredBox(color: Color(0xFFEDEAF2), child: Icon(Icons.image_outlined))
-                                      : Image.network(
-                                          url,
-                                          width: double.infinity,
-                                          height: double.infinity,
-                                          fit: BoxFit.cover,
-                                          cacheWidth: imageCacheWidth,
-                                          gaplessPlayback: true,
-                                          errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                                      : DesignerBannerMedia(
+                                          url: url,
+                                          mediaType: (slide['media_type'] ?? slide['type'] ?? 'image').toString(),
+                                          fit: (slide['fit'] ?? config['image_fit'] ?? 'contain').toString(),
+                                          autoplay: slide['autoplay'] == true || config['autoplay_video'] == true,
+                                          loop: slide['loop'] != false,
                                         ),
                                 ),
                               ),
@@ -4569,9 +4579,17 @@ class RecentlyViewedPage extends StatelessWidget {
         // Keep the published Home grid identical to Designer preview. The
         // previous 1.2 multiplier inflated each row by 20%, creating large
         // blank bands between Shop The Look tiles after publish.
-        final bannerGridRowExtent = designerBannerGridChildExtent(height, bannerGridAspect);
+        final bannerGridContentWidth = (MediaQuery.of(context).size.width -
+                sectionMargin.horizontal - paddingLeft - paddingRight)
+            .clamp(40.0, MediaQuery.of(context).size.width).toDouble();
+        final bannerGridCardHeight = designerBannerGridCardExtent(
+          availableWidth: bannerGridContentWidth,
+          crossAxisCount: bannerGridColumns,
+          crossAxisSpacing: crossAxisGap,
+          aspectRatio: bannerGridAspect,
+        );
         final bannerGridRows = (bannerGridSlides.length / bannerGridColumns).ceil().clamp(1, 40);
-        final bannerGridHeight = bannerGridRowExtent * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
+        final bannerGridHeight = bannerGridCardHeight * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
         final sectionWidthFactor = bannerGrid ? 1.0 : renderSpec.widthFactor;
         return Align(
           alignment: designerSectionAlignment(config['alignment']),
@@ -4606,15 +4624,19 @@ class RecentlyViewedPage extends StatelessWidget {
                         crossAxisCount: bannerGridColumns,
                         crossAxisSpacing: crossAxisGap,
                         mainAxisSpacing: mainAxisGap,
-                        mainAxisExtent: bannerGridRowExtent,
+                        childAspectRatio: bannerGridAspect,
                       ),
                       itemBuilder: (_, index) {
                         final slide = bannerGridSlides[index];
                         final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
                         return LayoutBuilder(builder: (context, constraints) {
+                          final mediaHeight = designerBannerGridChildExtent(
+                            height,
+                            constraints.maxHeight,
+                          );
                           final mediaWidth = designerBannerGridChildWidth(
                             availableWidth: constraints.maxWidth,
-                            mediaHeight: bannerGridRowExtent,
+                            mediaHeight: mediaHeight,
                             aspectRatio: bannerGridAspect,
                             widthFactor: renderSpec.widthFactor,
                             maxCrossAxisExtent: maxChildWidth,
@@ -4634,17 +4656,15 @@ class RecentlyViewedPage extends StatelessWidget {
                                 // cropped image bottoms and unstable row geometry.
                                 child: SizedBox(
                                   width: mediaWidth,
-                                  height: bannerGridRowExtent,
+                                  height: mediaHeight,
                                   child: url.isEmpty
                                       ? const ColoredBox(color: Color(0xFFEDEAF2), child: Icon(Icons.image_outlined))
-                                      : Image.network(
-                                          url,
-                                          width: double.infinity,
-                                          height: double.infinity,
-                                          fit: BoxFit.cover,
-                                          cacheWidth: imageCacheWidth,
-                                          gaplessPlayback: true,
-                                          errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                                      : DesignerBannerMedia(
+                                          url: url,
+                                          mediaType: (slide['media_type'] ?? slide['type'] ?? 'image').toString(),
+                                          fit: (slide['fit'] ?? config['image_fit'] ?? 'contain').toString(),
+                                          autoplay: slide['autoplay'] == true || config['autoplay_video'] == true,
+                                          loop: slide['loop'] != false,
                                         ),
                                 ),
                               ),
@@ -5798,9 +5818,17 @@ class RecentlyViewedPage extends StatelessWidget {
         // Keep the published Home grid identical to Designer preview. The
         // previous 1.2 multiplier inflated each row by 20%, creating large
         // blank bands between Shop The Look tiles after publish.
-        final bannerGridRowExtent = designerBannerGridChildExtent(height, bannerGridAspect);
+        final bannerGridContentWidth = (MediaQuery.of(context).size.width -
+                sectionMargin.horizontal - paddingLeft - paddingRight)
+            .clamp(40.0, MediaQuery.of(context).size.width).toDouble();
+        final bannerGridCardHeight = designerBannerGridCardExtent(
+          availableWidth: bannerGridContentWidth,
+          crossAxisCount: bannerGridColumns,
+          crossAxisSpacing: crossAxisGap,
+          aspectRatio: bannerGridAspect,
+        );
         final bannerGridRows = (bannerGridSlides.length / bannerGridColumns).ceil().clamp(1, 40);
-        final bannerGridHeight = bannerGridRowExtent * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
+        final bannerGridHeight = bannerGridCardHeight * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
         final sectionWidthFactor = bannerGrid ? 1.0 : renderSpec.widthFactor;
         return Align(
           alignment: designerSectionAlignment(config['alignment']),
@@ -5835,15 +5863,19 @@ class RecentlyViewedPage extends StatelessWidget {
                         crossAxisCount: bannerGridColumns,
                         crossAxisSpacing: crossAxisGap,
                         mainAxisSpacing: mainAxisGap,
-                        mainAxisExtent: bannerGridRowExtent,
+                        childAspectRatio: bannerGridAspect,
                       ),
                       itemBuilder: (_, index) {
                         final slide = bannerGridSlides[index];
                         final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
                         return LayoutBuilder(builder: (context, constraints) {
+                          final mediaHeight = designerBannerGridChildExtent(
+                            height,
+                            constraints.maxHeight,
+                          );
                           final mediaWidth = designerBannerGridChildWidth(
                             availableWidth: constraints.maxWidth,
-                            mediaHeight: bannerGridRowExtent,
+                            mediaHeight: mediaHeight,
                             aspectRatio: bannerGridAspect,
                             widthFactor: renderSpec.widthFactor,
                             maxCrossAxisExtent: maxChildWidth,
@@ -5863,17 +5895,15 @@ class RecentlyViewedPage extends StatelessWidget {
                                 // cropped image bottoms and unstable row geometry.
                                 child: SizedBox(
                                   width: mediaWidth,
-                                  height: bannerGridRowExtent,
+                                  height: mediaHeight,
                                   child: url.isEmpty
                                       ? const ColoredBox(color: Color(0xFFEDEAF2), child: Icon(Icons.image_outlined))
-                                      : Image.network(
-                                          url,
-                                          width: double.infinity,
-                                          height: double.infinity,
-                                          fit: BoxFit.cover,
-                                          cacheWidth: imageCacheWidth,
-                                          gaplessPlayback: true,
-                                          errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                                      : DesignerBannerMedia(
+                                          url: url,
+                                          mediaType: (slide['media_type'] ?? slide['type'] ?? 'image').toString(),
+                                          fit: (slide['fit'] ?? config['image_fit'] ?? 'contain').toString(),
+                                          autoplay: slide['autoplay'] == true || config['autoplay_video'] == true,
+                                          loop: slide['loop'] != false,
                                         ),
                                 ),
                               ),
