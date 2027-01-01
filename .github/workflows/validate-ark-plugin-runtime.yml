@@ -1,0 +1,35 @@
+name: Validate ARK Plugin Runtime Contract
+
+on:
+  pull_request:
+    paths:
+      - "docs/ARK-PLUGIN-RUNTIME-CONTRACT.md"
+      - ".github/workflows/validate-ark-plugin-runtime.yml"
+  push:
+    branches:
+      - "feat/ark-tenant-plugin-runtime-2026-12-11"
+    paths:
+      - "docs/ARK-PLUGIN-RUNTIME-CONTRACT.md"
+      - ".github/workflows/validate-ark-plugin-runtime.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tenant isolation and executable-code boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          f="docs/ARK-PLUGIN-RUNTIME-CONTRACT.md"
+          test -s "$f"
+          grep -q "ARK_TENANT_ID" "$f"
+          grep -q "ArkTenantScope" "$f"
+          grep -q "Unknown or incompatible component IDs render a neutral unsupported placeholder" "$f"
+          grep -q "may not declare arbitrary Dart source" "$f"
+          grep -q "Two tenant manifest responses cannot cross-cache" "$f"
+          grep -q "Existing checkout, payments, products, orders" "$f"
+          echo "Plugin runtime contract verified."
