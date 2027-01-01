@@ -940,6 +940,43 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     await _persist();
   }
 
+  dynamic _removeDeletedPageReferences(dynamic value, String pageKey) {
+    if (value is List) {
+      return value.map((entry) => _removeDeletedPageReferences(entry, pageKey)).toList();
+    }
+    if (value is! Map) return value;
+    final result = <String, dynamic>{};
+    for (final entry in value.entries) {
+      final key = entry.key.toString();
+      final nested = entry.value;
+      if (key == 'visible_pages') {
+        if (nested is Map) {
+          final visibility = Map<String, dynamic>.from(nested);
+          visibility.remove(pageKey);
+          result[key] = visibility;
+          continue;
+        }
+        if (nested is List) {
+          result[key] = nested.where((item) => item.toString() != pageKey).toList();
+          continue;
+        }
+      }
+      if (key == 'link_value' || key == 'target_page' || key == 'destination') {
+        final target = nested?.toString() ?? '';
+        if (target == pageKey) {
+          result[key] = 'home';
+          continue;
+        }
+        if (target == 'page:$pageKey') {
+          result[key] = 'page:home';
+          continue;
+        }
+      }
+      result[key] = _removeDeletedPageReferences(nested, pageKey);
+    }
+    return result;
+  }
+
   Future<void> _deleteCustomPage(String title) async {
     final pageKey = _customPageKeyForTitle(title);
     if (pageKey == null) return;
@@ -952,44 +989,35 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       ],
     ));
     if (confirmed != true || !mounted) return;
-    final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map);
-    configPages.remove(pageKey);
-    // Remove stale custom-page visibility and destinations from every
-    // persisted surface before saving; otherwise a deleted page can survive
-    // in App Bar settings and cause WordPress publish/read-back mismatches.
-    final defaultHeading = wordpressConfig['default_heading'];
-    if (defaultHeading is Map) {
-      final heading = Map<String, dynamic>.from(defaultHeading);
-      if (heading['visible_pages'] is List) {
-        heading['visible_pages'] = (heading['visible_pages'] as List)
-            .where((value) => value.toString() != pageKey).toList();
-      }
-      wordpressConfig['default_heading'] = heading;
-    }
-    for (final pageEntry in configPages.entries.toList()) {
-      if (pageEntry.value is! Map) continue;
-      final page = Map<String, dynamic>.from(pageEntry.value as Map);
-      final headingValue = page['heading_settings'];
-      if (headingValue is Map) {
-        final heading = Map<String, dynamic>.from(headingValue);
-        if (heading['visible_pages'] is List) {
-          heading['visible_pages'] = (heading['visible_pages'] as List)
-              .where((value) => value.toString() != pageKey).toList();
-        }
-        page['heading_settings'] = heading;
-      }
-      configPages[pageEntry.key] = page;
-    }
+    final currentPages = wordpressConfig['pages'] is Map
+        ? Map<String, dynamic>.from(wordpressConfig['pages'] as Map)
+        : <String, dynamic>{};
+    currentPages.remove(pageKey);
+    final configPages = _removeDeletedPageReferences(currentPages, pageKey) as Map<String, dynamic>;
+
+    // Clean every persisted destination surface in one pass. A deleted page
+    // must not remain in App Bar visibility, menu actions, Navigation Bar,
+    // FABs, child-card links, or another page's heading settings.
+    final nextAppBar = _removeDeletedPageReferences(appBarConfig.toJson(), pageKey)
+        as Map<String, dynamic>;
+    final nextNavigation = _removeDeletedPageReferences(navigationConfig.toJson(), pageKey)
+        as Map<String, dynamic>;
+    final nextFloating = _removeDeletedPageReferences(floatingActions, pageKey)
+        as Map<String, dynamic>;
+
     setState(() {
       wordpressConfig['pages'] = configPages;
+      wordpressConfig['app_bar'] = nextAppBar;
+      wordpressConfig['navigation_bar'] = nextNavigation;
+      wordpressConfig['floating_actions'] = nextFloating;
+      appBarConfig = DesignerAppBarConfig(json: nextAppBar);
+      navigationConfig = DesignerNavigationConfig.fromJson(nextNavigation);
+      floatingActions = nextFloating;
       _customPages.remove(title);
       pages.remove(title);
       if (selectedPage == title) {
         selectedPage = 'Home';
         selectedId = pages['Home']?.firstOrNull?.id;
-      }
-      for (final entry in floatingActions.values.whereType<Map>()) {
-        if (entry['link_value'] == 'page:$pageKey') entry['link_value'] = 'page:home';
       }
     });
     await _persist();
