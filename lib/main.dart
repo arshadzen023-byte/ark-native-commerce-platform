@@ -1052,6 +1052,41 @@ class _StoreHomeState extends State<StoreHome> {
     ));
   }
 
+  Future<void> _openCustomDesignerPage(String pageKey) async {
+    var rawPages = designerConfig['pages'];
+    var rawPage = rawPages is Map ? rawPages[pageKey] : null;
+    if (rawPage is! Map) {
+      await _loadDesignerConfig();
+      rawPages = designerConfig['pages'];
+      rawPage = rawPages is Map ? rawPages[pageKey] : null;
+    }
+    if (rawPage is! Map || !mounted) return;
+    final page = Map<String, dynamic>.from(rawPage);
+    final sections = page['sections'] is List
+        ? (page['sections'] as List)
+            .whereType<Map>()
+            .where((section) => section['visible'] != false && section['enabled'] != false)
+            .map((section) => Map<String, dynamic>.from(section))
+            .toList(growable: false)
+        : <Map<String, dynamic>>[];
+    await Navigator.of(context).push(MaterialPageRoute(
+      settings: RouteSettings(name: '/designer/$pageKey'),
+      builder: (_) => _ArkCustomDesignerPage(
+        title: (page['title'] ?? 'Page').toString(),
+        description: (page['description'] ?? '').toString(),
+        sections: sections,
+        pageKey: pageKey,
+        backgroundColor: (page['background_color'] ?? '').toString(),
+        backgroundImageUrl: (page['background_image_url'] ?? '').toString(),
+        backgroundVideoUrl: (page['background_video_url'] ?? '').toString(),
+        appBar: _buildConfiguredAppBar(pageKey),
+        floatingActionButton: _buildDesignerFloatingAction(pageKey),
+        bottomNavigationBar: _buildDesignerBottomNavigation(),
+        sectionBuilder: (section) => _designerSection(section, pageKey: pageKey),
+      ),
+    ));
+  }
+
   Future<void> _openAppBarCustomAction(Map<String, dynamic> action) async {
     final type = (action['link_type'] ?? 'page').toString();
     final target = (action['link_value'] ?? '').toString().trim();
@@ -3257,4 +3292,65 @@ class RecentlyViewedPage extends StatelessWidget {
           },
         ),
   );
+}
+
+class _ArkCustomDesignerPage extends StatelessWidget {
+  const _ArkCustomDesignerPage({
+    required this.title,
+    required this.description,
+    required this.sections,
+    required this.pageKey,
+    required this.backgroundColor,
+    required this.backgroundImageUrl,
+    required this.backgroundVideoUrl,
+    required this.appBar,
+    required this.floatingActionButton,
+    required this.bottomNavigationBar,
+    required this.sectionBuilder,
+  });
+
+  final String title;
+  final String description;
+  final List<Map<String, dynamic>> sections;
+  final String pageKey;
+  final String backgroundColor;
+  final String backgroundImageUrl;
+  final String backgroundVideoUrl;
+  final PreferredSizeWidget appBar;
+  final Widget? floatingActionButton;
+  final Widget? bottomNavigationBar;
+  final Widget Function(Map<String, dynamic>) sectionBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = DesignerAppBarConfig.color(
+      backgroundColor.isEmpty ? '#FFFFFF' : backgroundColor,
+      fallback: Theme.of(context).scaffoldBackgroundColor,
+    );
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: appBar,
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          image: backgroundImageUrl.isNotEmpty
+              ? DecorationImage(image: NetworkImage(backgroundImageUrl), fit: BoxFit.cover)
+              : null,
+        ),
+        child: ListView(
+          key: PageStorageKey<String>('designer-page-$pageKey'),
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            if (description.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Text(description),
+              ),
+            ...sections.map(sectionBuilder),
+          ],
+        ),
+      ),
+      floatingActionButton: floatingActionButton,
+      bottomNavigationBar: bottomNavigationBar,
+    );
+  }
 }
