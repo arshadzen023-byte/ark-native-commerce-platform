@@ -2067,10 +2067,12 @@ class _StoreHomeState extends State<StoreHome> {
       final sectionMargin = margin;
       final normalizedInline = inlineChildren.whereType<Map>().map((slide) {
         final item = Map<String, dynamic>.from(slide);
-        item['image_url'] = item['image_url'] ?? item['source_url'] ?? item['url'] ?? '';
+        // WordPress video children intentionally keep image_url empty.
+        // Resolve the media URL from the explicit video_url contract too.
+        item['image_url'] = designerChildMediaUrl(item);
         return item;
       }).where((slide) => slide['active'] != false &&
-          (slide['image_url'] ?? '').toString().trim().isNotEmpty).toList();
+          designerChildMediaUrl(slide).isNotEmpty).toList();
 
       Widget renderCarousel(List<Map<String, dynamic>> slides, Map<String, dynamic> settings) {
         final renderSpec = DesignerLayoutSpec.fromMap(settings.isEmpty ? config : {...config, ...settings});
