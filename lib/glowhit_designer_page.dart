@@ -3131,61 +3131,101 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final slides = imageChildren.isEmpty ? <Map<String, dynamic>>[{'image_url': '', 'title': ''}] : imageChildren;
       if (isSlider) {
         content = LayoutBuilder(builder: (context, constraints) {
-          final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-          return Align(alignment: Alignment.centerLeft, child: SizedBox(
-            width: childWidth,
-            height: height.clamp(40, 500).toDouble(),
+          final availableWidth = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : MediaQuery.of(context).size.width;
+          final viewFraction = ((properties['view_fraction'] as num?)?.toDouble() ?? .9)
+              .clamp(.4, 1.0).toDouble();
+          final cardWidth = (availableWidth * viewFraction)
+              .clamp(40.0, maxChildWidth).toDouble();
+          final slotHeight = designerBannerGridChildExtent(
+            cardWidth, layoutSpec.crossAspectRatio,
+          );
+          final mediaHeight = designerBannerMediaExtent(height, slotHeight);
+          return SizedBox(
+            width: availableWidth,
+            height: slotHeight,
             child: ArkDesignerBannerCarousel(
-          slides: slides,
-          height: height.clamp(40, 500).toDouble(),
-          radius: radius,
-          autoplay: properties['autoplay'] != false,
-          interval: Duration(milliseconds: (((properties['autoplay_seconds'] as num?)?.toDouble() ?? 4) * 1000).round().clamp(1000, 30000).toInt()),
-          pauseOnInteraction: properties['pause'] != false,
-          showDots: properties['dots'] != false && properties['control'] != false,
-          showArrows: properties['arrows'] == true && properties['control'] != false,
-          fade: properties['fade'] == true,
-          viewFraction: ((properties['view_fraction'] as num?)?.toDouble() ?? .9).clamp(.4, 1).toDouble(),
-          elevation: childElevation.clamp(0, 20).toDouble(),
-          onTap: onEdit,
-        )));
+              slides: slides,
+              height: slotHeight,
+              mediaHeight: mediaHeight,
+              mediaWidthFactor: layoutSpec.widthFactor,
+              cardBackground: _color((properties['card_background'] ?? '#FFFFFF').toString()),
+              radius: radius,
+              autoplay: properties['autoplay'] != false,
+              interval: Duration(milliseconds: (((properties['autoplay_seconds'] as num?)?.toDouble() ?? 4) * 1000).round().clamp(1000, 30000).toInt()),
+              pauseOnInteraction: properties['pause'] != false,
+              showDots: properties['dots'] != false && properties['control'] != false,
+              showArrows: properties['arrows'] == true && properties['control'] != false,
+              fade: properties['fade'] == true,
+              viewFraction: viewFraction,
+              elevation: childElevation.clamp(0, 40).toDouble(),
+              onTap: onEdit,
+            ),
+          );
         });
-      } else if (isScroll) {
-        content = LayoutBuilder(builder: (context, constraints) => SizedBox(
-          height: height.clamp(40, 500).toDouble(),
-          child: ListView.separated(
-            scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
-            itemCount: slides.length,
-            separatorBuilder: (_, __) => layoutSpec.horizontal
-                ? SizedBox(width: gap)
-                : SizedBox(height: mainGap),
-            itemBuilder: (_, index) => imageTile(
-              slides[index],
-              tileWidth: layoutSpec.childTileWidthFor(
-                constraints.maxWidth,
-                fallbackMaxCrossAxisExtent: maxChildWidth,
+      } else if (isScroll || isList) {
+        content = LayoutBuilder(builder: (context, constraints) {
+          final availableWidth = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : MediaQuery.of(context).size.width;
+          final slotWidth = (layoutSpec.maxCrossAxisExtent ?? availableWidth)
+              .clamp(40.0, availableWidth).toDouble();
+          final childWidth = layoutSpec.childTileWidthFor(
+            slotWidth,
+            fallbackMaxCrossAxisExtent: maxChildWidth,
+          );
+          final slotHeight = designerBannerGridChildExtent(
+            slotWidth, layoutSpec.crossAspectRatio,
+          );
+          final mediaHeight = designerBannerMediaExtent(height, slotHeight);
+          Widget buildBannerCard(Map<String, dynamic> slide) => Material(
+            elevation: childElevation.clamp(0, 40).toDouble(),
+            color: _color((properties['card_background'] ?? '#FFFFFF').toString()),
+            borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+            clipBehavior: Clip.antiAlias,
+            child: SizedBox(
+              width: slotWidth,
+              height: slotHeight,
+              child: Center(
+                child: imageTile(
+                  slide,
+                  tileWidth: childWidth,
+                  tileHeight: mediaHeight,
+                ),
               ),
             ),
-          ),
-        ));
-      } else if (isList) {
-        content = LayoutBuilder(builder: (context, constraints) => SizedBox(
-          height: (height.clamp(40, 500) * slides.length +
-              mainGap * (slides.length > 0 ? slides.length - 1 : 0)).clamp(40, 7200).toDouble(),
-          child: ListView.separated(
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: slides.length,
-            separatorBuilder: (_, __) => SizedBox(height: mainGap),
-            itemBuilder: (_, index) => Align(
-              alignment: Alignment.centerLeft,
-              child: SizedBox(
-                width: layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth),
-                height: height.clamp(40, 500).toDouble(),
-                child: imageTile(slides[index]),
+          );
+          if (isList) {
+            final totalHeight = slotHeight * slides.length +
+                mainGap * (slides.length > 0 ? slides.length - 1 : 0);
+            return SizedBox(
+              height: totalHeight,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: slides.asMap().entries.map((entry) => Padding(
+                  padding: EdgeInsets.only(
+                    bottom: entry.key == slides.length - 1 ? 0 : mainGap,
+                  ),
+                  child: buildBannerCard(entry.value),
+                )).toList(),
               ),
+            );
+          }
+          final horizontal = layoutSpec.horizontal;
+          return SizedBox(
+            height: slotHeight,
+            child: ListView.separated(
+              scrollDirection: horizontal ? Axis.horizontal : Axis.vertical,
+              padding: EdgeInsets.zero,
+              itemCount: slides.length,
+              separatorBuilder: (_, __) => horizontal
+                  ? SizedBox(width: gap)
+                  : SizedBox(height: mainGap),
+              itemBuilder: (_, index) => buildBannerCard(slides[index]),
             ),
-          ),
-        ));
+          );
+        });
       } else {
         final shown = slides.take(previewLimit).toList();
         final bannerAspect = layoutSpec.crossAspectRatio.clamp(.4, 3).toDouble();
