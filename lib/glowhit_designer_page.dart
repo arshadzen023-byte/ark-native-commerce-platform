@@ -3835,7 +3835,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                 for (final page in _customPages)
                   DropdownMenuItem(value: page, child: Text(page)),
               ],
-              onChanged: (value) {\n                if (value == '__add_custom_page__') { _addCustomPage(); } else { _selectPage(value); }\n              },
+              onChanged: (value) {
+                if (value == '__add_custom_page__') {
+                  _addCustomPage();
+                } else if (value != null) {
+                  _selectPage(value);
+                }
+              },
             )),
             const SizedBox(width: 8),
             IconButton.filledTonal(
