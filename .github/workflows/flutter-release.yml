@@ -351,23 +351,30 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
           candidates = [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")]
           gradle = next((p for p in candidates if p.is_file()), None)
           if gradle is None:
               raise SystemExit("Android app Gradle file is missing.")
-          source = gradle.read_text(encoding="utf-8")
-          if gradle.suffix == ".kts":
-              source, compile_count = re.subn(r'(?m)^\\s*compileSdk\\s*=\\s*[^\\n]+', '    compileSdk = 36', source, count=1)
-              source, min_count = re.subn(r'(?m)^\\s*minSdk\\s*=\\s*[^\\n]+', '        minSdk = 24', source, count=1)
-          else:
-              source, compile_count = re.subn(r'(?m)^\\s*compileSdkVersion\\s+[^\\n]+', '    compileSdkVersion 36', source, count=1)
-              source, min_count = re.subn(r'(?m)^\\s*minSdkVersion\\s+[^\\n]+', '        minSdkVersion 24', source, count=1)
-          if compile_count != 1:
-              raise SystemExit("Could not safely set Android compileSdk to 36.")
-          if min_count != 1:
-              raise SystemExit("Could not safely set Android minSdk to 24 for video_player.")
-          gradle.write_text(source, encoding="utf-8")
+          kotlin_dsl = gradle.suffix == ".kts"
+          lines = gradle.read_text(encoding="utf-8").splitlines()
+          compile_key = "compileSdk =" if kotlin_dsl else "compileSdkVersion "
+          min_key = "minSdk =" if kotlin_dsl else "minSdkVersion "
+          compile_found = False
+          min_found = False
+          for index, line in enumerate(lines):
+              stripped = line.strip()
+              indent = line[:len(line) - len(line.lstrip())]
+              if not compile_found and stripped.startswith(compile_key):
+                  lines[index] = indent + ("compileSdk = 36" if kotlin_dsl else "compileSdkVersion 36")
+                  compile_found = True
+              elif not min_found and stripped.startswith(min_key):
+                  lines[index] = indent + ("minSdk = 24" if kotlin_dsl else "minSdkVersion 24")
+                  min_found = True
+          if not compile_found:
+              raise SystemExit("Could not safely set Android compile SDK to 36.")
+          if not min_found:
+              raise SystemExit("Could not safely set Android min SDK to 24 for video_player.")
+          gradle.write_text("\n".join(lines) + "\n", encoding="utf-8")
           print("compileSdk set to 36 and minSdk set to 24 (Android 7.0+).")
           PY
 
