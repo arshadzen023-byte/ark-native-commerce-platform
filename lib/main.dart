@@ -2810,7 +2810,7 @@ class _StoreHomeState extends State<StoreHome> {
             )),
           if (sectionWidgets.isEmpty && !designerConfigLoading)
             const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('No components on this page.'))),
-          const SliverToBoxAdapter(child: SizedBox(height: 20)),
+          const SliverToBoxAdapter(child: SizedBox(height: 96)), // Scroll clearance for the bottom navigation and Floating Action Button.
         ],
       ),
     );
@@ -4070,7 +4070,7 @@ class RecentlyViewedPage extends StatelessWidget {
             )),
           if (sectionWidgets.isEmpty && !designerConfigLoading)
             const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('No components on this page.'))),
-          const SliverToBoxAdapter(child: SizedBox(height: 20)),
+          const SliverToBoxAdapter(child: SizedBox(height: 96)), // Scroll clearance for the bottom navigation and Floating Action Button.
         ],
       ),
     );
@@ -5328,7 +5328,7 @@ class RecentlyViewedPage extends StatelessWidget {
             )),
           if (sectionWidgets.isEmpty && !designerConfigLoading)
             const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('No components on this page.'))),
-          const SliverToBoxAdapter(child: SizedBox(height: 20)),
+          const SliverToBoxAdapter(child: SizedBox(height: 96)), // Scroll clearance for the bottom navigation and Floating Action Button.
         ],
       ),
     );
@@ -6588,7 +6588,7 @@ class RecentlyViewedPage extends StatelessWidget {
             )),
           if (sectionWidgets.isEmpty && !designerConfigLoading)
             const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('No components on this page.'))),
-          const SliverToBoxAdapter(child: SizedBox(height: 20)),
+          const SliverToBoxAdapter(child: SizedBox(height: 96)), // Scroll clearance for the bottom navigation and Floating Action Button.
         ],
       ),
     );
