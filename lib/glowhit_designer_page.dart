@@ -2754,15 +2754,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final titleColor = _color((properties['title_color'] ?? properties['text_color'] ?? '#24212B').toString());
     final rawChildren = properties['children'] is List ? properties['children'] as List : const <dynamic>[];
     final activeChildren = rawChildren.where((child) => child is Map && child['active'] != false).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    final imageChildren = activeChildren.where((child) {
-      final kind = (child['type'] ?? child['media_type'] ?? child['mime_type'] ?? 'image').toString().toLowerCase();
-      final url = <dynamic>[
-        child['media_url'], child['video_url'], child['image_url'],
-        child['source_url'], child['url'], child['src'],
-      ].map((value) => (value ?? '').toString().trim())
-          .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-      final isVideo = kind == 'video' || kind.startsWith('video/') ||
-          RegExp(r'\.(mp4|m4v|mov|webm)(?:[?#].*)?
+    final imageChildren = activeChildren
+        .map(normalizeDesignerBannerMedia)
+        .where((child) =>
+            child['active'] != false &&
+            const ['image', 'video'].contains(child['media_type']) &&
+            (child['media_url'] ?? '').toString().trim().isNotEmpty)
+        .toList();
     final fallbackImage = (properties['image_url'] ?? properties['background_image_url'] ?? '').toString();
     if (imageChildren.isEmpty && fallbackImage.isNotEmpty) {
       imageChildren.add({'image_url': fallbackImage, 'title': component.title, 'active': true});
@@ -18106,15 +18104,13 @@ class _DesignerReorderPage extends StatelessWidget {
     final titleColor = _color((properties['title_color'] ?? properties['text_color'] ?? '#24212B').toString());
     final rawChildren = properties['children'] is List ? properties['children'] as List : const <dynamic>[];
     final activeChildren = rawChildren.where((child) => child is Map && child['active'] != false).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    final imageChildren = activeChildren.where((child) {
-      final kind = (child['type'] ?? child['media_type'] ?? child['mime_type'] ?? 'image').toString().toLowerCase();
-      final url = <dynamic>[
-        child['media_url'], child['video_url'], child['image_url'],
-        child['source_url'], child['url'], child['src'],
-      ].map((value) => (value ?? '').toString().trim())
-          .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-      final isVideo = kind == 'video' || kind.startsWith('video/') ||
-          RegExp(r'\.(mp4|m4v|mov|webm)(?:[?#].*)?
+    final imageChildren = activeChildren
+        .map(normalizeDesignerBannerMedia)
+        .where((child) =>
+            child['active'] != false &&
+            const ['image', 'video'].contains(child['media_type']) &&
+            (child['media_url'] ?? '').toString().trim().isNotEmpty)
+        .toList();
     final fallbackImage = (properties['image_url'] ?? properties['background_image_url'] ?? '').toString();
     if (imageChildren.isEmpty && fallbackImage.isNotEmpty) {
       imageChildren.add({'image_url': fallbackImage, 'title': component.title, 'active': true});
