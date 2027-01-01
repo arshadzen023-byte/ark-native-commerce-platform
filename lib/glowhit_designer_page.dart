@@ -1121,20 +1121,41 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                     key: ValueKey(_customPageKeyForTitle(title) ?? title),
                     title: Text(title), subtitle: const Text('Page settings · App Bar · Navigation · Floating Button'),
                     leading: const Icon(Icons.drag_handle),
-                    trailing: Wrap(spacing: 0, children: [
-                      IconButton(tooltip: 'Edit title and description', icon: const Icon(Icons.edit_outlined),
-                        onPressed: () { Navigator.pop(sheetContext); _renameCustomPage(title); }),
-                      IconButton(tooltip: 'App Bar settings for this page', icon: const Icon(Icons.web_asset_outlined),
-                        onPressed: () { Navigator.pop(sheetContext); final key = _customPageKeyForTitle(title); if (key != null) _openAppBarBuilder(pageKey: key); }),
-                      IconButton(tooltip: 'Navigation settings for this page', icon: const Icon(Icons.navigation_outlined),
-                        onPressed: () { Navigator.pop(sheetContext); final key = _customPageKeyForTitle(title); if (key != null) _openNavigationBar(pageKey: key); }),
-                      IconButton(tooltip: 'Floating Button settings', icon: const Icon(Icons.add_circle_outline),
-                        onPressed: () { Navigator.pop(sheetContext); _openFloatingActionPages(); }),
-                      IconButton(tooltip: 'Duplicate', icon: const Icon(Icons.copy_outlined),
-                        onPressed: () { Navigator.pop(sheetContext); _duplicateCustomPage(title); }),
-                      IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline),
-                        onPressed: () { Navigator.pop(sheetContext); _deleteCustomPage(title); }),
-                    ]),
+                    trailing: PopupMenuButton<String>(
+                      tooltip: 'Page settings and actions',
+                      onSelected: (action) {
+                        Navigator.pop(sheetContext);
+                        final key = _customPageKeyForTitle(title);
+                        switch (action) {
+                          case 'edit':
+                            _renameCustomPage(title);
+                            break;
+                          case 'app_bar':
+                            if (key != null) _openAppBarBuilder(pageKey: key);
+                            break;
+                          case 'navigation':
+                            if (key != null) _openNavigationBar(pageKey: key);
+                            break;
+                          case 'floating':
+                            _openFloatingActionPages();
+                            break;
+                          case 'duplicate':
+                            _duplicateCustomPage(title);
+                            break;
+                          case 'delete':
+                            _deleteCustomPage(title);
+                            break;
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'edit', child: Text('Edit title & description')),
+                        PopupMenuItem(value: 'app_bar', child: Text('App Bar settings')),
+                        PopupMenuItem(value: 'navigation', child: Text('Navigation settings')),
+                        PopupMenuItem(value: 'floating', child: Text('Floating Button settings')),
+                        PopupMenuItem(value: 'duplicate', child: Text('Duplicate page')),
+                        PopupMenuItem(value: 'delete', child: Text('Delete page')),
+                      ],
+                    ),
                     onTap: () { Navigator.pop(sheetContext); _selectPage(title); },
                   ),
               ],
