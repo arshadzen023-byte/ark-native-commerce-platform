@@ -3650,8 +3650,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width - 24;
         final sectionAvailableWidth = (availableWidth - margin.horizontal).clamp(0, availableWidth).toDouble();
-        // Width controls the complete component shell on every page. Child
-        // Max Cross Axis Extent remains an independent per-item constraint.
+        // Keep the outer component/card shell at full available width.
+        // Banner Width is applied only to the child image/video media.
         final sectionWidth = sectionAvailableWidth;
         final sectionAlignment = designerSectionAlignment(properties['alignment']);
         return Align(
@@ -6448,10 +6448,11 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     var red = initial.red;
     var green = initial.green;
     var blue = initial.blue;
-    String asHex() => '#'
-        '${red.toRadixString(16).padLeft(2, '0')}'
+    String asHex() => (
+        '#${red.toRadixString(16).padLeft(2, '0')}'
         '${green.toRadixString(16).padLeft(2, '0')}'
-        '${blue.toRadixString(16).padLeft(2, '0')}'.toUpperCase();
+        '${blue.toRadixString(16).padLeft(2, '0')}'
+      ).toUpperCase();
     final controller = TextEditingController(text: asHex());
     final selected = await showDialog<String>(
       context: context,
