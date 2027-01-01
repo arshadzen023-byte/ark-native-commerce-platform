@@ -1853,14 +1853,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     return null;
   }
 
-  /// Keep every configurable route aligned with the current custom-page registry.
-  /// The WordPress App Bar sanitizer only returns custom visible_pages keys that
-  /// still exist in pages; stale keys therefore create a false publish mismatch.
+  /// Remove stale custom-page destinations before saving any Designer snapshot.
   void _pruneStaleCustomPageReferences() {
     final rawPages = wordpressConfig['pages'];
     final pageMap = rawPages is Map ? rawPages : const {};
     final customPageKeys = pageMap.keys.map((key) => key.toString())
-        .where((key) => RegExp(r'^custom_[a-z0-9_]{1,40}    if (saving || publishing) return false;
+        .where((key) => RegExp(r'^custom_[a-z0-9_]{1,40}
+    if (saving || publishing) return false;
     setState(() { saving = !publish; publishing = publish; error = null; });
     try {
       final now = DateTime.now().toUtc().toIso8601String();
@@ -7014,7 +7013,8 @@ class _DesignerReorderPage extends StatelessWidget {
       final target = (value ?? '').toString().trim().replaceFirst(
         RegExp(r'^page:', caseSensitive: false), '',
       );
-      return RegExp(r'^custom_[a-z0-9_]{1,40}    if (saving || publishing) return false;
+      return RegExp(r'^custom_[a-z0-9_]{1,40}
+    if (saving || publishing) return false;
     setState(() { saving = !publish; publishing = publish; error = null; });
     try {
       final now = DateTime.now().toUtc().toIso8601String();
@@ -12168,8 +12168,7 @@ class _DesignerReorderPage extends StatelessWidget {
     final bar = appBarConfig.toJson();
     final visibility = bar['visible_pages'];
     if (visibility is Map) {
-      visibility.removeWhere((key, _) =>
-          isMissingCustomPage(key.toString()));
+      visibility.removeWhere((key, _) => isMissingCustomPage(key.toString()));
     } else if (visibility is List) {
       visibility.removeWhere(isMissingCustomPage);
     }
@@ -12177,9 +12176,7 @@ class _DesignerReorderPage extends StatelessWidget {
       final items = bar[listKey];
       if (items is! List) continue;
       for (final item in items.whereType<Map>()) {
-        if (isMissingCustomPage(item['link_value'])) {
-          item['link_value'] = 'home';
-        }
+        if (isMissingCustomPage(item['link_value'])) item['link_value'] = 'home';
       }
     }
     appBarConfig = DesignerAppBarConfig(json: bar);
@@ -12190,8 +12187,9 @@ class _DesignerReorderPage extends StatelessWidget {
         item.linkValue = '';
       }
     }
-    final staleFloatingKeys = floatingActions.keys.where(
-      (key) => RegExp(r'^custom_[a-z0-9_]{1,40}    if (saving || publishing) return false;
+    final staleFloatingKeys = floatingActions.keys.where((key) =>
+      RegExp(r'^custom_[a-z0-9_]{1,40}
+    if (saving || publishing) return false;
     setState(() { saving = !publish; publishing = publish; error = null; });
     try {
       final now = DateTime.now().toUtc().toIso8601String();
@@ -17339,7 +17337,7 @@ class _DesignerReorderPage extends StatelessWidget {
   );
 }
 ).hasMatch(key) &&
-          !customPageKeys.contains(key),
+      !customPageKeys.contains(key),
     ).toList();
     for (final key in staleFloatingKeys) {
       floatingActions.remove(key);
@@ -17348,7 +17346,6 @@ class _DesignerReorderPage extends StatelessWidget {
     wordpressConfig['navigation_bar'] = navigationConfig.toJson();
     wordpressConfig['floating_actions'] = floatingActions;
   }
-
   Future<bool> _persist({bool publish = false}) async {
     if (saving || publishing) return false;
     setState(() { saving = !publish; publishing = publish; error = null; });
