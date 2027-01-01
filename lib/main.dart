@@ -2324,7 +2324,7 @@ class _StoreHomeState extends State<StoreHome> {
                           showArrows: config['control'] != false && config['show_arrows'] == true,
                           fade: config['transition'] == 'fade',
                           viewFraction: carouselFraction,
-                          elevation: childElevation.clamp(0, 12).toDouble(),
+                          elevation: childElevation.clamp(0, 40).toDouble(),
                           titleAlignment: titleAlignment,
                           titleFontSize: (config['title_font_size'] as num?)?.toDouble() ?? 16,
                           titleFontWeight: (config['title_font_weight'] ?? 'bold') == 'normal'
@@ -2862,6 +2862,10 @@ class _StoreHomeState extends State<StoreHome> {
     }
     if (link == 'page') {
       final pageKey = item.linkValue.trim().replaceFirst(RegExp(r'^page:'), '');
+      if (pageKey.startsWith('custom_')) {
+        await _openCustomDesignerPage(pageKey);
+        return;
+      }
       final pages = designerConfig['pages'];
       final pageData = pages is Map ? pages[pageKey] : null;
       if (pageKey.isEmpty || pageData is! Map) {
