@@ -637,17 +637,23 @@ class DesignerComponent {
             final attachmentId = rawId is num
                 ? rawId.toInt()
                 : int.tryParse((rawId ?? '').toString()) ?? 0;
-            dynamic rawImage = child['image_url'] ??
+            dynamic rawImage = child['media_url'] ??
+                child['video_url'] ??
+                child['image_url'] ??
                 child['source_url'] ??
                 child['url'] ??
                 child['src'] ??
+                mediaMap['media_url'] ??
+                mediaMap['video_url'] ??
                 mediaMap['image_url'] ??
                 mediaMap['source_url'] ??
                 mediaMap['url'] ??
                 mediaMap['src'] ??
                 (nestedMedia is String ? nestedMedia : '');
             if (rawImage is Map) {
-              rawImage = rawImage['image_url'] ??
+              rawImage = rawImage['media_url'] ??
+                  rawImage['video_url'] ??
+                  rawImage['image_url'] ??
                   rawImage['source_url'] ??
                   rawImage['url'] ??
                   rawImage['src'] ??
@@ -659,11 +665,13 @@ class DesignerComponent {
             return <String, dynamic>{
               ...child,
               'type': kind,
+              'media_type': kind,
               'attachment_id': attachmentId,
-              // WordPress SQL slider persistence expects image_url. Normalize
-              // source_url/url/src aliases here instead of dropping a selected
-              // Media Library image during publish.
+              // WordPress SQL slider persistence expects image_url for images;
+              // video children keep video_url/media_url and source_url separately.
               'image_url': kind == 'image' ? imageUrl : '',
+              'video_url': kind == 'video' ? imageUrl : '',
+              'media_url': imageUrl,
               'source_url': imageUrl,
               'title': (child['title'] ?? '').toString().trim(),
               'active': child['active'] != false,
