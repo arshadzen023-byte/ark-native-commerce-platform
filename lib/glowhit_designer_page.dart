@@ -6449,6 +6449,13 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     _change('children', rows);
   }
 
+  Color _color(String hex) {
+    final raw = hex.trim().replaceFirst('#', '');
+    final parsed = int.tryParse(raw, radix: 16);
+    if (parsed == null) return const Color(0xFFF0ECF8);
+    return Color(raw.length == 8 ? parsed : (0xFF000000 | parsed));
+  }
+
   Future<void> _pickCustomColor(String key) async {
     final initial = _color((item.properties[key] ?? '#FFFFFF').toString());
     var red = initial.red;
