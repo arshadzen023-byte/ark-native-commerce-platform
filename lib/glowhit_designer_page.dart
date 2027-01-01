@@ -6871,7 +6871,7 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
   @override
   void dispose() { title.dispose(); super.dispose(); }
 
-  Future<void> _selectImage() async {
+  Future<void> _selectMedia() async {
     if (selectingImage) return;
     setState(() => selectingImage = true);
     try {
@@ -6879,16 +6879,20 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
       if (!mounted || media == null) return;
       final url = (media['source_url'] ?? '').toString().trim();
       if (url.isEmpty) return;
+      final mime = (media['mime_type'] ?? '').toString().toLowerCase();
+      final isVideo = mime.startsWith('video/');
       setState(() {
-        child['type'] = 'image';
+        child['type'] = isVideo ? 'video' : 'image';
         child['attachment_id'] = media['id'];
-        child['image_url'] = url;
-        child['video_url'] = '';
+        child['image_url'] = isVideo ? '' : url;
+        child['video_url'] = isVideo ? url : '';
         child['source_url'] = url;
-        child['mime_type'] = media['mime_type'] ?? 'image/jpeg';
+        child['mime_type'] = mime.isEmpty
+            ? (isVideo ? 'video/mp4' : 'image/jpeg')
+            : mime;
         child['alt_text'] = media['alt_text'] ?? '';
         // Media Library titles are metadata only. The user may enter a title
-        // manually, but selecting/replacing an image always clears it.
+        // manually, but selecting/replacing media always clears it.
         child['title'] = '';
         title.clear();
       });
@@ -6966,7 +6970,8 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = (child['image_url'] ?? child['source_url'] ?? '').toString();
+    final imageUrl = designerChildMediaUrl(child);
+    final isVideo = designerChildIsVideo(child);
     return Scaffold(
       backgroundColor: _designerBackground,
       appBar: AppBar(
@@ -7003,14 +7008,18 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
                   child: imageUrl.isEmpty
                       ? const ColoredBox(color: _designerField,
                           child: Center(child: Icon(Icons.image_outlined, size: 42, color: _designerMuted)))
-                      : Image.network(imageUrl, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const ColoredBox(color: _designerField,
-                              child: Center(child: Icon(Icons.broken_image_outlined, size: 42)))),
+                      : DesignerBannerMedia(
+                          url: imageUrl,
+                          isVideo: isVideo,
+                          width: double.infinity,
+                          height: double.infinity,
+                          cacheWidth: 720,
+                        ),
                 ),
               ),
               const SizedBox(height: 14),
               OutlinedButton.icon(
-                onPressed: selectingImage ? null : _selectImage,
+                onPressed: selectingImage ? null : _selectMedia,
                 icon: selectingImage
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.photo_library_outlined),
