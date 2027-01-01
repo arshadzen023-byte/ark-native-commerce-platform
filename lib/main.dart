@@ -1047,7 +1047,7 @@ class _StoreHomeState extends State<StoreHome> {
           ),
         ),
         floatingActionButton: _buildDesignerFloatingAction(pageKey),
-        bottomNavigationBar: _buildDesignerBottomNavigation(),
+        bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
       ),
     ));
   }
@@ -2729,7 +2729,7 @@ class _StoreHomeState extends State<StoreHome> {
               children: sections.map(_designerSection).toList(),
             ),
             floatingActionButton: _buildDesignerFloatingAction(pageKey),
-            bottomNavigationBar: _buildDesignerBottomNavigation(),
+            bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
           ),
         ));
     }
@@ -2853,7 +2853,7 @@ class _StoreHomeState extends State<StoreHome> {
             children: sections.map(_designerSection).toList(),
           ),
           floatingActionButton: _buildDesignerFloatingAction(pageKey),
-          bottomNavigationBar: _buildDesignerBottomNavigation(),
+          bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
         ),
       ));
       return;
@@ -3844,9 +3844,17 @@ class RecentlyViewedPage extends StatelessWidget {
 
   Map<String, dynamic>? _floatingActionForPage(String pageKey) {
     final raw = designerConfig['floating_actions'];
-    if (raw is! Map || raw[pageKey] is! Map) return null;
-    final action = Map<String, dynamic>.from(raw[pageKey] as Map);
-    return action['enabled'] == true ? action : null;
+    final globalAction = raw is Map && raw[pageKey] is Map
+        ? Map<String, dynamic>.from(raw[pageKey] as Map)
+        : <String, dynamic>{};
+    final pageRegistry = designerConfig['pages'];
+    final pageData = pageRegistry is Map ? pageRegistry[pageKey] : null;
+    final pageAction = pageData is Map ? pageData['floating_actions'] : null;
+    final action = <String, dynamic>{
+      ...globalAction,
+      if (pageAction is Map) ...Map<String, dynamic>.from(pageAction),
+    };
+    return action.isNotEmpty && action['enabled'] == true ? action : null;
   }
 
   Widget? _buildDesignerFloatingAction(String pageKey) {
@@ -3981,7 +3989,7 @@ class RecentlyViewedPage extends StatelessWidget {
               children: sections.map(_designerSection).toList(),
             ),
             floatingActionButton: _buildDesignerFloatingAction(pageKey),
-            bottomNavigationBar: _buildDesignerBottomNavigation(),
+            bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
           ),
         ));
     }
@@ -4105,7 +4113,7 @@ class RecentlyViewedPage extends StatelessWidget {
             children: sections.map(_designerSection).toList(),
           ),
           floatingActionButton: _buildDesignerFloatingAction(pageKey),
-          bottomNavigationBar: _buildDesignerBottomNavigation(),
+          bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
         ),
       ));
       return;
@@ -4188,9 +4196,16 @@ class RecentlyViewedPage extends StatelessWidget {
   }
 
   PreferredSizeWidget? _buildConfiguredAppBar(String pageKey, {double collapseProgress = 0}) {
-    final rawAppBar = designerConfig['app_bar'] is Map
+    final globalAppBar = designerConfig['app_bar'] is Map
         ? Map<String, dynamic>.from(designerConfig['app_bar'] as Map)
         : <String, dynamic>{};
+    final registry = designerConfig['pages'];
+    final pageData = registry is Map ? registry[pageKey] : null;
+    final pageAppBar = pageData is Map ? pageData['app_bar'] : null;
+    final rawAppBar = <String, dynamic>{
+      ...globalAppBar,
+      if (pageAppBar is Map) ...Map<String, dynamic>.from(pageAppBar),
+    };
     rawAppBar['address_label'] = deliveryAddressLabel;
     final config = DesignerAppBarConfig(json: rawAppBar);
     if (!config.enabled || !config.visibleOn(pageKey)) return null;
@@ -4277,8 +4292,14 @@ class RecentlyViewedPage extends StatelessWidget {
     );
   }
 
-  Widget _buildDesignerBottomNavigation() {
-    final config = DesignerNavigationConfig.fromJson(designerConfig['navigation_bar']);
+  Widget _buildDesignerBottomNavigation({String? pageKey}) {
+    final registry = designerConfig['pages'];
+    final pageData = pageKey != null && registry is Map ? registry[pageKey] : null;
+    final pageNavigation = pageData is Map ? pageData['navigation_bar'] : null;
+    final rawNavigation = pageNavigation is Map && pageNavigation.isNotEmpty
+        ? pageNavigation
+        : designerConfig['navigation_bar'];
+    final config = DesignerNavigationConfig.fromJson(rawNavigation);
     final items = config.items.take(5).toList();
     if (items.isEmpty) return const SizedBox.shrink();
     final safeIndex = selectedNavigationIndex.clamp(0, items.length - 1);
@@ -5081,9 +5102,17 @@ class RecentlyViewedPage extends StatelessWidget {
 
   Map<String, dynamic>? _floatingActionForPage(String pageKey) {
     final raw = designerConfig['floating_actions'];
-    if (raw is! Map || raw[pageKey] is! Map) return null;
-    final action = Map<String, dynamic>.from(raw[pageKey] as Map);
-    return action['enabled'] == true ? action : null;
+    final globalAction = raw is Map && raw[pageKey] is Map
+        ? Map<String, dynamic>.from(raw[pageKey] as Map)
+        : <String, dynamic>{};
+    final pageRegistry = designerConfig['pages'];
+    final pageData = pageRegistry is Map ? pageRegistry[pageKey] : null;
+    final pageAction = pageData is Map ? pageData['floating_actions'] : null;
+    final action = <String, dynamic>{
+      ...globalAction,
+      if (pageAction is Map) ...Map<String, dynamic>.from(pageAction),
+    };
+    return action.isNotEmpty && action['enabled'] == true ? action : null;
   }
 
   Widget? _buildDesignerFloatingAction(String pageKey) {
@@ -5218,7 +5247,7 @@ class RecentlyViewedPage extends StatelessWidget {
               children: sections.map(_designerSection).toList(),
             ),
             floatingActionButton: _buildDesignerFloatingAction(pageKey),
-            bottomNavigationBar: _buildDesignerBottomNavigation(),
+            bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
           ),
         ));
     }
@@ -5342,7 +5371,7 @@ class RecentlyViewedPage extends StatelessWidget {
             children: sections.map(_designerSection).toList(),
           ),
           floatingActionButton: _buildDesignerFloatingAction(pageKey),
-          bottomNavigationBar: _buildDesignerBottomNavigation(),
+          bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
         ),
       ));
       return;
@@ -5425,9 +5454,16 @@ class RecentlyViewedPage extends StatelessWidget {
   }
 
   PreferredSizeWidget? _buildConfiguredAppBar(String pageKey, {double collapseProgress = 0}) {
-    final rawAppBar = designerConfig['app_bar'] is Map
+    final globalAppBar = designerConfig['app_bar'] is Map
         ? Map<String, dynamic>.from(designerConfig['app_bar'] as Map)
         : <String, dynamic>{};
+    final registry = designerConfig['pages'];
+    final pageData = registry is Map ? registry[pageKey] : null;
+    final pageAppBar = pageData is Map ? pageData['app_bar'] : null;
+    final rawAppBar = <String, dynamic>{
+      ...globalAppBar,
+      if (pageAppBar is Map) ...Map<String, dynamic>.from(pageAppBar),
+    };
     rawAppBar['address_label'] = deliveryAddressLabel;
     final config = DesignerAppBarConfig(json: rawAppBar);
     if (!config.enabled || !config.visibleOn(pageKey)) return null;
@@ -5514,8 +5550,14 @@ class RecentlyViewedPage extends StatelessWidget {
     );
   }
 
-  Widget _buildDesignerBottomNavigation() {
-    final config = DesignerNavigationConfig.fromJson(designerConfig['navigation_bar']);
+  Widget _buildDesignerBottomNavigation({String? pageKey}) {
+    final registry = designerConfig['pages'];
+    final pageData = pageKey != null && registry is Map ? registry[pageKey] : null;
+    final pageNavigation = pageData is Map ? pageData['navigation_bar'] : null;
+    final rawNavigation = pageNavigation is Map && pageNavigation.isNotEmpty
+        ? pageNavigation
+        : designerConfig['navigation_bar'];
+    final config = DesignerNavigationConfig.fromJson(rawNavigation);
     final items = config.items.take(5).toList();
     if (items.isEmpty) return const SizedBox.shrink();
     final safeIndex = selectedNavigationIndex.clamp(0, items.length - 1);
@@ -6320,9 +6362,17 @@ class RecentlyViewedPage extends StatelessWidget {
 
   Map<String, dynamic>? _floatingActionForPage(String pageKey) {
     final raw = designerConfig['floating_actions'];
-    if (raw is! Map || raw[pageKey] is! Map) return null;
-    final action = Map<String, dynamic>.from(raw[pageKey] as Map);
-    return action['enabled'] == true ? action : null;
+    final globalAction = raw is Map && raw[pageKey] is Map
+        ? Map<String, dynamic>.from(raw[pageKey] as Map)
+        : <String, dynamic>{};
+    final pageRegistry = designerConfig['pages'];
+    final pageData = pageRegistry is Map ? pageRegistry[pageKey] : null;
+    final pageAction = pageData is Map ? pageData['floating_actions'] : null;
+    final action = <String, dynamic>{
+      ...globalAction,
+      if (pageAction is Map) ...Map<String, dynamic>.from(pageAction),
+    };
+    return action.isNotEmpty && action['enabled'] == true ? action : null;
   }
 
   Widget? _buildDesignerFloatingAction(String pageKey) {
@@ -6457,7 +6507,7 @@ class RecentlyViewedPage extends StatelessWidget {
               children: sections.map(_designerSection).toList(),
             ),
             floatingActionButton: _buildDesignerFloatingAction(pageKey),
-            bottomNavigationBar: _buildDesignerBottomNavigation(),
+            bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
           ),
         ));
     }
@@ -6581,7 +6631,7 @@ class RecentlyViewedPage extends StatelessWidget {
             children: sections.map(_designerSection).toList(),
           ),
           floatingActionButton: _buildDesignerFloatingAction(pageKey),
-          bottomNavigationBar: _buildDesignerBottomNavigation(),
+          bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
         ),
       ));
       return;
@@ -6664,9 +6714,16 @@ class RecentlyViewedPage extends StatelessWidget {
   }
 
   PreferredSizeWidget? _buildConfiguredAppBar(String pageKey, {double collapseProgress = 0}) {
-    final rawAppBar = designerConfig['app_bar'] is Map
+    final globalAppBar = designerConfig['app_bar'] is Map
         ? Map<String, dynamic>.from(designerConfig['app_bar'] as Map)
         : <String, dynamic>{};
+    final registry = designerConfig['pages'];
+    final pageData = registry is Map ? registry[pageKey] : null;
+    final pageAppBar = pageData is Map ? pageData['app_bar'] : null;
+    final rawAppBar = <String, dynamic>{
+      ...globalAppBar,
+      if (pageAppBar is Map) ...Map<String, dynamic>.from(pageAppBar),
+    };
     rawAppBar['address_label'] = deliveryAddressLabel;
     final config = DesignerAppBarConfig(json: rawAppBar);
     if (!config.enabled || !config.visibleOn(pageKey)) return null;
@@ -6753,8 +6810,14 @@ class RecentlyViewedPage extends StatelessWidget {
     );
   }
 
-  Widget _buildDesignerBottomNavigation() {
-    final config = DesignerNavigationConfig.fromJson(designerConfig['navigation_bar']);
+  Widget _buildDesignerBottomNavigation({String? pageKey}) {
+    final registry = designerConfig['pages'];
+    final pageData = pageKey != null && registry is Map ? registry[pageKey] : null;
+    final pageNavigation = pageData is Map ? pageData['navigation_bar'] : null;
+    final rawNavigation = pageNavigation is Map && pageNavigation.isNotEmpty
+        ? pageNavigation
+        : designerConfig['navigation_bar'];
+    final config = DesignerNavigationConfig.fromJson(rawNavigation);
     final items = config.items.take(5).toList();
     if (items.isEmpty) return const SizedBox.shrink();
     final safeIndex = selectedNavigationIndex.clamp(0, items.length - 1);
