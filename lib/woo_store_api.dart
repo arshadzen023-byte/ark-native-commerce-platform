@@ -257,12 +257,21 @@ class WooStoreApi {
   }
 
   Future<Map<String, dynamic>> getOrderConfirmationConfig() async {
-    final uri = ArkTenantScope.withDesigner(
+    final designerUri = ArkTenantScope.withDesigner(
       ArkAppConfig.resolveFrom(baseUrl, 'wp-json/ark-designer/v1/config'),
     );
+    // Published order settings and GIF/Lottie URLs must not be served from a
+    // stale CDN or WordPress page-cache response after the merchant publishes.
+    final uri = designerUri.replace(queryParameters: <String, String>{
+      ...designerUri.queryParameters,
+      '_ark_config_refresh': DateTime.now().microsecondsSinceEpoch.toString(),
+    });
     try {
-      final response = await http.get(uri, headers: const {'Accept': 'application/json'})
-          .timeout(const Duration(seconds: 4));
+      final response = await http.get(uri, headers: const {
+        'Accept': 'application/json',
+        'Cache-Control': 'no-cache, no-store, max-age=0',
+        'Pragma': 'no-cache',
+      }).timeout(const Duration(seconds: 12));
       if (response.statusCode != 200) return <String, dynamic>{};
       final decoded = jsonDecode(response.body);
       if (decoded is Map && decoded['order_confirmation'] is Map) {

@@ -22,12 +22,14 @@ import 'designer_app_bar.dart';
 
 import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
+import 'order_confirmation_animation.dart';
 const Map<String, dynamic> _defaultOrderConfirmationConfig = <String, dynamic>{
   'enabled': true,
   'design': 'premium',
   'animation_type': 'lottie',
   'animation_url': '',
   'animation_attachment_id': 0,
+  'animation_mime_type': '',
   'animation_tenant_id': '',
   'animation_repeat': true,
   'animation_height': 190,
@@ -239,12 +241,48 @@ String? validateDesignerDraftReadback(
   if (requestedConfig.containsKey('order_confirmation')) {
     final requestedOrder = requestedConfig['order_confirmation'];
     final savedOrder = savedConfig['order_confirmation'];
-    if (requestedOrder is! Map || savedOrder is! Map ||
-        !_designerJsonValuesEqual(requestedOrder, savedOrder)) {
-      return 'WordPress did not preserve the Order Confirmation settings. Check the active ARK App Designer and Native API Bridge versions.';
+    if (requestedOrder is! Map || savedOrder is! Map) {
+      return 'WordPress did not return the saved Order Confirmation settings.';
+    }
+
+    // WordPress generates updated_at and can bind an empty animation tenant ID
+    // to its stable Designer owner UUID. All user-controlled values stay strict.
+    for (final entry in requestedOrder.entries) {
+      final key = entry.key.toString();
+      if (key == 'updated_at') continue;
+      if (!savedOrder.containsKey(key)) {
+        return 'WordPress dropped Order Confirmation field "' + key + '".';
+      }
+      if (key == 'animation_tenant_id' &&
+          (entry.value == null || entry.value.toString().trim().isEmpty)) {
+        final tenantId = (savedOrder[key] ?? '').toString().trim();
+        if (tenantId.isNotEmpty &&
+            (tenantId.length != 36 || tenantId.split('-').length != 5)) {
+          return 'WordPress returned an invalid animation tenant ID.';
+        }
+        continue;
+      }
+      final attachmentId =
+          (requestedOrder['animation_attachment_id'] as num?)?.toInt() ?? 0;
+      if (key == 'animation_url' && attachmentId > 0) {
+        final normalizedUrl = (savedOrder[key] ?? '').toString().trim();
+        final uri = Uri.tryParse(normalizedUrl);
+        if (normalizedUrl.isEmpty || uri == null ||
+            (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) {
+          return 'WordPress did not return a usable Media Library animation URL.';
+        }
+        continue;
+      }
+      if (!_designerJsonValuesEqual(entry.value, savedOrder[key])) {
+        return 'WordPress changed Order Confirmation field "' + key + '" while publishing.';
+      }
+    }
+    for (final key in savedOrder.keys) {
+      if (!requestedOrder.containsKey(key) && key != 'updated_at') {
+        return 'WordPress added unexpected Order Confirmation field "' + key.toString() + '".';
+      }
     }
   }
-
   return null;
 }
 
@@ -4293,18 +4331,109 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
     ]),
   );
 
+  Widget _designOption(String id, String label, String detail, IconData icon) {
+    final selected = value['design'] == id;
+    final tint = id == 'celebration'
+        ? const Color(0xFF138A54)
+        : id == 'minimal'
+            ? const Color(0xFF2876D2)
+            : id == 'custom'
+                ? const Color(0xFF7A55B7)
+                : const Color(0xFF1769AA);
+    return SizedBox(
+      width: (MediaQuery.of(context).size.width - 58) / 2,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: () => update('design', id),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 170),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: selected ? tint.withOpacity(.07) : Colors.white,
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: selected ? tint : _designerBorder,
+              width: selected ? 1.8 : 1),
+            boxShadow: selected ? [
+              BoxShadow(color: tint.withOpacity(.08), blurRadius: 12,
+                offset: const Offset(0, 4)),
+            ] : const [],
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(icon, color: tint, size: 19),
+              const SizedBox(width: 6),
+              Expanded(child: Text(label, maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900,
+                  color: _designerText))),
+              Icon(selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                color: selected ? tint : _designerMuted, size: 17),
+            ]),
+            const SizedBox(height: 9),
+            Container(
+              height: 43,
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: id == 'celebration'
+                    ? const Color(0xFFEAF8F0)
+                    : id == 'minimal'
+                        ? const Color(0xFFF0F6FF)
+                        : id == 'custom'
+                            ? const Color(0xFFF5F0FC)
+                            : const Color(0xFFF1F6FB),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Row(children: [
+                Container(width: 25, height: 25,
+                  decoration: BoxDecoration(color: tint.withOpacity(.14),
+                    shape: BoxShape.circle),
+                  child: Icon(id == 'celebration' ? Icons.auto_awesome_rounded
+                      : id == 'minimal' ? Icons.check_rounded
+                      : id == 'custom' ? Icons.palette_rounded
+                      : Icons.verified_rounded,
+                    size: 14, color: tint)),
+                const SizedBox(width: 7),
+                Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(height: 5, width: 57,
+                      decoration: BoxDecoration(color: tint.withOpacity(.72),
+                        borderRadius: BorderRadius.circular(5))),
+                    const SizedBox(height: 5),
+                    Container(height: 4, width: 78,
+                      decoration: BoxDecoration(color: tint.withOpacity(.20),
+                        borderRadius: BorderRadius.circular(5))),
+                  ])),
+              ]),
+            ),
+            const SizedBox(height: 7),
+            Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 10, color: _designerMuted)),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget previewAnimation(Color accent) {
     final url = (value['animation_url'] ?? '').toString().trim();
-    final height = ((value['animation_height'] as num?)?.toDouble() ?? 190).clamp(70.0, 180.0).toDouble();
-    if (value['enabled'] == false) return SizedBox(height: 60, child: Icon(Icons.animation_outlined, color: accent, size: 40));
-    if (url.isEmpty) return SizedBox(height: height, child: Icon(Icons.verified_rounded, color: accent, size: 72));
-    if (value['animation_type'] == 'image') {
-      return SizedBox(height: height, width: double.infinity, child: Image.network(url, key: UniqueKey(), fit: BoxFit.contain,
-        gaplessPlayback: true, errorBuilder: (_, __, ___) => Icon(Icons.broken_image_outlined, color: accent, size: 40)));
+    final height = ((value['animation_height'] as num?)?.toDouble() ?? 190)
+        .clamp(90.0, 360.0).toDouble();
+    if (value['enabled'] == false) {
+      return SizedBox(height: 60, child: Icon(Icons.animation_outlined, color: accent, size: 40));
     }
-    return SizedBox(height: height, width: double.infinity, child: Lottie.network(url, key: UniqueKey(),
-      fit: BoxFit.contain, repeat: value['animation_repeat'] != false,
-      errorBuilder: (_, __, ___) => Icon(Icons.animation_outlined, color: accent, size: 40)));
+    if (url.isEmpty) {
+      return SizedBox(height: height, child: Icon(Icons.verified_rounded, color: accent, size: 72));
+    }
+    final attachmentId = (value['animation_attachment_id'] ?? 0).toString();
+    return OrderConfirmationAnimation(
+      url: url,
+      type: (value['animation_type'] ?? 'lottie').toString(),
+      height: height,
+      repeat: value['animation_repeat'] != false,
+      accentColor: accent,
+      cacheKey: attachmentId == '0' ? url : attachmentId,
+    );
   }
 
   Widget previewRow(String key, String label, String sample, Color textColor, Color muted) {
@@ -4322,32 +4451,89 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
     final accent = previewColor('accent_color', const Color(0xFF16A05A));
     final textColor = previewColor('text_color', const Color(0xFF202733));
     final muted = previewColor('muted_color', const Color(0xFF727985));
-    final minimal = value['design'] == 'minimal';
-    final celebration = value['design'] == 'celebration';
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18), border: Border.all(color: _designerBorder)),
-      child: Column(children: [
-        if (!minimal) Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(12)),
-          child: Row(children: [
-            Icon(Icons.verified_user_rounded, color: accent, size: 17), const SizedBox(width: 7),
-            Expanded(child: Text(celebration ? 'GREAT NEWS!' : 'ORDER CONFIRMED', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w900))),
-            if (value['show_order_id'] != false) Text('#602', style: TextStyle(color: primary, fontWeight: FontWeight.w900)),
+    final design = (value['design'] ?? 'premium').toString();
+    final showId = value['show_order_id'] != false;
+    final showTitle = value['show_title'] != false;
+    final showDescription = value['show_description'] != false;
+    final showAnimation = value['enabled'] != false;
+
+    Widget copy({Color? color}) => Column(children: [
+      if (showTitle) Text(title.text.isEmpty ? 'Order placed successfully!' : title.text,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: color ?? textColor, fontSize: 17, fontWeight: FontWeight.w900)),
+      if (showDescription) Padding(padding: const EdgeInsets.only(top: 5),
+        child: Text(description.text.isEmpty ? 'Thank you! Your order has been sent to the store.' : description.text,
+          textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11))),
+    ]);
+
+    final animation = showAnimation ? previewAnimation(accent) : const SizedBox.shrink();
+    Widget idChip() => showId ? Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(20)),
+      child: Text('#602', style: TextStyle(color: primary, fontWeight: FontWeight.w900, fontSize: 10)),
+    ) : const SizedBox.shrink();
+
+    Widget hero;
+    if (design == 'minimal') {
+      hero = Column(children: [
+        Container(width: 38, height: 38,
+          decoration: BoxDecoration(color: accent.withOpacity(.12), shape: BoxShape.circle),
+          child: Icon(Icons.check_rounded, color: accent, size: 23)),
+        if (showAnimation) ...[const SizedBox(height: 5), animation],
+        copy(),
+        if (showId) ...[const SizedBox(height: 8), idChip()],
+      ]);
+    } else if (design == 'celebration') {
+      hero = Container(width: double.infinity, padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [accent.withOpacity(.18), primary.withOpacity(.12), surface]),
+          borderRadius: BorderRadius.circular(15)),
+        child: Column(children: [
+          Text('✦  GREAT NEWS  ✦', style: TextStyle(color: primary, fontSize: 9,
+            fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+          if (showAnimation) animation,
+          copy(),
+          if (showId) ...[const SizedBox(height: 7), idChip()],
+        ]));
+    } else if (design == 'custom') {
+      hero = Container(width: double.infinity, padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: primary.withOpacity(.45), width: 1.5)),
+        child: Column(children: [
+          Container(width: 36, height: 4,
+            decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(4))),
+          if (showAnimation) ...[const SizedBox(height: 5), animation],
+          copy(color: primary),
+          if (showId) ...[const SizedBox(height: 7), idChip()],
+        ]));
+    } else {
+      hero = Container(width: double.infinity, padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: _designerBorder)),
+        child: Column(children: [
+          Row(children: [
+            Icon(Icons.verified_rounded, color: accent, size: 15),
+            const SizedBox(width: 5),
+            Expanded(child: Text('ORDER CONFIRMED',
+              style: TextStyle(color: muted, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 1))),
+            if (showId) idChip(),
           ]),
-        ),
-        const SizedBox(height: 6),
-        if (value['enabled'] != false) previewAnimation(accent),
-        if (value['show_title'] != false) Text(title.text.isEmpty ? 'Order placed successfully!' : title.text,
-          textAlign: TextAlign.center, style: TextStyle(color: textColor, fontSize: 18, fontWeight: FontWeight.w900)),
-        if (value['show_description'] != false) Padding(padding: const EdgeInsets.only(top: 5, bottom: 8),
-          child: Text(description.text.isEmpty ? 'Thank you! Your order has been sent to the store.' : description.text,
-            textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11))),
-        Container(width: double.infinity, padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(14)),
+          if (showAnimation) animation,
+          copy(),
+        ]));
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _designerBorder)),
+      child: Column(children: [
+        hero,
+        Container(width: double.infinity, margin: const EdgeInsets.only(top: 9),
+          padding: const EdgeInsets.all(9),
+          decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(12)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('ORDER SUMMARY', style: TextStyle(color: textColor, fontSize: 10, fontWeight: FontWeight.w900)),
+            Text('ORDER SUMMARY', style: TextStyle(color: textColor, fontSize: 9, fontWeight: FontWeight.w900)),
             previewRow('show_order_id','Order ID','#602',textColor,muted),
             previewRow('show_amount','Order amount','₹739.00',textColor,muted),
             previewRow('show_payment_status','Payment status','SUCCESS',textColor,muted),
@@ -4357,10 +4543,13 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
             previewRow('show_order_date','Order date','23/12/2026',textColor,muted),
             previewRow('show_shipping_address','Shipping address','Delivery address',textColor,muted),
             previewRow('show_items','Order items','Wireless Headset × 1',textColor,muted),
-          ])),
-        if (value['show_recommended_products'] != false) Padding(padding: const EdgeInsets.only(top: 8),
-          child: Align(alignment: Alignment.centerLeft, child: Text('You may also like · Product cards',
-            style: TextStyle(color: textColor, fontSize: 11, fontWeight: FontWeight.w800)))),
+          ]),
+        ),
+        if (value['show_recommended_products'] != false)
+          Padding(padding: const EdgeInsets.only(top: 8),
+            child: Align(alignment: Alignment.centerLeft,
+              child: Text('You may also like  ·  Product cards',
+                style: TextStyle(color: textColor, fontSize: 10, fontWeight: FontWeight.w800)))),
       ]),
     );
   }
@@ -4374,6 +4563,12 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
     value: value[key] != false, onChanged: (next) => update(key, next), activeColor: _designerPurple,
   );
 
+  String _animationCacheKey() {
+    final attachmentId = (value['animation_attachment_id'] ?? 0).toString();
+    if (attachmentId != '0' && attachmentId.isNotEmpty) return attachmentId;
+    return (value['animation_url'] ?? '').toString().trim();
+  }
+
   Future<void> chooseMedia() async {
     if (mediaBusy) return;
     setState(() => mediaBusy = true);
@@ -4382,13 +4577,27 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
       if (!mounted || media == null) return;
       final url = (media['source_url'] ?? media['url'] ?? '').toString().trim();
       if (url.isEmpty) return;
+      final previousUrl = (value['animation_url'] ?? '').toString().trim();
+      final previousKey = _animationCacheKey();
+      if (previousUrl.isNotEmpty && previousUrl != url) {
+        await OrderConfirmationAnimation.invalidate(previousUrl, cacheKey: previousKey);
+      }
+      final rawId = media['id'] ?? 0;
+      final attachmentId = rawId is num ? rawId.toInt() : int.tryParse(rawId.toString()) ?? 0;
+      final mime = (media['mime_type'] ?? media['mime'] ?? '').toString();
       animationUrl.text = url;
       setState(() {
         value['animation_url'] = url;
-        value['animation_attachment_id'] = (media['id'] ?? 0) is num ? media['id'] : int.tryParse((media['id'] ?? '0').toString()) ?? 0;
+        value['animation_attachment_id'] = attachmentId;
+        value['animation_mime_type'] = mime;
+        value['animation_tenant_id'] = '';
         value['animation_type'] = 'image';
       });
-    } finally { if (mounted) setState(() => mediaBusy = false); }
+      await OrderConfirmationAnimation.prefetch(
+        url, cacheKey: attachmentId == 0 ? url : attachmentId.toString());
+    } finally {
+      if (mounted) setState(() => mediaBusy = false);
+    }
   }
 
   Future<void> uploadLottie() async {
@@ -4399,114 +4608,458 @@ class _OrderConfirmationSettingsPageState extends State<_OrderConfirmationSettin
       if (!mounted || uploaded == null) return;
       final url = (uploaded['animation_url'] ?? '').toString().trim();
       if (url.isEmpty) return;
+      final previousUrl = (value['animation_url'] ?? '').toString().trim();
+      final previousKey = _animationCacheKey();
+      if (previousUrl.isNotEmpty && previousUrl != url) {
+        await OrderConfirmationAnimation.invalidate(previousUrl, cacheKey: previousKey);
+      }
       animationUrl.text = url;
       setState(() {
-        value['animation_url'] = url; value['animation_type'] = 'lottie';
-        value['animation_tenant_id'] = uploaded['tenant_id'] ?? ''; value['animation_attachment_id'] = 0;
+        value['animation_url'] = url;
+        value['animation_type'] = 'lottie';
+        value['animation_mime_type'] = 'application/json';
+        value['animation_tenant_id'] = uploaded['tenant_id'] ?? '';
+        value['animation_attachment_id'] = 0;
       });
-    } finally { if (mounted) setState(() => mediaBusy = false); }
+      await OrderConfirmationAnimation.prefetch(url, cacheKey: url);
+    } finally {
+      if (mounted) setState(() => mediaBusy = false);
+    }
   }
+
+  void updateAnimationUrl(String raw) {
+    final nextUrl = raw.trim();
+    final oldUrl = (value['animation_url'] ?? '').toString().trim();
+    final oldKey = _animationCacheKey();
+    if (oldUrl.isNotEmpty && oldUrl != nextUrl) {
+      unawaited(OrderConfirmationAnimation.invalidate(oldUrl, cacheKey: oldKey));
+    }
+    setState(() {
+      value['animation_url'] = nextUrl;
+      // A manually entered URL is not a WordPress attachment. Clearing this
+      // ID prevents the server from resolving and resurrecting the old file.
+      value['animation_attachment_id'] = 0;
+      value['animation_mime_type'] = '';
+      value['animation_tenant_id'] = '';
+    });
+  }
+
+  Future<void> removeAnimation() async {
+    final oldUrl = (value['animation_url'] ?? '').toString().trim();
+    final oldKey = _animationCacheKey();
+    if (oldUrl.isNotEmpty) {
+      await OrderConfirmationAnimation.invalidate(oldUrl, cacheKey: oldKey);
+    }
+    if (!mounted) return;
+    animationUrl.clear();
+    setState(() {
+      value['animation_url'] = '';
+      value['animation_attachment_id'] = 0;
+      value['animation_mime_type'] = '';
+      value['animation_tenant_id'] = '';
+      value['animation_type'] = 'lottie';
+      value['animation_repeat'] = true;
+    });
+  }
+
+  Widget _subheading(String label, {String? trailing}) => Padding(
+    padding: const EdgeInsets.only(bottom: 9),
+    child: Row(children: [
+      Expanded(child: Text(label, style: const TextStyle(
+        fontSize: 14, fontWeight: FontWeight.w900, color: _designerText))),
+      if (trailing != null) Text(trailing,
+        style: const TextStyle(fontSize: 11, color: _designerMuted)),
+    ]),
+  );
+
+  Widget _visibilityGroup(String titleText, String subtitle, List<Widget> toggles) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 13),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 11, 12, 5),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8F9FC),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: _designerBorder),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titleText, style: const TextStyle(
+              fontSize: 13, fontWeight: FontWeight.w900, color: _designerText)),
+            const SizedBox(height: 2),
+            Text(subtitle, style: const TextStyle(fontSize: 10, color: _designerMuted)),
+            const SizedBox(height: 6),
+            ...toggles,
+          ]),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final custom = value['design'] == 'custom';
+    final hasAnimation = (value['animation_url'] ?? '').toString().trim().isNotEmpty;
+    final animationType = (value['animation_type'] ?? 'lottie').toString() == 'image'
+        ? 'Image / GIF' : 'Lottie JSON';
+    final animationHeight =
+        ((value['animation_height'] as num?)?.toDouble() ?? 190)
+            .clamp(90.0, 360.0).toDouble();
+
     return Theme(
-      data: Theme.of(context).copyWith(scaffoldBackgroundColor: _designerBackground,
-        appBarTheme: const AppBarTheme(backgroundColor: _designerSurface, foregroundColor: _designerText, elevation: 0)),
+      data: Theme.of(context).copyWith(
+        scaffoldBackgroundColor: const Color(0xFFF3F5F8),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: Color(0xFF202733),
+          elevation: 0,
+          centerTitle: false,
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: _designerBorder),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: _designerBorder),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: _designerPurple, width: 1.7),
+          ),
+        ),
+      ),
       child: Scaffold(
-        backgroundColor: _designerBackground,
-        appBar: AppBar(title: const Text('Order Setting', style: TextStyle(fontWeight: FontWeight.w800)),
-          actions: [Padding(padding: const EdgeInsets.only(right: 12), child: Center(child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-            decoration: BoxDecoration(color: _designerPurple.withOpacity(.1), borderRadius: BorderRadius.circular(20)),
-            child: const Text('LIVE PREVIEW', style: TextStyle(color: _designerPurple, fontSize: 9, fontWeight: FontWeight.w900)),
-          )))],
+        backgroundColor: const Color(0xFFF3F5F8),
+        appBar: AppBar(
+          title: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Order confirmation', style: TextStyle(
+                fontSize: 18, fontWeight: FontWeight.w900)),
+              Text('Customize your store success page', style: TextStyle(
+                fontSize: 11, color: _designerMuted, fontWeight: FontWeight.w500)),
+            ],
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 13),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF3FF),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.remove_red_eye_outlined, color: Color(0xFF1769AA), size: 14),
+                    SizedBox(width: 5),
+                    Text('LIVE', style: TextStyle(
+                      color: Color(0xFF1769AA), fontSize: 10, fontWeight: FontWeight.w900)),
+                  ]),
+                ),
+              ),
+            ),
+          ],
         ),
         body: Column(children: [
-          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 18), children: [
-            card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              sectionHeading(Icons.phone_android_rounded, 'Live preview', 'Changes appear here before you apply them.'),
-              livePreview(),
-            ])),
-            const SizedBox(height: 12),
-            card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              sectionHeading(Icons.palette_outlined, 'Confirmation design', 'Choose the layout and success animation.'),
-              DropdownButtonFormField<String>(
-                value: (value['design'] ?? 'premium').toString(),
-                decoration: const InputDecoration(labelText: 'Design', border: OutlineInputBorder()),
-                items: const [
-                  DropdownMenuItem(value: 'premium', child: Text('Premium success card')),
-                  DropdownMenuItem(value: 'celebration', child: Text('Celebration')),
-                  DropdownMenuItem(value: 'minimal', child: Text('Minimal')),
-                  DropdownMenuItem(value: 'custom', child: Text('Custom colours')),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(13, 13, 13, 22),
+              children: [
+                card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Expanded(child: Text('Store preview', style: TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w900, color: _designerText))),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                      decoration: BoxDecoration(color: const Color(0xFFEAF7EF),
+                        borderRadius: BorderRadius.circular(20)),
+                      child: const Text('Updates instantly', style: TextStyle(
+                        color: Color(0xFF16834C), fontSize: 9, fontWeight: FontWeight.w800)),
+                    ),
+                  ]),
+                  const SizedBox(height: 10),
+                  livePreview(),
+                ])),
+                const SizedBox(height: 12),
+
+                card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  sectionHeading(Icons.dashboard_customize_rounded,
+                    'Choose confirmation style',
+                    'Select the layout shown after a customer places an order.'),
+                  Wrap(spacing: 8, runSpacing: 9, children: [
+                    _designOption('premium', 'Premium card', 'Marketplace receipt', Icons.workspace_premium_rounded),
+                    _designOption('celebration', 'Celebration', 'Festive success screen', Icons.celebration_rounded),
+                    _designOption('minimal', 'Minimal', 'Clean and lightweight', Icons.check_circle_outline_rounded),
+                    _designOption('custom', 'Custom colours', 'Match your brand', Icons.palette_rounded),
+                  ]),
+                ])),
+                const SizedBox(height: 12),
+
+                card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  sectionHeading(Icons.verified_rounded,
+                    'Success message',
+                    'Control the headline and message customers see.'),
+                  toggle('show_title', 'Show success title'),
+                  TextField(
+                    controller: title,
+                    decoration: const InputDecoration(
+                      labelText: 'Success title',
+                      hintText: 'Order placed successfully!',
+                      prefixIcon: Icon(Icons.title_rounded),
+                    ),
+                    onChanged: (v) => setState(() => value['title'] = v),
+                  ),
+                  const SizedBox(height: 10),
+                  toggle('show_description', 'Show description'),
+                  TextField(
+                    controller: description,
+                    minLines: 2,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Description',
+                      hintText: 'Thank you! Your order has been sent to the store.',
+                      alignLabelWithHint: true,
+                      prefixIcon: Icon(Icons.notes_rounded),
+                    ),
+                    onChanged: (v) => setState(() => value['description'] = v),
+                  ),
+                ])),
+                const SizedBox(height: 12),
+
+                card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  sectionHeading(Icons.auto_awesome_rounded,
+                    'Success animation',
+                    'Use a GIF from your WordPress library or upload Lottie JSON.'),
+                  Row(children: [
+                    Expanded(child: Text(
+                      hasAnimation ? 'Animation selected' : 'No animation selected',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900,
+                        color: hasAnimation ? const Color(0xFF16834C) : _designerMuted))),
+                    if (hasAnimation) Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(color: const Color(0xFFEAF3FF),
+                        borderRadius: BorderRadius.circular(20)),
+                      child: Text(animationType, style: const TextStyle(
+                        color: Color(0xFF1769AA), fontSize: 10, fontWeight: FontWeight.w800)),
+                    ),
+                  ]),
+                  const SizedBox(height: 9),
+                  Container(
+                    width: double.infinity,
+                    height: animationHeight,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF7F9FC),
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: _designerBorder),
+                    ),
+                    child: !hasAnimation || value['enabled'] == false
+                        ? const Center(child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.motion_photos_off_outlined, size: 30, color: _designerMuted),
+                              SizedBox(height: 5),
+                              Text('Animation preview appears here',
+                                style: TextStyle(fontSize: 10, color: _designerMuted)),
+                            ],
+                          ))
+                        : ClipRRect(
+                            borderRadius: BorderRadius.circular(13),
+                            child: previewAnimation(previewColor(
+                              'accent_color', const Color(0xFF16A05A))),
+                          ),
+                  ),
+                  const SizedBox(height: 10),
+                  toggle('enabled', 'Show success animation'),
+                  Row(children: [
+                    Expanded(child: OutlinedButton.icon(
+                      onPressed: mediaBusy ? null : chooseMedia,
+                      icon: const Icon(Icons.photo_library_outlined, size: 18),
+                      label: const Text('Choose GIF / Image'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF1769AA),
+                        side: const BorderSide(color: Color(0xFFB7CEE8)),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                      ),
+                    )),
+                    const SizedBox(width: 8),
+                    Expanded(child: OutlinedButton.icon(
+                      onPressed: mediaBusy ? null : uploadLottie,
+                      icon: const Icon(Icons.upload_file_rounded, size: 18),
+                      label: const Text('Upload Lottie'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _designerPurple,
+                        side: const BorderSide(color: Color(0xFFD4C7EA)),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                      ),
+                    )),
+                  ]),
+                  if (mediaBusy) ...[
+                    const SizedBox(height: 9),
+                    const LinearProgressIndicator(minHeight: 3),
+                    const SizedBox(height: 4),
+                    const Text('Preparing animation preview…',
+                      style: TextStyle(fontSize: 10, color: _designerMuted)),
+                  ],
+                  const SizedBox(height: 9),
+                  Wrap(spacing: 7, children: [
+                    ChoiceChip(
+                      label: const Text('Lottie JSON'),
+                      avatar: const Icon(Icons.code_rounded, size: 16),
+                      selected: (value['animation_type'] ?? 'lottie') == 'lottie',
+                      onSelected: (_) => update('animation_type', 'lottie'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('GIF / Image'),
+                      avatar: const Icon(Icons.photo_library_outlined, size: 16),
+                      selected: value['animation_type'] == 'image',
+                      onSelected: (_) => update('animation_type', 'image'),
+                    ),
+                  ]),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: animationUrl,
+                    minLines: 1,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: 'Animation URL',
+                      hintText: 'Selected media URL',
+                      prefixIcon: const Icon(Icons.link_rounded),
+                      suffixIcon: IconButton(
+                        tooltip: 'Clear animation URL',
+                        onPressed: animationUrl.text.isEmpty ? null : removeAnimation,
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ),
+                    onChanged: updateAnimationUrl,
+                  ),
+                  if (hasAnimation) ...[
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: removeAnimation,
+                        icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                        label: const Text('Remove animation and clear saved URL'),
+                        style: TextButton.styleFrom(foregroundColor: const Color(0xFFB3261E)),
+                      ),
+                    ),
+                  ],
+                  const Divider(height: 20),
+                  toggle('animation_repeat', 'Loop animation'),
+                  Row(children: [
+                    const Expanded(child: Text('Animation height',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800))),
+                    Text(animationHeight.round().toString() + ' px',
+                      style: const TextStyle(color: _designerPurple, fontSize: 13,
+                        fontWeight: FontWeight.w900)),
+                  ]),
+                  Slider(
+                    value: animationHeight,
+                    min: 90,
+                    max: 360,
+                    divisions: 54,
+                    activeColor: _designerPurple,
+                    onChanged: (next) => update('animation_height', next.round()),
+                  ),
+                  const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Text('90 px', style: TextStyle(fontSize: 10, color: _designerMuted)),
+                    Text('360 px', style: TextStyle(fontSize: 10, color: _designerMuted)),
+                  ]),
+                ])),
+                const SizedBox(height: 12),
+
+                card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  sectionHeading(Icons.receipt_long_rounded,
+                    'Order information',
+                    'Choose which order details are visible to customers.'),
+                  _visibilityGroup('Order summary', 'Order reference and payment details', [
+                    toggle('show_order_id', 'Order ID'),
+                    toggle('show_amount', 'Order amount'),
+                    toggle('show_payment_status', 'Payment status'),
+                    toggle('show_order_status', 'Order status'),
+                    toggle('show_payment_method', 'Payment method'),
+                    toggle('show_order_date', 'Order date'),
+                  ]),
+                  _visibilityGroup('Customer and delivery', 'Personal details shown on the receipt', [
+                    toggle('show_customer_name', 'Customer name'),
+                    toggle('show_shipping_address', 'Shipping address'),
+                  ]),
+                  _visibilityGroup('Products', 'Items and cross-sell recommendations', [
+                    toggle('show_items', 'Order items'),
+                    toggle('show_recommended_products', 'Recommended products'),
+                  ]),
+                ])),
+                if (custom) ...[
+                  const SizedBox(height: 12),
+                  card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    sectionHeading(Icons.color_lens_rounded,
+                      'Your brand colours',
+                      'Use HEX colours to match your storefront.'),
+                    for (final key in colorKeys) Padding(
+                      padding: const EdgeInsets.only(bottom: 9),
+                      child: TextField(
+                        controller: colorControllers[key],
+                        decoration: InputDecoration(
+                          labelText: key.replaceAll('_', ' '),
+                          prefixIcon: const Icon(Icons.palette_outlined),
+                        ),
+                        onChanged: (next) => update(key, next.trim()),
+                      ),
+                    ),
+                  ])),
                 ],
-                onChanged: (next) { if (next != null) update('design', next); },
-              ),
-              if (custom) ...[
-                const SizedBox(height: 12), const Text('Theme colours', style: TextStyle(fontWeight: FontWeight.w800)),
-                for (final key in colorKeys) Padding(padding: const EdgeInsets.only(top: 8), child: TextField(
-                  controller: colorControllers[key], decoration: InputDecoration(labelText: key.replaceAll('_', ' '), border: const OutlineInputBorder()),
-                  onChanged: (next) => update(key, next.trim()),
-                )),
               ],
-              const SizedBox(height: 8),
-              toggle('enabled', 'Show success animation'),
-              TextField(controller: title, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()),
-                onChanged: (v) => setState(() => value['title'] = v)),
-              const SizedBox(height: 10),
-              TextField(controller: description, minLines: 2, maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Description', border: OutlineInputBorder()),
-                onChanged: (v) => setState(() => value['description'] = v)),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: (value['animation_type'] ?? 'lottie').toString(),
-                decoration: const InputDecoration(labelText: 'Animation type', border: OutlineInputBorder()),
-                items: const [DropdownMenuItem(value: 'lottie', child: Text('Lottie JSON URL')),
-                  DropdownMenuItem(value: 'image', child: Text('Image / GIF from Media Library'))],
-                onChanged: (next) { if (next != null) update('animation_type', next); },
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(13, 9, 13, 10),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: _designerBorder)),
+                boxShadow: [
+                  BoxShadow(color: Color(0x10000000), blurRadius: 10,
+                    offset: Offset(0, -3)),
+                ],
               ),
-              const SizedBox(height: 10),
-              TextField(controller: animationUrl, decoration: const InputDecoration(labelText: 'Animation URL', hintText: 'https://…', border: OutlineInputBorder()),
-                onChanged: (v) => update('animation_url', v.trim())),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(onPressed: mediaBusy ? null : uploadLottie, icon: const Icon(Icons.upload_file_rounded),
-                label: const Text('Upload Lottie JSON from phone')),
-              OutlinedButton.icon(onPressed: mediaBusy ? null : chooseMedia,
-                icon: mediaBusy ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.photo_library_outlined),
-                label: Text(mediaBusy ? 'Opening WordPress Media Library…' : 'Choose image / GIF from WordPress Media Library')),
-              toggle('animation_repeat', 'Repeat animation'),
-              Row(children: [
-                const Expanded(child: Text('Animation height', style: TextStyle(fontWeight: FontWeight.w600))),
-                Text((value['animation_height'] ?? 190).toString() + ' px', style: const TextStyle(color: _designerPurple, fontWeight: FontWeight.w800)),
+              child: Row(children: [
+                Expanded(child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(49),
+                    foregroundColor: _designerText,
+                    side: const BorderSide(color: _designerBorder),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Cancel'),
+                )),
+                const SizedBox(width: 9),
+                Expanded(flex: 2, child: FilledButton.icon(
+                  onPressed: () => Navigator.of(context).pop(<String, dynamic>{...value}),
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('Apply changes',
+                    style: TextStyle(fontWeight: FontWeight.w900)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1769AA),
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(49),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                )),
               ]),
-              Slider(value: ((value['animation_height'] as num?)?.toDouble() ?? 190).clamp(90.0, 360.0).toDouble(),
-                min: 90, max: 360, divisions: 54, onChanged: (next) => update('animation_height', next.round())),
-            ])),
-            const SizedBox(height: 12),
-            card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              sectionHeading(Icons.tune_rounded, 'Order information visibility', 'Switch each row on or off in the confirmation screen.'),
-              toggle('show_title', 'Title'), toggle('show_description', 'Description'), toggle('show_order_id', 'Order ID'),
-              toggle('show_amount', 'Order amount'), toggle('show_payment_status', 'Payment status'),
-              toggle('show_order_status', 'Order status'), toggle('show_payment_method', 'Payment method'),
-              toggle('show_customer_name', 'Customer name'), toggle('show_order_date', 'Order date'),
-              toggle('show_items', 'Order items'), toggle('show_shipping_address', 'Shipping address'),
-              toggle('show_recommended_products', 'Recommended products'),
-            ])),
-          ])),
-          SafeArea(top: false, child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
-            decoration: BoxDecoration(color: _designerSurface, border: Border(top: BorderSide(color: _designerBorder))),
-            child: SizedBox(width: double.infinity, height: 48, child: FilledButton.icon(
-              onPressed: () => Navigator.of(context).pop(<String, dynamic>{...value}),
-              icon: const Icon(Icons.check_rounded), label: const Text('Apply Order Settings', style: TextStyle(fontWeight: FontWeight.w800)),
-              style: FilledButton.styleFrom(backgroundColor: _designerPurple, foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-            )),
-          )),
+            ),
+          ),
         ]),
       ),
     );
   }
+
 }
 
 class _CountdownDateTimeSettings extends StatefulWidget {
