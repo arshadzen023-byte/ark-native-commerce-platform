@@ -2606,8 +2606,16 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             item['alt_text'] = (item['alt_text'] ?? item['alt'] ?? '').toString();
             return item;
           })
-          .where((entry) => (entry['mime_type'] ?? '').toString().startsWith('image/'))
+          .where((entry) {
+            final mime = (entry['mime_type'] ?? '').toString().toLowerCase();
+            return mime.startsWith('image/') || mime.startsWith('video/');
+          })
           .where((entry) => (entry['source_url'] ?? '').toString().trim().isNotEmpty)
+          .map((entry) {
+            final mime = (entry['mime_type'] ?? '').toString().toLowerCase();
+            entry['media_type'] = mime.startsWith('video/') ? 'video' : 'image';
+            return entry;
+          })
           .toList();
       final searchController = TextEditingController();
       final selected = await showModalBottomSheet<Map<String, dynamic>>(
@@ -2640,7 +2648,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                     onChanged: (_) => refresh(() {}),
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search),
-                      hintText: 'Search images',
+                      hintText: 'Search images and videos',
                       filled: true,
                     ),
                   ),
@@ -2651,7 +2659,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                     width: double.infinity,
                     child: OutlinedButton.icon(
                       icon: const Icon(Icons.add_photo_alternate_outlined),
-                      label: const Text('Upload image from phone Gallery'),
+                      label: const Text('Upload image or video from phone'),
                       onPressed: () async {
                         final uploaded = await _uploadGalleryMedia();
                         if (uploaded != null && ctx.mounted) Navigator.pop(ctx, uploaded);
@@ -2661,7 +2669,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                 ),
                 Expanded(
                   child: filtered.isEmpty
-                      ? const Center(child: Text('No matching images found.'))
+                      ? const Center(child: Text('No matching media found.'))
                       : GridView.builder(
                           key: const ValueKey('designer-media-library-grid'),
                           padding: const EdgeInsets.all(12),
@@ -2679,15 +2687,20 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                                 clipBehavior: Clip.antiAlias,
                                 child: Column(children: [
                                   Expanded(
-                                    child: Image.network(
-                                      preview.isEmpty ? source : preview,
-                                      width: double.infinity,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const ColoredBox(
-                                        color: _designerField,
-                                        child: Center(child: Icon(Icons.broken_image_outlined)),
-                                      ),
-                                    ),
+                                    child: (entry['media_type'] ?? 'image') == 'video'
+                                        ? const ColoredBox(
+                                            color: _designerField,
+                                            child: Center(child: Icon(Icons.play_circle_outline_rounded, size: 40)),
+                                          )
+                                        : Image.network(
+                                            preview.isEmpty ? source : preview,
+                                            width: double.infinity,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) => const ColoredBox(
+                                              color: _designerField,
+                                              child: Center(child: Icon(Icons.broken_image_outlined)),
+                                            ),
+                                          ),
                                   ),
                                   Padding(
                                     padding: const EdgeInsets.all(5),
@@ -6656,7 +6669,7 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
   @override
   void dispose() { title.dispose(); super.dispose(); }
 
-  Future<void> _selectImage() async {
+  Future<void> _selectMedia() async {
     if (selectingImage) return;
     setState(() => selectingImage = true);
     try {
@@ -6664,16 +6677,18 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
       if (!mounted || media == null) return;
       final url = (media['source_url'] ?? '').toString().trim();
       if (url.isEmpty) return;
+      final mime = (media['mime_type'] ?? '').toString().toLowerCase();
+      final isVideo = (media['media_type'] ?? '').toString() == 'video' || mime.startsWith('video/');
       setState(() {
-        child['type'] = 'image';
+        child['type'] = isVideo ? 'video' : 'image';
+        child['media_type'] = isVideo ? 'video' : 'image';
         child['attachment_id'] = media['id'];
-        child['image_url'] = url;
-        child['video_url'] = '';
+        child['media_url'] = url;
+        child['image_url'] = isVideo ? '' : url;
+        child['video_url'] = isVideo ? url : '';
         child['source_url'] = url;
-        child['mime_type'] = media['mime_type'] ?? 'image/jpeg';
+        child['mime_type'] = media['mime_type'] ?? (isVideo ? 'video/mp4' : 'image/jpeg');
         child['alt_text'] = media['alt_text'] ?? '';
-        // Media Library titles are metadata only. The user may enter a title
-        // manually, but selecting/replacing an image always clears it.
         child['title'] = '';
         title.clear();
       });
@@ -6795,11 +6810,11 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
               ),
               const SizedBox(height: 14),
               OutlinedButton.icon(
-                onPressed: selectingImage ? null : _selectImage,
+                onPressed: selectingImage ? null : _selectMedia,
                 icon: selectingImage
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.photo_library_outlined),
-                label: Text(selectingImage ? 'Opening Media Library…' : 'Choose image'),
+                label: Text(selectingImage ? 'Opening Media Library…' : 'Choose image / video'),
               ),
               const SizedBox(height: 8),
               TextField(
@@ -8372,8 +8387,16 @@ class _DesignerReorderPage extends StatelessWidget {
             item['alt_text'] = (item['alt_text'] ?? item['alt'] ?? '').toString();
             return item;
           })
-          .where((entry) => (entry['mime_type'] ?? '').toString().startsWith('image/'))
+          .where((entry) {
+            final mime = (entry['mime_type'] ?? '').toString().toLowerCase();
+            return mime.startsWith('image/') || mime.startsWith('video/');
+          })
           .where((entry) => (entry['source_url'] ?? '').toString().trim().isNotEmpty)
+          .map((entry) {
+            final mime = (entry['mime_type'] ?? '').toString().toLowerCase();
+            entry['media_type'] = mime.startsWith('video/') ? 'video' : 'image';
+            return entry;
+          })
           .toList();
       final searchController = TextEditingController();
       final selected = await showModalBottomSheet<Map<String, dynamic>>(
@@ -8445,15 +8468,20 @@ class _DesignerReorderPage extends StatelessWidget {
                                 clipBehavior: Clip.antiAlias,
                                 child: Column(children: [
                                   Expanded(
-                                    child: Image.network(
-                                      preview.isEmpty ? source : preview,
-                                      width: double.infinity,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const ColoredBox(
-                                        color: _designerField,
-                                        child: Center(child: Icon(Icons.broken_image_outlined)),
-                                      ),
-                                    ),
+                                    child: (entry['media_type'] ?? 'image') == 'video'
+                                        ? const ColoredBox(
+                                            color: _designerField,
+                                            child: Center(child: Icon(Icons.play_circle_outline_rounded, size: 40)),
+                                          )
+                                        : Image.network(
+                                            preview.isEmpty ? source : preview,
+                                            width: double.infinity,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) => const ColoredBox(
+                                              color: _designerField,
+                                              child: Center(child: Icon(Icons.broken_image_outlined)),
+                                            ),
+                                          ),
                                   ),
                                   Padding(
                                     padding: const EdgeInsets.all(5),
@@ -12372,7 +12400,7 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
   @override
   void dispose() { title.dispose(); super.dispose(); }
 
-  Future<void> _selectImage() async {
+  Future<void> _selectMedia() async {
     if (selectingImage) return;
     setState(() => selectingImage = true);
     try {
@@ -12380,16 +12408,18 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
       if (!mounted || media == null) return;
       final url = (media['source_url'] ?? '').toString().trim();
       if (url.isEmpty) return;
+      final mime = (media['mime_type'] ?? '').toString().toLowerCase();
+      final isVideo = (media['media_type'] ?? '').toString() == 'video' || mime.startsWith('video/');
       setState(() {
-        child['type'] = 'image';
+        child['type'] = isVideo ? 'video' : 'image';
+        child['media_type'] = isVideo ? 'video' : 'image';
         child['attachment_id'] = media['id'];
-        child['image_url'] = url;
-        child['video_url'] = '';
+        child['media_url'] = url;
+        child['image_url'] = isVideo ? '' : url;
+        child['video_url'] = isVideo ? url : '';
         child['source_url'] = url;
-        child['mime_type'] = media['mime_type'] ?? 'image/jpeg';
+        child['mime_type'] = media['mime_type'] ?? (isVideo ? 'video/mp4' : 'image/jpeg');
         child['alt_text'] = media['alt_text'] ?? '';
-        // Media Library titles are metadata only. The user may enter a title
-        // manually, but selecting/replacing an image always clears it.
         child['title'] = '';
         title.clear();
       });
@@ -12511,7 +12541,7 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
               ),
               const SizedBox(height: 14),
               OutlinedButton.icon(
-                onPressed: selectingImage ? null : _selectImage,
+                onPressed: selectingImage ? null : _selectMedia,
                 icon: selectingImage
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.photo_library_outlined),
