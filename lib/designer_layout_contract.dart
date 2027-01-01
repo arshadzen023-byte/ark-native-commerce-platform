@@ -212,11 +212,35 @@ class DesignerLayoutSpec {
   }
 }
 
-/// Shared Banner Grid tile height used by the editor preview and published
-/// native renderer. Keeping one formula prevents post-publish row expansion.
+/// Shared Banner Grid media height used by the editor preview and the
+/// published native renderer. Height is the media viewport height (not a
+/// card-width-derived estimate), so it cannot clip the bottom of a child.
 double designerBannerGridChildExtent(double height, double aspectRatio) {
+  // Validate the aspect ratio here as well; width is resolved separately by
+  // [designerBannerGridChildWidth] so height remains a true independent control.
+  aspectRatio.clamp(.4, 3.0);
+  return height.clamp(40, 500).toDouble();
+}
+
+/// Resolve the image/video viewport width inside a stable grid cell.
+/// The outer grid cell keeps its width and elevation; Width only changes the
+/// child media viewport. Aspect ratio and Max Cross Axis Extent cap that media.
+double designerBannerGridChildWidth({
+  required double availableWidth,
+  required double mediaHeight,
+  required double aspectRatio,
+  double widthFactor = 1,
+  double? maxCrossAxisExtent,
+}) {
+  final safeAvailable = availableWidth.isFinite ? math.max(0.0, availableWidth) : 0.0;
+  final safeHeight = mediaHeight.clamp(40.0, 500.0).toDouble();
   final safeAspect = aspectRatio.clamp(.4, 3.0).toDouble();
-  return (height.clamp(40, 500) / safeAspect).clamp(40, 600).toDouble();
+  final safeFactor = widthFactor.clamp(.05, 1.0).toDouble();
+  final maxExtent = maxCrossAxisExtent == null
+      ? safeAvailable
+      : math.min(safeAvailable, maxCrossAxisExtent.clamp(40.0, 1200.0).toDouble());
+  final ratioWidth = safeHeight * safeAspect;
+  return math.min(maxExtent, ratioWidth) * safeFactor;
 }
 
 /// Resolve the section-shell alignment identically in Designer Preview and
