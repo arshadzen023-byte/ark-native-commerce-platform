@@ -2593,11 +2593,12 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final titleColor = _color((properties['title_color'] ?? properties['text_color'] ?? '#24212B').toString());
     final rawChildren = properties['children'] is List ? properties['children'] as List : const <dynamic>[];
     final activeChildren = rawChildren.where((child) => child is Map && child['active'] != false).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    final imageChildren = activeChildren.where((child) {
-      final kind = (child['type'] ?? 'image').toString();
-      final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
-      return (kind == 'image' || kind == 'video') && url.isNotEmpty;
-    }).toList();
+    final imageChildren = activeChildren
+        .map(normalizeDesignerBannerMedia)
+        .where((child) =>
+            const ['image', 'video'].contains(child['media_type']) &&
+            (child['media_url'] ?? '').toString().trim().isNotEmpty)
+        .toList();
     final fallbackImage = (properties['image_url'] ?? properties['background_image_url'] ?? '').toString();
     if (imageChildren.isEmpty && fallbackImage.isNotEmpty) {
       imageChildren.add({'image_url': fallbackImage, 'title': component.title, 'active': true});
@@ -2661,24 +2662,22 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
     // Media-only property preview: show actual Banner, Product and
     // Category images without decorative card shells, labels, prices or actions.
-    Widget imageTile(Map<String, dynamic> child, {double? tileWidth}) {
-      final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
+    Widget imageTile(
+      Map<String, dynamic> child, {
+      double? tileWidth,
+      double? tileHeight,
+    }) {
+      final normalized = normalizeDesignerBannerMedia(child);
+      final url = (normalized['media_url'] ?? '').toString();
       return SizedBox(
         width: tileWidth,
-        height: height.clamp(40, 500).toDouble(),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
-          child: url.isEmpty
-              ? const Center(child: Icon(Icons.image_outlined))
-              : Image.network(
-                  url,
-                  width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.cover,
-                  cacheWidth: imageCacheWidth,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
-                ),
+        height: (tileHeight ?? height).clamp(40, 700).toDouble(),
+        child: DesignerBannerMedia(
+          url: url,
+          mediaType: (normalized['media_type'] ?? 'image').toString(),
+          fit: (child['fit'] ?? properties['image_fit'] ?? 'contain').toString(),
+          autoplay: child['autoplay'] == true || properties['autoplay_video'] == true,
+          loop: child['loop'] != false,
         ),
       );
     }
@@ -3184,33 +3183,61 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       } else {
         final shown = slides.take(previewLimit).toList();
         final bannerAspect = layoutSpec.crossAspectRatio.clamp(.4, 3).toDouble();
-        // Keep the Designer banner tile extent consistent with the live Home
-        // renderer; the old 1.2 multiplier made the preview too tall.
-        final bannerChildHeight = designerBannerGridChildExtent(height, bannerAspect);
-        content = GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: shown.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns.clamp(1, 6).toInt(),
-            crossAxisSpacing: gap.toDouble(),
-            mainAxisSpacing: mainGap.toDouble(),
-            mainAxisExtent: bannerChildHeight,
-          ),
-          itemBuilder: (_, index) => LayoutBuilder(
-            builder: (context, constraints) {
-              final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-              return Align(
-                alignment: Alignment.centerLeft,
-                child: SizedBox(
-                  width: childWidth,
-                  height: bannerChildHeight,
-                  child: imageTile(shown[index]),
-                ),
-              );
-            },
-          ),
-        );
+        content = LayoutBuilder(builder: (context, constraints) {
+          final cardHeight = designerBannerGridCardExtent(
+            availableWidth: constraints.maxWidth,
+            crossAxisCount: columns,
+            crossAxisSpacing: gap,
+            aspectRatio: bannerAspect,
+          );
+          return SizedBox(
+            height: cardHeight * (shown.length / columns).ceil() +
+                mainGap * ((shown.length / columns).ceil() - 1).clamp(0, 40),
+            child: GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: shown.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns.clamp(1, 6).toInt(),
+                crossAxisSpacing: gap.toDouble(),
+                mainAxisSpacing: mainGap.toDouble(),
+                childAspectRatio: bannerAspect,
+              ),
+              itemBuilder: (_, index) => LayoutBuilder(
+                builder: (context, cellConstraints) {
+                  final mediaHeight = designerBannerGridChildExtent(
+                    height,
+                    cellConstraints.maxHeight,
+                  );
+                  final mediaWidth = designerBannerGridChildWidth(
+                    availableWidth: cellConstraints.maxWidth,
+                    mediaHeight: mediaHeight,
+                    aspectRatio: bannerAspect,
+                    widthFactor: layoutSpec.widthFactor,
+                    maxCrossAxisExtent: maxChildWidth,
+                  );
+                  return Material(
+                    color: _color((properties['card_background'] ?? properties['tile_background'] ?? '#FFFFFF').toString()),
+                    elevation: childElevation.clamp(0, 24).toDouble(),
+                    shadowColor: Colors.black.withValues(alpha: .22),
+                    borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: onEdit,
+                      child: Center(
+                        child: imageTile(
+                          shown[index],
+                          tileWidth: mediaWidth,
+                          tileHeight: mediaHeight,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+        });
       }
     } else if (isProduct && selectedPage == 'Product') {
       // Product-page grid/list/slider entries use the current product context,
