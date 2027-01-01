@@ -238,8 +238,6 @@ double designerBannerGridChildExtent(double height, double cardHeight) {
 /// Max Cross Axis Extent caps the media width without changing its card slot.
 double designerBannerGridChildWidth({
   required double availableWidth,
-  required double mediaHeight,
-  required double aspectRatio,
   double widthFactor = 1,
   double? maxCrossAxisExtent,
 }) {
