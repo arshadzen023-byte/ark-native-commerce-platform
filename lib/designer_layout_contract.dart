@@ -78,10 +78,12 @@ class DesignerLayoutSpec {
         .toDouble();
 
     final horizontalSpacing = _number(values, const ['horizontal_spacing'], 0).clamp(0, 80).toDouble();
+    // Margin and Padding are independent controls. Horizontal Side Gap is
+    // retained as its own value and must never be folded into outer margins.
     final margin = EdgeInsets.fromLTRB(
-      _number(values, const ['margin_left'], 0) + horizontalSpacing,
+      _number(values, const ['margin_left'], 0),
       _number(values, const ['margin_top'], 0),
-      _number(values, const ['margin_right'], 0) + horizontalSpacing,
+      _number(values, const ['margin_right'], 0),
       _number(values, const ['margin_bottom'], 0),
     );
     final padding = EdgeInsets.fromLTRB(
@@ -150,15 +152,15 @@ class DesignerLayoutSpec {
     applySectionWidth: true,
   );
 
-  /// Width of an item inside a section whose outer Width percentage has
-  /// already been applied. This prevents applying Width twice to image tiles.
+  /// Width of media inside a full-width component shell. Width is deliberately
+  /// applied to the child image/video, not to the component card or section.
   double childTileWidthFor(
     double availableWidth, {
     double? fallbackMaxCrossAxisExtent,
   }) => _boundedChildWidth(
     availableWidth,
     fallbackMaxCrossAxisExtent: fallbackMaxCrossAxisExtent,
-    applySectionWidth: false,
+    applySectionWidth: true,
   );
 
   double _boundedChildWidth(
@@ -212,11 +214,18 @@ class DesignerLayoutSpec {
   }
 }
 
-/// Shared Banner Grid tile height used by the editor preview and published
-/// native renderer. Keeping one formula prevents post-publish row expansion.
-double designerBannerGridChildExtent(double height, double aspectRatio) {
+/// Stable outer Banner Grid cell height, derived from the cell width and
+/// aspect ratio. It intentionally does not depend on the editable media height.
+double designerBannerGridChildExtent(double cellWidth, double aspectRatio) {
   final safeAspect = aspectRatio.clamp(.4, 3.0).toDouble();
-  return (height.clamp(40, 500) / safeAspect).clamp(40, 600).toDouble();
+  return (cellWidth.clamp(40, 1200) / safeAspect).clamp(40, 600).toDouble();
+}
+
+/// The media may shrink inside its fixed card slot, but never overflows the
+/// slot. Preview and published rendering both use this bound.
+double designerBannerMediaExtent(double configuredHeight, double slotHeight) {
+  final safeSlot = slotHeight.clamp(40.0, 600.0).toDouble();
+  return configuredHeight.clamp(40.0, 500.0).toDouble().clamp(0.0, safeSlot).toDouble();
 }
 
 /// Resolve the section-shell alignment identically in Designer Preview and
