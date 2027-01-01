@@ -26,21 +26,22 @@ void main() {
     });
 
     expect(spec.margin.top, 3);
-    expect(spec.margin.right, 15);
+    expect(spec.margin.right, 7);
     expect(spec.margin.bottom, 11);
-    expect(spec.margin.left, 21);
+    expect(spec.margin.left, 13);
     expect(spec.padding.top, 17);
-    expect(spec.padding.right, 19);
+    expect(spec.padding.right, 27);
     expect(spec.padding.bottom, 23);
-    expect(spec.padding.left, 29);
+    expect(spec.padding.left, 37);
     expect(spec.height, 211);
     expect(spec.widthFactor, 0.82);
+    expect(spec.childTileWidthFor(300), 246);
     expect(spec.maxCrossAxisExtent, 287);
     expect(spec.mainAxisSpacing, 9);
     expect(spec.crossAxisSpacing, 15);
     expect(spec.horizontalSpacing, 8);
-    expect(spec.margin.left, 21);
-    expect(spec.margin.right, 15);
+    expect(spec.margin.left, 13);
+    expect(spec.margin.right, 7);
     expect(spec.borderRadius, 21);
     expect(spec.crossAxisCount, 3);
     expect(spec.crossAspectRatio, 1.35);
@@ -89,6 +90,27 @@ void main() {
     });
     final available = 360.0 - spec.margin.horizontal;
     expect(spec.childWidthFor(available, fallbackMaxCrossAxisExtent: 600), 340);
+  });
+
+  test('media dimensions change child media without changing the outer card slot', () {
+    expect(designerBannerGridChildExtent(180, 1), 180);
+    expect(designerBannerGridChildExtent(180, 2), 90);
+    expect(designerBannerMediaExtent(70, 180), 70);
+    expect(designerBannerMediaExtent(260, 180), 180);
+  });
+
+  test('outer margin, inner padding and horizontal side gap remain separate', () {
+    final spec = DesignerLayoutSpec.fromMap({
+      'margin_left': 9,
+      'margin_right': 13,
+      'padding_left': 5,
+      'padding_right': 7,
+      'horizontal_spacing': 11,
+    });
+    expect(spec.margin.left, 9);
+    expect(spec.margin.right, 13);
+    expect(spec.padding.left, 16);
+    expect(spec.padding.right, 18);
   });
 
   test('full-width media sections default to zero horizontal inset', () {
