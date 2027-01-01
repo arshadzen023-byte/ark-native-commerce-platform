@@ -2102,12 +2102,19 @@ class _StoreHomeState extends State<StoreHome> {
         final bannerStyle = layout == 'banner_list' || layout == 'banner_scroll';
         final bannerGridColumns = renderSpec.crossAxisCount;
         final bannerGridAspect = renderSpec.crossAspectRatio.clamp(.4, 3.0);
-        // Keep the published Home grid identical to Designer preview. The
-        // previous 1.2 multiplier inflated each row by 20%, creating large
-        // blank bands between Shop The Look tiles after publish.
-        final bannerGridRowExtent = designerBannerGridChildExtent(height, bannerGridAspect);
+        // The card slot follows Child Aspect Ratio only. Height and Width
+        // size the media inside that slot and never resize the outer card.
+        final bannerGridContentWidth = (MediaQuery.of(context).size.width -
+                sectionMargin.horizontal - paddingLeft - paddingRight)
+            .clamp(40.0, MediaQuery.of(context).size.width).toDouble();
+        final bannerGridCardHeight = designerBannerGridCardExtent(
+          availableWidth: bannerGridContentWidth,
+          crossAxisCount: bannerGridColumns,
+          crossAxisSpacing: crossAxisGap,
+          aspectRatio: bannerGridAspect,
+        );
         final bannerGridRows = (bannerGridSlides.length / bannerGridColumns).ceil().clamp(1, 40);
-        final bannerGridHeight = bannerGridRowExtent * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
+        final bannerGridHeight = bannerGridCardHeight * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
         final sectionWidthFactor = bannerGrid ? 1.0 : renderSpec.widthFactor;
         return Align(
           alignment: designerSectionAlignment(config['alignment']),
@@ -2142,15 +2149,19 @@ class _StoreHomeState extends State<StoreHome> {
                         crossAxisCount: bannerGridColumns,
                         crossAxisSpacing: crossAxisGap,
                         mainAxisSpacing: mainAxisGap,
-                        mainAxisExtent: bannerGridRowExtent,
+                        childAspectRatio: bannerGridAspect,
                       ),
                       itemBuilder: (_, index) {
                         final slide = bannerGridSlides[index];
                         final url = (slide['media_url'] ?? slide['source_url'] ?? slide['image_url'] ?? '').toString();
                         return LayoutBuilder(builder: (context, constraints) {
+                          final mediaHeight = designerBannerGridChildExtent(
+                            height,
+                            constraints.maxHeight,
+                          );
                           final mediaWidth = designerBannerGridChildWidth(
                             availableWidth: constraints.maxWidth,
-                            mediaHeight: bannerGridRowExtent,
+                            mediaHeight: mediaHeight,
                             aspectRatio: bannerGridAspect,
                             widthFactor: renderSpec.widthFactor,
                             maxCrossAxisExtent: maxChildWidth,
@@ -2170,7 +2181,7 @@ class _StoreHomeState extends State<StoreHome> {
                                 // cropped image bottoms and unstable row geometry.
                                 child: SizedBox(
                                   width: mediaWidth,
-                                  height: bannerGridRowExtent,
+                                  height: mediaHeight,
                                   child: url.isEmpty
                                       ? const ColoredBox(color: Color(0xFFEDEAF2), child: Icon(Icons.image_outlined))
                                       : DesignerBannerMedia(
