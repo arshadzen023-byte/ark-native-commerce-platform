@@ -2091,7 +2091,7 @@ class _StoreHomeState extends State<StoreHome> {
         // Keep the published Home grid identical to Designer preview. The
         // previous 1.2 multiplier inflated each row by 20%, creating large
         // blank bands between Shop The Look tiles after publish.
-        final bannerGridRowExtent = (height.clamp(40, 500) / bannerGridAspect).clamp(40, 600).toDouble();
+        final bannerGridRowExtent = designerBannerGridChildExtent(height, bannerGridAspect);
         final bannerGridRows = (bannerGridSlides.length / bannerGridColumns).ceil().clamp(1, 40);
         final bannerGridHeight = bannerGridRowExtent * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
         return Align(
