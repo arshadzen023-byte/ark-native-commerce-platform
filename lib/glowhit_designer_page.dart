@@ -6222,18 +6222,518 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     _change('children', rows);
   }
 
+  Future<void> _pickCustomColor(String key) async {
+    final current = (item.properties[key] ?? '#FFFFFF').toString();
+    final controller = TextEditingController(text: current);
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Custom color'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'HEX color',
+                hintText: '#RRGGBB or #AARRGGBB',
+                prefixIcon: Icon(Icons.color_lens_outlined),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text('Enter any HEX color, including transparency with 8 digits.'),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Apply')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (selected == null || !mounted) return;
+    final normalized = selected.toUpperCase();
+    if (!RegExp(r'^#(?:[0-9A-F]{6}|[0-9A-F]{8})
+}
+
+class _DesignerTextStylePage extends StatefulWidget {
+  const _DesignerTextStylePage({required this.properties});
+  final Map<String, dynamic> properties;
+
+  @override
+  State<_DesignerTextStylePage> createState() => _DesignerTextStylePageState();
+}
+
+class _DesignerTextStylePageState extends State<_DesignerTextStylePage> {
+  late Map<String, dynamic> values;
+
+  static const _textColors = <String>['#24212B', '#FFFFFF', '#7650B8', '#B23B32', '#16734A', '#1B6CA8'];
+  static const _backgroundColors = <String>['#FFFFFF', '#F1EFF5', '#202033', '#FFF0E6', '#E8F6F0', '#00000000'];
+
+  @override
+  void initState() {
+    super.initState();
+    values = Map<String, dynamic>.from(widget.properties);
+  }
+
+  Color _color(String hex) {
+    final raw = hex.replaceFirst('#', '');
+    final parsed = int.tryParse(raw, radix: 16) ?? 0xFF24212B;
+    if (raw.length == 8) return Color(parsed);
+    return Color(0xFF000000 | parsed);
+  }
+
+  void _set(String key, dynamic value) => setState(() => values[key] = value);
+
+  Widget _swatches(String title, String key, List<String> colors) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 10, runSpacing: 10, children: colors.map((hex) => InkWell(
+          onTap: () => _set(key, hex),
+          borderRadius: BorderRadius.circular(24),
+          child: Container(
+            width: 38, height: 38,
+            decoration: BoxDecoration(
+              color: _color(hex),
+              shape: BoxShape.circle,
+              border: Border.all(color: values[key] == hex ? _designerPurple : _designerBorder, width: values[key] == hex ? 3 : 1),
+            ),
+          ),
+        )).toList()),
+      ]),
+    );
+  }
+
+  Widget _slider(String label, String key, {double min = 0, double max = 60, double fallback = 0}) {
+    final value = ((values[key] as num?)?.toDouble() ?? fallback).clamp(min, max);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(children: [
+        Row(children: [Expanded(child: Text(label)), Text(value.toStringAsFixed(1))]),
+        Slider(
+          value: value, min: min, max: max, activeColor: _designerPurple,
+          onChanged: (next) => _set(key, next),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _searchFont() async {
+    const fonts = <String>[
+      'Roboto', 'ABeeZee', 'Abel', 'Abhaya Libre', 'Aboreto', 'Abril Fatface',
+      'Abyssinica SIL', 'Afacad', 'Alegreya', 'Anton', 'Archivo', 'Barlow',
+      'Bebas Neue', 'Bitter', 'Cabin', 'Cairo', 'Comfortaa', 'DM Sans',
+      'Dancing Script', 'Exo 2', 'Fira Sans', 'Georgia', 'Inter', 'Lato',
+      'Merriweather', 'Montserrat', 'Nunito', 'Open Sans', 'Oswald',
+      'Playfair Display', 'Poppins', 'Raleway', 'Roboto Condensed', 'Ubuntu'
+    ];
+    final controller = TextEditingController();
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _designerSurface,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+        final query = controller.text.toLowerCase();
+        final filtered = fonts.where((font) => font.toLowerCase().contains(query)).toList();
+        return SafeArea(child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * .84,
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: TextField(
+                controller: controller,
+                onChanged: (_) => refresh(() {}),
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search Font'),
+              ),
+            ),
+            Expanded(child: ListView.builder(
+              itemCount: filtered.length,
+              itemBuilder: (_, index) => ListTile(
+                title: Text('Almost before we knew it', style: TextStyle(fontFamily: filtered[index], fontSize: 19)),
+                subtitle: Text(filtered[index]),
+                onTap: () => Navigator.pop(ctx, filtered[index]),
+              ),
+            )),
+          ]),
+        ));
+      }),
+    );
+    controller.dispose();
+    if (selected != null) _set('font_family', selected);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textColor = _color((values['title_color'] ?? '#24212B').toString());
+    final background = _color((values['title_background_color'] ?? '#00000000').toString());
+    final fontSize = (values['title_font_size'] as num?)?.toDouble() ?? 24;
+    return Theme(
+      data: ThemeData.light().copyWith(
+        scaffoldBackgroundColor: _designerBackground,
+        colorScheme: ColorScheme.fromSeed(seedColor: _designerPurple),
+        appBarTheme: const AppBarTheme(backgroundColor: _designerSurface, foregroundColor: _designerText),
+      ),
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Text Style'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, values), child: const Text('DONE')),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(minHeight: 170),
+              alignment: Alignment.center,
+              color: background,
+              child: Text(
+                'Sample Text',
+                textAlign: TextAlign.center,
+                style: _designerFontStyle(
+                  (values['font_family'] ?? 'Roboto').toString(),
+                  TextStyle(
+                  color: textColor,
+                  backgroundColor: background,
+                  fontSize: fontSize,
+                  fontWeight: (values['title_font_weight'] ?? 'normal') == 'bold' ? FontWeight.bold
+                      : (values['title_font_weight'] ?? 'normal') == 'medium' ? FontWeight.w500 : FontWeight.normal,
+                  fontStyle: values['italic'] == true ? FontStyle.italic : FontStyle.normal,
+                  fontFamily: (values['font_family'] ?? 'Roboto').toString(),
+                  letterSpacing: (values['letter_spacing'] as num?)?.toDouble() ?? 0,
+                  wordSpacing: (values['word_spacing'] as num?)?.toDouble() ?? 0,
+                )),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text('Title alignment', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'left', label: Text('Left'), icon: Icon(Icons.format_align_left)),
+                ButtonSegment(value: 'center', label: Text('Center'), icon: Icon(Icons.format_align_center)),
+                ButtonSegment(value: 'right', label: Text('Right'), icon: Icon(Icons.format_align_right)),
+              ],
+              selected: {['left', 'center', 'right'].contains((values['title_text_align'] ?? 'left').toString()) ? (values['title_text_align'] ?? 'left').toString() : 'left'},
+              onSelectionChanged: (selection) => _set('title_text_align', selection.first),
+            ),
+            const SizedBox(height: 16),
+            _swatches('Color', 'title_color', _textColors),
+            _swatches('Background Color', 'title_background_color', _backgroundColors),
+            DropdownButtonFormField<String>(
+              initialValue: (values['title_font_weight'] ?? 'normal').toString(),
+              decoration: const InputDecoration(labelText: 'Font weight'),
+              items: const [
+                DropdownMenuItem(value: 'normal', child: Text('Normal')),
+                DropdownMenuItem(value: 'medium', child: Text('Medium')),
+                DropdownMenuItem(value: 'bold', child: Text('Bold')),
+              ],
+              onChanged: (value) { if (value != null) _set('title_font_weight', value); },
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Italic'),
+              value: values['italic'] == true,
+              onChanged: (value) => _set('italic', value),
+            ),
+            _slider('Font Size', 'title_font_size', min: 8, max: 72, fallback: 24),
+            _slider('Letter Spacing', 'letter_spacing', max: 20),
+            _slider('Word Spacing', 'word_spacing', max: 30),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Font Family'),
+              subtitle: Text((values['font_family'] ?? 'Roboto').toString()),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _searchFont,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DesignerChildEditPage extends StatefulWidget {
+  const _DesignerChildEditPage({
+    required this.child,
+    required this.onChooseMedia,
+    required this.pageConfig,
+  });
+  final Map<String, dynamic> child;
+  final Future<Map<String, dynamic>?> Function() onChooseMedia;
+  final Map<String, dynamic> pageConfig;
+
+  @override
+  State<_DesignerChildEditPage> createState() => _DesignerChildEditPageState();
+}
+
+class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
+  late Map<String, dynamic> child;
+  late final TextEditingController title;
+  bool selectingImage = false;
+
+  @override
+  void initState() {
+    super.initState();
+    child = Map<String, dynamic>.from(widget.child);
+    title = TextEditingController(text: (child['title'] ?? '').toString());
+  }
+
+  @override
+  void dispose() { title.dispose(); super.dispose(); }
+
+  Future<void> _selectImage() async {
+    if (selectingImage) return;
+    setState(() => selectingImage = true);
+    try {
+      final media = await widget.onChooseMedia();
+      if (!mounted || media == null) return;
+      final url = (media['source_url'] ?? '').toString().trim();
+      if (url.isEmpty) return;
+      setState(() {
+        child['type'] = 'image';
+        child['attachment_id'] = media['id'];
+        child['image_url'] = url;
+        child['video_url'] = '';
+        child['source_url'] = url;
+        child['mime_type'] = media['mime_type'] ?? 'image/jpeg';
+        child['alt_text'] = media['alt_text'] ?? '';
+        // Media Library titles are metadata only. The user may enter a title
+        // manually, but selecting/replacing an image always clears it.
+        child['title'] = '';
+        title.clear();
+      });
+    } finally {
+      if (mounted) setState(() => selectingImage = false);
+    }
+  }
+
+  Future<void> _chooseLink() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          const ListTile(title: Text('Choose child destination', style: TextStyle(fontWeight: FontWeight.w800))),
+          for (final entry in designerPageDestinations(widget.pageConfig))
+            ListTile(
+              leading: const Icon(Icons.radio_button_unchecked),
+              title: Text(entry['title'].toString()),
+              onTap: () => Navigator.pop(ctx, 'page:${entry['key']}'),
+            ),
+          ListTile(
+            leading: const Icon(Icons.shopping_bag_outlined),
+            title: const Text('Product by ID'),
+            onTap: () => Navigator.pop(ctx, '__product_id__'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.link_off),
+            title: const Text('Remove link'),
+            onTap: () => Navigator.pop(ctx, '__clear__'),
+          ),
+        ]),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    if (selected == '__clear__') {
+      setState(() {
+        child.remove('link_type');
+        child.remove('link_value');
+      });
+      return;
+    }
+    if (selected == '__product_id__') {
+      final controller = TextEditingController();
+      final id = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Product ID'),
+          content: TextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'WooCommerce product ID'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Save')),
+          ],
+        ),
+      );
+      controller.dispose();
+      final productId = int.tryParse(id ?? '');
+      if (productId == null || productId < 1) return;
+      setState(() {
+        child['link_type'] = 'in_app';
+        child['link_value'] = 'product:$productId';
+      });
+      return;
+    }
+    setState(() {
+      child['link_type'] = 'in_app';
+      child['link_value'] = selected;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = (child['image_url'] ?? child['source_url'] ?? '').toString();
+    return Scaffold(
+      backgroundColor: _designerBackground,
+      appBar: AppBar(
+        title: const Text('Child'),
+        backgroundColor: _designerSurface,
+        foregroundColor: _designerText,
+        actions: [
+          IconButton(
+            tooltip: 'Delete child',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () => Navigator.pop(context, <String, dynamic>{'_delete': true}),
+          ),
+          TextButton(onPressed: () {
+            child['title'] = title.text.trim();
+            Navigator.pop(context, child);
+          }, child: const Text('SAVE')),
+        ],
+      ),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Card(
+          color: _designerSurface,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: _designerBorder),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: imageUrl.isEmpty
+                      ? const ColoredBox(color: _designerField,
+                          child: Center(child: Icon(Icons.image_outlined, size: 42, color: _designerMuted)))
+                      : Image.network(imageUrl, fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const ColoredBox(color: _designerField,
+                              child: Center(child: Icon(Icons.broken_image_outlined, size: 42)))),
+                ),
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: selectingImage ? null : _selectImage,
+                icon: selectingImage
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.photo_library_outlined),
+                label: Text(selectingImage ? 'Opening Media Library…' : 'Choose image'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: title,
+                decoration: const InputDecoration(
+                  labelText: 'Title (optional)',
+                  hintText: 'Leave blank to show no title',
+                ),
+                onChanged: (value) => child['title'] = value,
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _chooseLink,
+                icon: const Icon(Icons.link_rounded),
+                label: Text(
+                  (child['link_value'] ?? '').toString().isEmpty
+                      ? 'Add link destination'
+                      : 'Link: ${child['link_value']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SwitchListTile(
+          tileColor: _designerSurface,
+          title: const Text('Status'),
+          value: child['active'] != false,
+          onChanged: (value) => setState(() => child['active'] = value),
+        ),
+      ]),
+    );
+  }
+}
+
+class _DesignerReorderPage extends StatelessWidget {
+  const _DesignerReorderPage({required this.components, required this.onReorder, required this.iconBuilder, required this.previewBuilder});
+  final List<DesignerComponent> components;
+  final Future<void> Function(int, int) onReorder;
+  final Icon Function(String, {double size}) iconBuilder;
+  final Widget Function(DesignerComponent, {bool compact}) previewBuilder;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _designerBackground,
+    appBar: AppBar(title: const Text('Reorder Components')),
+    body: ReorderableListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: components.length,
+      onReorder: onReorder,
+      itemBuilder: (context, index) {
+        final component = components[index];
+        return Card(
+          key: ValueKey(component.id),
+          elevation: 0,
+          margin: const EdgeInsets.only(bottom: 10),
+          child: ListTile(
+            leading: iconBuilder(component.type, size: 30),
+            title: Text(component.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: SizedBox(height: 65, child: previewBuilder(component, compact: true)),
+            trailing: const Icon(Icons.drag_handle_rounded),
+          ),
+        );
+      },
+    ),
+  );
+}
+).hasMatch(normalized)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Use HEX format #RRGGBB or #AARRGGBB.')),
+      );
+      return;
+    }
+    _change(key, normalized);
+  }
+
   Widget _colorChoice(String title, String key, List<String> choices) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title),
-      Wrap(spacing: 10, children: choices.map((hex) => InkWell(
+      const SizedBox(height: 8),
+      Wrap(spacing: 10, runSpacing: 10, children: choices.map((hex) => InkWell(
         onTap: () => _change(key, hex),
         child: Container(width: 32, height: 32, decoration: BoxDecoration(
-          color: Color(int.parse(hex.substring(1), radix: 16) | 0xFF000000),
+          color: Color(int.parse(hex.substring(1), radix: 16) | (hex.length == 9 ? 0 : 0xFF000000)),
           shape: BoxShape.circle,
           border: Border.all(color: item.properties[key] == hex ? _designerPurple : Colors.grey.shade400, width: item.properties[key] == hex ? 3 : 1),
         )),
       )).toList()),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => _pickCustomColor(key),
+          icon: const Icon(Icons.colorize_rounded, size: 18),
+          label: const Text('Choose custom color'),
+        ),
+      ),
     ]),
   );
 }
