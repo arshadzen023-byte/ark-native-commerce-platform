@@ -5652,9 +5652,9 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     padding: const EdgeInsets.all(14),
     children: [
       _section('Color', [
-        _colorChoice('Background Color', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#E8F6F0', '#FFF0E6', '#202033']),
-        _colorChoice('Title Color', 'title_color', const ['#24212B', '#51408F', '#FFFFFF', '#B23B32', '#16734A']),
-        _colorChoice('Text Color', 'text_color', const ['#24212B', '#FFFFFF', '#7650B8', '#B23B32', '#16734A']),
+        _colorChoice('Background Color', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#E8F6F0', '#FFF0E6', '#202033', '#D7E6FF', '#FFE8EF', '#E5F3FF', '#F4E8D1']),
+        _colorChoice('Title Color', 'title_color', const ['#24212B', '#51408F', '#FFFFFF', '#B23B32', '#16734A', '#0066CC', '#D97706', '#7C3AED']),
+        _colorChoice('Text Color', 'text_color', const ['#24212B', '#FFFFFF', '#7650B8', '#B23B32', '#16734A', '#0066CC', '#D97706', '#7C3AED']),
       ]),
     ],
   );
@@ -6223,20 +6223,171 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     _change('children', rows);
   }
 
-  Widget _colorChoice(String title, String key, List<String> choices) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title),
-      Wrap(spacing: 10, children: choices.map((hex) => InkWell(
-        onTap: () => _change(key, hex),
-        child: Container(width: 32, height: 32, decoration: BoxDecoration(
-          color: Color(int.parse(hex.substring(1), radix: 16) | 0xFF000000),
-          shape: BoxShape.circle,
-          border: Border.all(color: item.properties[key] == hex ? _designerPurple : Colors.grey.shade400, width: item.properties[key] == hex ? 3 : 1),
-        )),
-      )).toList()),
-    ]),
-  );
+  Future<void> _pickCustomColor(String key) async {
+    final initial = _color((item.properties[key] ?? '#FFFFFF').toString());
+    var red = initial.red;
+    var green = initial.green;
+    var blue = initial.blue;
+    String asHex() => '#'
+        '${red.toRadixString(16).padLeft(2, '0')}'
+        '${green.toRadixString(16).padLeft(2, '0')}'
+        '${blue.toRadixString(16).padLeft(2, '0')}'.toUpperCase();
+    final controller = TextEditingController(text: asHex());
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          void updateFromHex(String value) {
+            final raw = value.trim().replaceFirst('#', '');
+            if (raw.length != 6) return;
+            final parsed = int.tryParse(raw, radix: 16);
+            if (parsed == null) return;
+            setDialogState(() {
+              red = (parsed >> 16) & 0xFF;
+              green = (parsed >> 8) & 0xFF;
+              blue = parsed & 0xFF;
+            });
+          }
+          void updateChannel(String channel, double value) {
+            setDialogState(() {
+              if (channel == 'red') red = value.round();
+              if (channel == 'green') green = value.round();
+              if (channel == 'blue') blue = value.round();
+              controller.value = TextEditingValue(
+                text: asHex(),
+                selection: TextSelection.collapsed(offset: asHex().length),
+              );
+            });
+          }
+          final preview = Color.fromARGB(255, red, green, blue);
+          return AlertDialog(
+            title: const Text('Choose custom color'),
+            content: SingleChildScrollView(
+              child: SizedBox(
+                width: 340,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 64,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: preview,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _designerBorder),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: controller,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(
+                        labelText: 'HEX color',
+                        hintText: '#5B3A9E',
+                        prefixIcon: Icon(Icons.tag),
+                      ),
+                      onChanged: updateFromHex,
+                    ),
+                    const SizedBox(height: 16),
+                    for (final channel in [
+                      ('Red', 'red', red),
+                      ('Green', 'green', green),
+                      ('Blue', 'blue', blue),
+                    ]) ...[
+                      Row(
+                        children: [
+                          Expanded(child: Text(channel.$1)),
+                          Text(channel.$3.toString().padLeft(3)),
+                        ],
+                      ),
+                      Slider(
+                        value: channel.$3.toDouble(),
+                        min: 0,
+                        max: 255,
+                        divisions: 255,
+                        activeColor: preview,
+                        onChanged: (value) => updateChannel(channel.$2, value),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, asHex()),
+                child: const Text('Apply color'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    controller.dispose();
+    if (selected != null) _change(key, selected);
+  }
+
+  Widget _colorChoice(String title, String key, List<String> choices) {
+    final current = (item.properties[key] ?? '').toString().toUpperCase();
+    final preset = choices.map((value) => value.toUpperCase()).toSet();
+    final isCustom = current.startsWith('#') && !preset.contains(current);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ...choices.map((hex) => InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _change(key, hex),
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: _color(hex),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: current == hex.toUpperCase() ? _designerPurple : Colors.grey.shade400,
+                      width: current == hex.toUpperCase() ? 3 : 1,
+                    ),
+                  ),
+                ),
+              )),
+              ActionChip(
+                avatar: Icon(Icons.colorize_rounded, size: 18,
+                  color: isCustom ? _designerPurple : _designerMuted),
+                label: const Text('Custom'),
+                onPressed: () => _pickCustomColor(key),
+              ),
+              if (isCustom)
+                Tooltip(
+                  message: current,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: _color(current),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _designerPurple, width: 2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DesignerTextStylePage extends StatefulWidget {
