@@ -1,0 +1,218 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+
+/// One bounded native media surface for Designer preview and published Banner
+/// Grid tiles. Image and video children receive the same width/height contract.
+class DesignerBannerMedia extends StatefulWidget {
+  const DesignerBannerMedia({
+    super.key,
+    required this.url,
+    this.mediaType = 'image',
+    this.fit = 'contain',
+    this.autoplay = false,
+    this.loop = true,
+    this.backgroundColor = Colors.black,
+  });
+
+  final String url;
+  final String mediaType;
+  final String fit;
+  final bool autoplay;
+  final bool loop;
+  final Color backgroundColor;
+
+  @override
+  State<DesignerBannerMedia> createState() => _DesignerBannerMediaState();
+}
+
+class _DesignerBannerMediaState extends State<DesignerBannerMedia> {
+  VideoPlayerController? _controller;
+  bool _loading = false;
+  String? _error;
+  int _generation = 0;
+
+  bool get _isVideo => widget.mediaType.toLowerCase() == 'video';
+
+  BoxFit get _boxFit => switch (widget.fit.toLowerCase()) {
+        'cover' => BoxFit.cover,
+        'fill' => BoxFit.fill,
+        'fit_width' => BoxFit.fitWidth,
+        'fit_height' => BoxFit.fitHeight,
+        _ => BoxFit.contain,
+      };
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeVideo();
+  }
+
+  @override
+  void didUpdateWidget(covariant DesignerBannerMedia oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url ||
+        oldWidget.mediaType != widget.mediaType ||
+        oldWidget.autoplay != widget.autoplay ||
+        oldWidget.loop != widget.loop) {
+      _initializeVideo();
+    }
+  }
+
+  Future<void> _initializeVideo() async {
+    final generation = ++_generation;
+    final old = _controller;
+    _controller = null;
+    _error = null;
+    if (old != null) {
+      unawaited(old.dispose());
+    }
+    if (!_isVideo || widget.url.trim().isEmpty) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    final uri = Uri.tryParse(widget.url.trim());
+    if (uri == null ||
+        !const ['http', 'https'].contains(uri.scheme.toLowerCase()) ||
+        uri.host.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Invalid video URL';
+        });
+      }
+      return;
+    }
+    if (mounted) setState(() => _loading = true);
+    final controller = VideoPlayerController.networkUrl(
+      uri,
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
+    _controller = controller;
+    try {
+      await controller.initialize();
+      await controller.setLooping(widget.loop);
+      if (generation != _generation || !mounted) {
+        await controller.dispose();
+        return;
+      }
+      if (widget.autoplay) {
+        await controller.play();
+      }
+      setState(() => _loading = false);
+    } catch (error) {
+      await controller.dispose();
+      if (generation != _generation || !mounted) return;
+      setState(() {
+        _controller = null;
+        _loading = false;
+        _error = error.toString();
+      });
+    }
+  }
+
+  Future<void> _togglePlayback() async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    try {
+      if (controller.value.isPlaying) {
+        await controller.pause();
+      } else {
+        await controller.play();
+      }
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Video playback failed');
+    }
+  }
+
+  Widget _image() => Image.network(
+        widget.url,
+        width: double.infinity,
+        height: double.infinity,
+        fit: _boxFit,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, __, ___) => const Center(
+          child: Icon(Icons.broken_image_outlined, color: Colors.white70),
+        ),
+      );
+
+  Widget _video() {
+    final controller = _controller;
+    if (_loading) {
+      return const Center(
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    if (_error != null) {
+      return const Center(
+        child: Icon(Icons.videocam_off_outlined, color: Colors.white70),
+      );
+    }
+    if (controller == null || !controller.value.isInitialized) {
+      return const Center(child: Icon(Icons.play_circle_outline, color: Colors.white70, size: 40));
+    }
+    final size = controller.value.size;
+    final video = size.width > 0 && size.height > 0
+        ? FittedBox(
+            fit: _boxFit,
+            clipBehavior: Clip.hardEdge,
+            child: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: VideoPlayer(controller),
+            ),
+          )
+        : VideoPlayer(controller);
+    return Stack(
+      fit: StackFit.expand,
+      alignment: Alignment.center,
+      children: [
+        video,
+        Positioned(
+          right: 8,
+          bottom: 8,
+          child: IconButton.filled(
+            tooltip: controller.value.isPlaying ? 'Pause video' : 'Play video',
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.black.withValues(alpha: .55),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: _togglePlayback,
+            icon: Icon(
+              controller.value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.url.trim().isEmpty) {
+      return ColoredBox(
+        color: widget.backgroundColor,
+        child: const Center(child: Icon(Icons.image_outlined)),
+      );
+    }
+    return ColoredBox(
+      color: widget.backgroundColor,
+      child: _isVideo ? _video() : _image(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    final controller = _controller;
+    if (controller != null) unawaited(controller.dispose());
+    super.dispose();
+  }
+}
