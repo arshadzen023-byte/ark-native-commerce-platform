@@ -1019,32 +1019,64 @@ class _StoreHomeState extends State<StoreHome> {
     final background = page['background'] is Map
         ? Map<String, dynamic>.from(page['background'] as Map)
         : <String, dynamic>{};
-    final bgColor = (background['color'] ?? page['background_color'] ?? '').toString();
+    final theme = page['theme'] is Map
+        ? Map<String, dynamic>.from(page['theme'] as Map)
+        : <String, dynamic>{};
+    final bgColor = (background['color'] ?? page['background_color'] ?? theme['background'] ?? '').toString();
     final bgImage = (background['image_url'] ?? page['background_image_url'] ?? '').toString();
+    final bgVideo = (background['video_url'] ?? page['background_video_url'] ?? '').toString();
     final description = (page['description'] ?? '').toString();
     await Navigator.of(context).push(MaterialPageRoute(
       settings: RouteSettings(name: '/designer/$pageKey'),
       builder: (_) => Scaffold(
         backgroundColor: bgColor.startsWith('#') ? _safeColor(bgColor) : null,
         appBar: _buildConfiguredAppBar(pageKey),
-        body: DecoratedBox(
-          decoration: BoxDecoration(
-            image: bgImage.isNotEmpty
-                ? DecorationImage(image: NetworkImage(bgImage), fit: BoxFit.cover)
-                : null,
-          ),
-          child: ListView(
-            key: PageStorageKey<String>('designer-page-$pageKey'),
-            padding: const EdgeInsets.only(bottom: 24),
-            children: [
-              if (description.trim().isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Text(description),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (bgVideo.isNotEmpty)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DesignerBannerMedia(
+                    url: bgVideo,
+                    mediaType: 'video',
+                    fit: 'cover',
+                    autoplay: true,
+                    loop: true,
+                  ),
                 ),
-              ...sections.map((section) => _designerSection(section, pageKey: pageKey)),
-            ],
-          ),
+              ),
+            if (bgImage.isNotEmpty)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Image.network(
+                    bgImage,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ListView(
+              key: PageStorageKey<String>('designer-page-$pageKey'),
+              padding: const EdgeInsets.only(bottom: 96),
+              children: [
+                if (description.trim().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Text(
+                      description,
+                      style: TextStyle(
+                        color: bgImage.isNotEmpty || bgVideo.isNotEmpty
+                            ? Colors.white
+                            : null,
+                      ),
+                    ),
+                  ),
+                ...sections.map((section) => _designerSection(section, pageKey: pageKey)),
+              ],
+            ),
+          ],
         ),
         floatingActionButton: _buildDesignerFloatingAction(pageKey),
         bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
