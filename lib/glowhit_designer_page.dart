@@ -1234,7 +1234,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                             if (key != null) _openNavigationBar(pageKey: key);
                             break;
                           case 'floating':
-                            _openFloatingActionPages();
+                            if (key != null) _openCustomPageFloatingActionSettings(key);
                             break;
                           case 'duplicate':
                             _duplicateCustomPage(title);
@@ -3966,6 +3966,40 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     };
     await prefs.setString(_storageKey, const JsonEncoder.withIndent('  ').convert(localData));
     if (mounted) setState(() {});
+  }
+
+  Future<void> _openCustomPageFloatingActionSettings(String pageKey) async {
+    final page = _customPageMetadata(pageKey);
+    final title = (page['title'] ?? pageKey).toString();
+    final raw = page['floating_actions'];
+    final initial = raw is Map && raw.isNotEmpty
+        ? Map<String, dynamic>.from(raw)
+        : <String, dynamic>{
+            'enabled': true,
+            'icon_family': 'Material',
+            'icon': 'add',
+            'icon_color': '#FFFFFF',
+            'background_color': '#5B3A9E',
+            'size': 56,
+            'margin_bottom': 16,
+            'margin_right': 16,
+            'link_type': 'in_app',
+            'link_value': 'page:home',
+            'tooltip': title,
+          };
+    final result = await Navigator.push<Map<String, dynamic>?>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DesignerFloatingActionSettingsPage(
+          pageTitle: title,
+          initialConfig: initial,
+          availablePages: _floatingActionPages(),
+        ),
+      ),
+    );
+    if (result != null && mounted) {
+      await _saveCustomPageSetting(pageKey, 'floating_actions', result);
+    }
   }
 
   Future<void> _openFloatingActionPages() async {
