@@ -6508,7 +6508,7 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
   @override
   void dispose() { title.dispose(); super.dispose(); }
 
-  Future<void> _selectImage() async {
+  Future<void> _selectMedia() async {
     if (selectingImage) return;
     setState(() => selectingImage = true);
     try {
@@ -6516,16 +6516,18 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
       if (!mounted || media == null) return;
       final url = (media['source_url'] ?? '').toString().trim();
       if (url.isEmpty) return;
+      final mime = (media['mime_type'] ?? '').toString().toLowerCase();
+      final isVideo = (media['media_type'] ?? '').toString() == 'video' || mime.startsWith('video/');
       setState(() {
-        child['type'] = 'image';
+        child['type'] = isVideo ? 'video' : 'image';
+        child['media_type'] = isVideo ? 'video' : 'image';
         child['attachment_id'] = media['id'];
-        child['image_url'] = url;
-        child['video_url'] = '';
+        child['media_url'] = url;
+        child['image_url'] = isVideo ? '' : url;
+        child['video_url'] = isVideo ? url : '';
         child['source_url'] = url;
-        child['mime_type'] = media['mime_type'] ?? 'image/jpeg';
+        child['mime_type'] = media['mime_type'] ?? (isVideo ? 'video/mp4' : 'image/jpeg');
         child['alt_text'] = media['alt_text'] ?? '';
-        // Media Library titles are metadata only. The user may enter a title
-        // manually, but selecting/replacing an image always clears it.
         child['title'] = '';
         title.clear();
       });
@@ -6603,7 +6605,11 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = (child['image_url'] ?? child['source_url'] ?? '').toString();
+    final mediaUrl = <dynamic>[
+      child['media_url'], child['video_url'], child['image_url'],
+      child['source_url'], child['url'],
+    ].map((value) => (value ?? '').toString().trim())
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
     return Scaffold(
       backgroundColor: _designerBackground,
       appBar: AppBar(
@@ -6637,21 +6643,25 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
                 borderRadius: BorderRadius.circular(12),
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: imageUrl.isEmpty
+                  child: mediaUrl.isEmpty
                       ? const ColoredBox(color: _designerField,
                           child: Center(child: Icon(Icons.image_outlined, size: 42, color: _designerMuted)))
-                      : Image.network(imageUrl, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const ColoredBox(color: _designerField,
-                              child: Center(child: Icon(Icons.broken_image_outlined, size: 42)))),
+                      : DesignerBannerMedia(
+                          url: mediaUrl,
+                          mediaType: (child['media_type'] ?? child['type'] ?? 'image').toString(),
+                          fit: (child['fit'] ?? 'contain').toString(),
+                          autoplay: child['autoplay'] == true,
+                          loop: child['loop'] != false,
+                        ),
                 ),
               ),
               const SizedBox(height: 14),
               OutlinedButton.icon(
-                onPressed: selectingImage ? null : _selectImage,
+                onPressed: selectingImage ? null : _selectMedia,
                 icon: selectingImage
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.photo_library_outlined),
-                label: Text(selectingImage ? 'Opening Media Library…' : 'Choose image'),
+                label: Text(selectingImage ? 'Opening Media Library…' : 'Choose image / video'),
               ),
               const SizedBox(height: 8),
               TextField(
