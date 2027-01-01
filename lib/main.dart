@@ -2064,14 +2064,19 @@ class _StoreHomeState extends State<StoreHome> {
           ? (config['slides'] as List)
           : (config['children'] is List ? config['children'] as List : const <dynamic>[]);
       final sectionMargin = margin;
-      final normalizedInline = inlineChildren.whereType<Map>().map((slide) {
-        final item = Map<String, dynamic>.from(slide);
-        item['image_url'] = item['image_url'] ?? item['source_url'] ?? item['url'] ?? '';
-        return item;
-      }).where((slide) => slide['active'] != false &&
-          (slide['image_url'] ?? '').toString().trim().isNotEmpty).toList();
+      final normalizedInline = inlineChildren
+          .whereType<Map>()
+          .map(normalizeDesignerBannerMedia)
+          .where((slide) => slide['active'] != false &&
+              (slide['media_url'] ?? '').toString().trim().isNotEmpty)
+          .toList();
 
       Widget renderCarousel(List<Map<String, dynamic>> slides, Map<String, dynamic> settings) {
+        final renderSlides = slides
+            .map(normalizeDesignerBannerMedia)
+            .where((slide) => slide['active'] != false &&
+                (slide['media_url'] ?? '').toString().trim().isNotEmpty)
+            .toList();
         final renderSpec = DesignerLayoutSpec.fromMap(settings.isEmpty ? config : {...config, ...settings});
         final height = renderSpec.height;
         final maxChildWidth = renderSpec.maxCrossAxisExtent ?? MediaQuery.of(context).size.width;
@@ -2084,22 +2089,30 @@ class _StoreHomeState extends State<StoreHome> {
         final layout = (config['designer_component_type'] ?? config['type'] ?? '').toString();
         final bannerGrid = layout == 'banner_grid';
         final bannerGridLimit = ((config['limit'] as num?)?.toInt() ?? 8).clamp(1, 40);
-        final bannerGridSlides = slides.take(bannerGridLimit).toList();
+        final bannerGridSlides = renderSlides.take(bannerGridLimit).toList();
         final bannerStyle = layout == 'banner_list' || layout == 'banner_scroll';
         final bannerGridColumns = renderSpec.crossAxisCount;
         final bannerGridAspect = renderSpec.crossAspectRatio.clamp(.4, 3.0);
-        // Keep the published Home grid identical to Designer preview. The
-        // previous 1.2 multiplier inflated each row by 20%, creating large
-        // blank bands between Shop The Look tiles after publish.
-        final bannerGridRowExtent = designerBannerGridChildExtent(height, bannerGridAspect);
+        // Outer card follows Child Aspect Ratio; media Height/Width only
+        // resize the image/video viewport inside that stable card.
+        final bannerGridContentWidth = (MediaQuery.of(context).size.width -
+                sectionMargin.horizontal - paddingLeft - paddingRight)
+            .clamp(40.0, MediaQuery.of(context).size.width).toDouble();
+        final bannerGridCardHeight = designerBannerGridCardExtent(
+          availableWidth: bannerGridContentWidth,
+          crossAxisCount: bannerGridColumns,
+          crossAxisSpacing: crossAxisGap,
+          aspectRatio: bannerGridAspect,
+        );
         final bannerGridRows = (bannerGridSlides.length / bannerGridColumns).ceil().clamp(1, 40);
-        final bannerGridHeight = bannerGridRowExtent * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
+        final bannerGridHeight = bannerGridCardHeight * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
+        final sectionWidthFactor = bannerGrid ? 1.0 : renderSpec.widthFactor;
         return Align(
           alignment: designerSectionAlignment(config['alignment']),
           child: Container(
             // Width is applied to the complete Banner section; children are sized independently.
             width: ((MediaQuery.of(context).size.width - sectionMargin.horizontal)
-                .clamp(0, MediaQuery.of(context).size.width).toDouble() * renderSpec.widthFactor),
+                .clamp(0, MediaQuery.of(context).size.width).toDouble() * sectionWidthFactor),
             margin: sectionMargin,
             decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
@@ -2126,22 +2139,46 @@ class _StoreHomeState extends State<StoreHome> {
                         crossAxisCount: bannerGridColumns,
                         crossAxisSpacing: crossAxisGap,
                         mainAxisSpacing: mainAxisGap,
-                        mainAxisExtent: bannerGridRowExtent,
+                        childAspectRatio: bannerGridAspect,
                       ),
                       itemBuilder: (_, index) {
                         final slide = bannerGridSlides[index];
-                        final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
+                        final url = (slide['media_url'] ?? '').toString();
                         return LayoutBuilder(builder: (context, constraints) {
-                          final childWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-                          return Align(alignment: Alignment.centerLeft, child: SizedBox(width: childWidth, child: ClipRRect(
-                            borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
+                          final mediaHeight = designerBannerGridChildExtent(height, constraints.maxHeight);
+                          final mediaWidth = designerBannerGridChildWidth(
+                            availableWidth: constraints.maxWidth,
+                            mediaHeight: mediaHeight,
+                            aspectRatio: bannerGridAspect,
+                            widthFactor: renderSpec.widthFactor,
+                            maxCrossAxisExtent: maxChildWidth,
+                          );
+                          final radius = renderSpec.borderRadius.clamp(0, 32).toDouble();
+                          return Material(
+                            color: _safeColor((config['card_background'] ?? config['tile_background'] ?? '#FFFFFF').toString()),
+                            elevation: childElevation.clamp(0, 24).toDouble(),
+                            shadowColor: Colors.black.withValues(alpha: .22),
+                            borderRadius: BorderRadius.circular(radius),
+                            clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               onTap: () => _openDesignerChildLink(slide),
-                              child: url.isEmpty
-                                  ? const ColoredBox(color: Color(0xFFEDEAF2), child: Icon(Icons.image_outlined))
-                                  : Image.network(url, fit: BoxFit.cover, cacheWidth: imageCacheWidth, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
+                              child: Center(
+                                child: SizedBox(
+                                  width: mediaWidth,
+                                  height: mediaHeight,
+                                  child: url.isEmpty
+                                      ? const ColoredBox(color: Color(0xFFEDEAF2), child: Icon(Icons.image_outlined))
+                                      : DesignerBannerMedia(
+                                          url: url,
+                                          mediaType: (slide['media_type'] ?? 'image').toString(),
+                                          fit: (slide['fit'] ?? config['image_fit'] ?? 'contain').toString(),
+                                          autoplay: slide['autoplay'] == true || config['autoplay_video'] == true,
+                                          loop: slide['loop'] != false,
+                                        ),
+                                ),
+                              ),
                             ),
-                          )));
+                          );
                         });
                       },
                     ),
