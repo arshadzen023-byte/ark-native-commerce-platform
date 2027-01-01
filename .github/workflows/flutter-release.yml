@@ -345,7 +345,7 @@ jobs:
           Path('android/app/google-services.json').write_text(Path('/tmp/google-services.json').read_text(encoding='utf-8'),encoding='utf-8')
           PY
 
-      - name: Set Android compile SDK for native file picker
+      - name: Set Android SDK levels for native media and file picker
         shell: bash
         run: |
           set -euo pipefail
@@ -358,13 +358,17 @@ jobs:
               raise SystemExit("Android app Gradle file is missing.")
           source = gradle.read_text(encoding="utf-8")
           if gradle.suffix == ".kts":
-              source, count = re.subn(r'(?m)^\s*compileSdk\s*=\s*[^\n]+', '    compileSdk = 36', source, count=1)
+              source, compile_count = re.subn(r'(?m)^\\s*compileSdk\\s*=\\s*[^\\n]+', '    compileSdk = 36', source, count=1)
+              source, min_count = re.subn(r'(?m)^\\s*minSdk\\s*=\\s*[^\\n]+', '        minSdk = 24', source, count=1)
           else:
-              source, count = re.subn(r'(?m)^\s*compileSdkVersion\s+[^\n]+', '    compileSdkVersion 36', source, count=1)
-          if count != 1:
+              source, compile_count = re.subn(r'(?m)^\\s*compileSdkVersion\\s+[^\\n]+', '    compileSdkVersion 36', source, count=1)
+              source, min_count = re.subn(r'(?m)^\\s*minSdkVersion\\s+[^\\n]+', '        minSdkVersion 24', source, count=1)
+          if compile_count != 1:
               raise SystemExit("Could not safely set Android compileSdk to 36.")
+          if min_count != 1:
+              raise SystemExit("Could not safely set Android minSdk to 24 for video_player.")
           gradle.write_text(source, encoding="utf-8")
-          print("compileSdk set to 36; targetSdk and minSdk are unchanged.")
+          print("compileSdk set to 36 and minSdk set to 24 (Android 7.0+).")
           PY
 
       - name: Resolve dependencies
