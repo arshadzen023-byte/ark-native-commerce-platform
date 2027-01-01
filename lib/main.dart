@@ -2170,7 +2170,9 @@ class _StoreHomeState extends State<StoreHome> {
                             color: _safeColor((config['card_background'] ?? config['tile_background'] ?? '#FFFFFF').toString()),
                             elevation: childElevation.clamp(0, 24).toDouble(),
                             shadowColor: Colors.black.withValues(alpha: .22),
-                            borderRadius: BorderRadius.circular(radius),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(radius),
+                            ),
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               onTap: () => _openDesignerChildLink(slide),
