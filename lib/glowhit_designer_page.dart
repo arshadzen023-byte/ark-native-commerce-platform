@@ -3186,8 +3186,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final bannerAspect = layoutSpec.crossAspectRatio.clamp(.4, 3).toDouble();
         // Keep the Designer banner tile extent consistent with the live Home
         // renderer; the old 1.2 multiplier made the preview too tall.
-        final bannerChildHeight = (height.clamp(40, 500) / bannerAspect)
-            .clamp(40, 600).toDouble();
+        final bannerChildHeight = designerBannerGridChildExtent(height, bannerAspect);
         content = GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
