@@ -43,6 +43,7 @@ class DesignerBannerMedia extends StatefulWidget {
     this.autoplay = true,
     this.loop = true,
     this.muted = true,
+    this.cacheWidth,
     this.backgroundColor = const Color(0xFFECE8F3),
   });
 
@@ -54,6 +55,7 @@ class DesignerBannerMedia extends StatefulWidget {
   final bool autoplay;
   final bool loop;
   final bool muted;
+  final int? cacheWidth;
   final Color backgroundColor;
 
   @override
@@ -131,6 +133,7 @@ class _DesignerBannerMediaState extends State<DesignerBannerMedia> {
           width: widget.width,
           height: widget.height,
           fit: widget.fit,
+          cacheWidth: widget.cacheWidth,
           gaplessPlayback: true,
           errorBuilder: (_, __, ___) => ColoredBox(
             color: widget.backgroundColor,
