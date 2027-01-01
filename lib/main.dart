@@ -2094,12 +2094,14 @@ class _StoreHomeState extends State<StoreHome> {
         final bannerGridRowExtent = designerBannerGridChildExtent(height, bannerGridAspect);
         final bannerGridRows = (bannerGridSlides.length / bannerGridColumns).ceil().clamp(1, 40);
         final bannerGridHeight = bannerGridRowExtent * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
+        final sectionWidthFactor = bannerGrid ? 1.0 : renderSpec.widthFactor;
         return Align(
           alignment: designerSectionAlignment(config['alignment']),
           child: Container(
-            // Width is applied to the complete Banner section; children are sized independently.
+            // For Banner Grid, Width controls the media inside each stable card,
+            // not the whole section shell. Other Banner layouts keep section Width.
             width: ((MediaQuery.of(context).size.width - sectionMargin.horizontal)
-                .clamp(0, MediaQuery.of(context).size.width).toDouble() * renderSpec.widthFactor),
+                .clamp(0, MediaQuery.of(context).size.width).toDouble() * sectionWidthFactor),
             margin: sectionMargin,
             decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
@@ -2132,16 +2134,44 @@ class _StoreHomeState extends State<StoreHome> {
                         final slide = bannerGridSlides[index];
                         final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
                         return LayoutBuilder(builder: (context, constraints) {
-                          final childWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-                          return Align(alignment: Alignment.centerLeft, child: SizedBox(width: childWidth, child: ClipRRect(
-                            borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
+                          final mediaWidth = designerBannerGridChildWidth(
+                            availableWidth: constraints.maxWidth,
+                            mediaHeight: bannerGridRowExtent,
+                            aspectRatio: bannerGridAspect,
+                            widthFactor: renderSpec.widthFactor,
+                            maxCrossAxisExtent: maxChildWidth,
+                          );
+                          final radius = renderSpec.borderRadius.clamp(0, 32).toDouble();
+                          return Material(
+                            color: _safeColor((config['card_background'] ?? config['tile_background'] ?? '#FFFFFF').toString()),
+                            elevation: childElevation.clamp(0, 24).toDouble(),
+                            shadowColor: Colors.black.withValues(alpha: .22),
+                            borderRadius: BorderRadius.circular(radius),
+                            clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               onTap: () => _openDesignerChildLink(slide),
-                              child: url.isEmpty
-                                  ? const ColoredBox(color: Color(0xFFEDEAF2), child: Icon(Icons.image_outlined))
-                                  : Image.network(url, fit: BoxFit.cover, cacheWidth: imageCacheWidth, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
+                              child: Center(
+                                // The card slot stays full-size. Height/Width only
+                                // change the media viewport inside it, avoiding
+                                // cropped image bottoms and unstable row geometry.
+                                child: SizedBox(
+                                  width: mediaWidth,
+                                  height: bannerGridRowExtent,
+                                  child: url.isEmpty
+                                      ? const ColoredBox(color: Color(0xFFEDEAF2), child: Icon(Icons.image_outlined))
+                                      : Image.network(
+                                          url,
+                                          width: double.infinity,
+                                          height: double.infinity,
+                                          fit: BoxFit.cover,
+                                          cacheWidth: imageCacheWidth,
+                                          gaplessPlayback: true,
+                                          errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+                                        ),
+                                ),
+                              ),
                             ),
-                          )));
+                          );
                         });
                       },
                     ),
