@@ -757,7 +757,7 @@ class _StoreHomeState extends State<StoreHome> {
       return;
     }
     if (value.startsWith('page:')) {
-      final page = value.substring(5).toLowerCase();
+      final page = value.substring(5).trim().toLowerCase();
       final nextTab = switch (page) {
         'home' => 0,
         'categories' => 1,
@@ -771,6 +771,10 @@ class _StoreHomeState extends State<StoreHome> {
         await Navigator.push(context, MaterialPageRoute(
           builder: (_) => CustomerSectionPage(token: customerToken!, section: 'My Orders'),
         ));
+      } else if (nextTab < 0 && page.startsWith('custom_') && mounted) {
+        // Child destination and other in-app links share the same tenant-scoped
+        // custom page renderer as App Bar actions.
+        await _openCustomDesignerPage(page);
       }
       return;
     }
@@ -994,6 +998,59 @@ class _StoreHomeState extends State<StoreHome> {
     return icon;
   }
 
+  Future<void> _openCustomDesignerPage(String pageKey) async {
+    var rawPages = designerConfig['pages'];
+    var rawPage = rawPages is Map ? rawPages[pageKey] : null;
+    if (rawPage is! Map) {
+      await _loadDesignerConfig();
+      rawPages = designerConfig['pages'];
+      rawPage = rawPages is Map ? rawPages[pageKey] : null;
+    }
+    if (rawPage is! Map || !mounted) return;
+    final page = Map<String, dynamic>.from(rawPage);
+    final sections = page['sections'] is List
+        ? (page['sections'] as List)
+            .whereType<Map>()
+            .where((section) => section['visible'] != false && section['enabled'] != false)
+            .map((section) => Map<String, dynamic>.from(section))
+            .toList(growable: false)
+        : <Map<String, dynamic>>[];
+    final background = page['background'] is Map
+        ? Map<String, dynamic>.from(page['background'] as Map)
+        : <String, dynamic>{};
+    final bgColor = (background['color'] ?? page['background_color'] ?? '').toString();
+    final bgImage = (background['image_url'] ?? page['background_image_url'] ?? '').toString();
+    final description = (page['description'] ?? '').toString();
+    await Navigator.of(context).push(MaterialPageRoute(
+      settings: RouteSettings(name: '/designer/$pageKey'),
+      builder: (_) => Scaffold(
+        backgroundColor: bgColor.startsWith('#') ? _safeColor(bgColor) : null,
+        appBar: _buildConfiguredAppBar(pageKey),
+        body: DecoratedBox(
+          decoration: BoxDecoration(
+            image: bgImage.isNotEmpty
+                ? DecorationImage(image: NetworkImage(bgImage), fit: BoxFit.cover)
+                : null,
+          ),
+          child: ListView(
+            key: PageStorageKey<String>('designer-page-$pageKey'),
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              if (description.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Text(description),
+                ),
+              ...sections.map((section) => _designerSection(section, pageKey: pageKey)),
+            ],
+          ),
+        ),
+        floatingActionButton: _buildDesignerFloatingAction(pageKey),
+        bottomNavigationBar: _buildDesignerBottomNavigation(),
+      ),
+    ));
+  }
+
   Future<void> _openAppBarCustomAction(Map<String, dynamic> action) async {
     final type = (action['link_type'] ?? 'page').toString();
     final target = (action['link_value'] ?? '').toString().trim();
@@ -1007,12 +1064,7 @@ class _StoreHomeState extends State<StoreHome> {
     }
     if (type == 'deep_link') { await _handleNotificationLink(target); return; }
     if (type == 'page' && target.startsWith('custom_')) {
-      final pages=designerConfig['pages'];
-      final page=pages is Map ? pages[target] : null;
-      if(page is Map) {
-        final sections=page['sections'] is List ? (page['sections'] as List).whereType<Map>().where((e)=>e['visible']!=false).map((e)=>Map<String,dynamic>.from(e)).toList() : <Map<String,dynamic>>[];
-        await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>Scaffold(appBar:_buildConfiguredAppBar(target),body:ListView(children:sections.map(_designerSection).toList()),floatingActionButton:_buildDesignerFloatingAction(target),bottomNavigationBar:_buildDesignerBottomNavigation())));
-      }
+      await _openCustomDesignerPage(target);
       return;
     }
     switch (target.toLowerCase()) {
@@ -3205,3 +3257,4 @@ class RecentlyViewedPage extends StatelessWidget {
         ),
   );
 }
+

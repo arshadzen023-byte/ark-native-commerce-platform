@@ -53,6 +53,43 @@ const Map<String, dynamic> _defaultOrderConfirmationConfig = <String, dynamic>{
   'muted_color': '#727985',
 };
 
+/// Shared tenant-owned destinations for page links and navigation actions.
+const List<String> _builtInDesignerPages = <String>[
+  'Home', 'Search', 'Categories', 'Wishlist', 'Product', 'Account',
+];
+
+List<Map<String, dynamic>> designerPageDestinations(Map<String, dynamic> config) {
+  final result = <Map<String, dynamic>>[
+    {'key':'home','title':'Home','built_in':true},
+    {'key':'search','title':'Search','built_in':true},
+    {'key':'categories','title':'Categories','built_in':true},
+    {'key':'wishlist','title':'Wishlist','built_in':true},
+    {'key':'product','title':'Product','built_in':true},
+    {'key':'account','title':'Account','built_in':true},
+    {'key':'cart','title':'Cart','built_in':true},
+    {'key':'orders','title':'Orders','built_in':true},
+    {'key':'notifications','title':'Notifications','built_in':true},
+  ];
+  final rawPages = config['pages'];
+  if (rawPages is Map) {
+    final custom = rawPages.entries
+        .where((entry) => entry.key.toString().startsWith('custom_') &&
+            entry.value is Map && entry.value['enabled'] != false)
+        .toList()
+      ..sort((a, b) {
+        final left = a.value is Map ? (a.value['position_index'] as num?)?.toInt() ?? 999999 : 999999;
+        final right = b.value is Map ? (b.value['position_index'] as num?)?.toInt() ?? 999999 : 999999;
+        return left.compareTo(right);
+      });
+    for (final entry in custom) {
+      final key = entry.key.toString();
+      final value = entry.value as Map;
+      result.add({'key':key,'title':(value['title'] ?? key).toString(),'built_in':false});
+    }
+  }
+  return result;
+}
+
 Map<String, dynamic> resolveDesignerSectionProperties(Map<String, dynamic> section) {
   final nested = section['properties'] is Map
       ? Map<String, dynamic>.from(section['properties'] as Map)
@@ -683,7 +720,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   static String get _storageKey => ArkTenantScope.key('designer_draft_v1');
   // A server-rejected publish must not cause _loadDraft to discard the local edits.
   static String get _pendingSyncKey => ArkTenantScope.key('designer_pending_server_sync_v1');
-  static const _pages = ['Home', 'Search', 'Categories', 'Wishlist', 'Product', 'Account'];
+  static const _builtInPages = _builtInDesignerPages;
+  final List<String> _customPages = <String>[];
+  List<String> get _pages => <String>[..._builtInPages, ..._customPages];
   static const _layoutTypes = DesignerComponentCatalog.layoutsByGroup;
   static const _defaultComponents = <String, List<Map<String, dynamic>>>{
     'Home': [
@@ -753,15 +792,272 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     };
   }
 
-  String _wordpressPageKey(String page) => switch (page) {
-    'Home' => 'home',
-    'Search' => 'search',
-    'Categories' => 'categories',
-    'Wishlist' => 'wishlist',
-    'Product' => 'product',
-    'Account' => 'account',
-    _ => page.toLowerCase(),
-  };
+  String _wordpressPageKey(String page) {
+    if (_builtInPages.contains(page)) {
+      return switch (page) {
+        'Home' => 'home',
+        'Search' => 'search',
+        'Categories' => 'categories',
+        'Wishlist' => 'wishlist',
+        'Product' => 'product',
+        'Account' => 'account',
+        _ => page.toLowerCase(),
+      };
+    }
+    final configured = wordpressConfig['pages'];
+    if (configured is Map) {
+      for (final entry in configured.entries) {
+        if (entry.key.toString().startsWith('custom_') &&
+            entry.value is Map &&
+            (entry.value['title'] ?? '').toString() == page) {
+          return entry.key.toString();
+        }
+      }
+    }
+    return page.toLowerCase();
+  }
+
+  Future<void> _addCustomPage() async {
+    final titleController = TextEditingController();
+    final descriptionController = TextEditingController();
+    final title = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Add New Page'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: titleController, autofocus: true,
+            maxLength: 40,
+            decoration: const InputDecoration(labelText: 'Page title', hintText: 'e.g. Offers, About us, Support')),
+          const SizedBox(height: 10),
+          TextField(controller: descriptionController, maxLines: 2,
+            decoration: const InputDecoration(labelText: 'Description')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel')),
+          FilledButton(onPressed: () {
+            final value = titleController.text.trim();
+            if (value.isNotEmpty) Navigator.pop(dialogContext, value);
+          }, child: const Text('Create page')),
+        ],
+      ),
+    );
+    final description = descriptionController.text.trim();
+    titleController.dispose();
+    descriptionController.dispose();
+    if (!mounted || title == null || title.trim().isEmpty) return;
+    final configPages = Map<String, dynamic>.from(
+      wordpressConfig['pages'] is Map ? wordpressConfig['pages'] as Map : const {},
+    );
+    final normalized = title.trim().toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    // Keep the WordPress custom_<slug> contract valid for Hindi and other
+    // non-Latin titles too; the title remains the user-visible label.
+    final slug = normalized.isEmpty
+        ? 'page_${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}'
+        : normalized.substring(0, normalized.length.clamp(1, 32));
+    var pageKey = 'custom_$slug';
+    var suffix = 2;
+    while (configPages.containsKey(pageKey)) {
+      pageKey = 'custom_${slug}_${suffix++}';
+    }
+    final pageTitle = title.trim();
+    final defaultHeading = wordpressConfig['default_heading'] is Map
+        ? Map<String, dynamic>.from(wordpressConfig['default_heading'] as Map)
+        : <String, dynamic>{};
+    final heading = jsonDecode(jsonEncode(defaultHeading)) as Map<String, dynamic>;
+    final visiblePages = heading['visible_pages'] is List
+        ? List<String>.from((heading['visible_pages'] as List).map((value) => value.toString()))
+        : <String>[];
+    if (!visiblePages.contains(pageKey)) visiblePages.add(pageKey);
+    heading['visible_pages'] = visiblePages;
+    heading['position_index'] = -1;
+    configPages[pageKey] = <String, dynamic>{
+      'title': pageTitle,
+      'custom_page': true,
+      'description': description,
+      'heading_settings': heading,
+      'theme': <String, dynamic>{},
+      'app_bar': <String, dynamic>{},
+      'floating_actions': <String, dynamic>{},
+      'actions': <dynamic>[],
+      'background_image_url': '',
+      'background_video_url': '',
+      'sections': <dynamic>[],
+    };
+    setState(() {
+      wordpressConfig['pages'] = configPages;
+      _customPages.add(pageTitle);
+      pages[pageTitle] = <DesignerComponent>[];
+      selectedPage = pageTitle;
+      selectedId = null;
+    });
+    await _persist();
+  }
+
+  String? _customPageKeyForTitle(String title) {
+    final raw = wordpressConfig['pages'];
+    if (raw is! Map) return null;
+    for (final entry in raw.entries) {
+      if (entry.key.toString().startsWith('custom_') && entry.value is Map &&
+          (entry.value['title'] ?? '').toString() == title) return entry.key.toString();
+    }
+    return null;
+  }
+
+  Future<void> _duplicateCustomPage(String title) async {
+    final sourceKey = _customPageKeyForTitle(title);
+    if (sourceKey == null) return;
+    final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map);
+    final source = jsonDecode(jsonEncode(configPages[sourceKey])) as Map<String, dynamic>;
+    final copyTitle = '$title (Copy)';
+    final slug = 'copy_${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
+    final copyKey = 'custom_$slug';
+    source['title'] = copyTitle;
+    source['custom_page'] = true;
+    source['sections'] = (source['sections'] is List ? source['sections'] as List : const [])
+        .map((section) {
+          if (section is! Map) return section;
+          final cloned = Map<String, dynamic>.from(section);
+          cloned['id'] = _id();
+          return cloned;
+        }).toList();
+    configPages[copyKey] = source;
+    final sourceComponents = pages[title] ?? <DesignerComponent>[];
+    setState(() {
+      wordpressConfig['pages'] = configPages;
+      _customPages.add(copyTitle);
+      pages[copyTitle] = sourceComponents.map((component) => DesignerComponent(
+        id: _id(), type: component.type, title: component.title,
+        layout: component.layout,
+        properties: jsonDecode(jsonEncode(component.properties)) as Map<String, dynamic>,
+        enabled: component.enabled,
+      )).toList();
+      selectedPage = copyTitle;
+      selectedId = null;
+    });
+    await _persist();
+  }
+
+  Future<void> _deleteCustomPage(String title) async {
+    final pageKey = _customPageKeyForTitle(title);
+    if (pageKey == null) return;
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Delete page?'),
+      content: Text('Delete "$title" and its components? Existing links to this page will need updating.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+      ],
+    ));
+    if (confirmed != true || !mounted) return;
+    final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map);
+    configPages.remove(pageKey);
+    setState(() {
+      wordpressConfig['pages'] = configPages;
+      _customPages.remove(title);
+      pages.remove(title);
+      if (selectedPage == title) {
+        selectedPage = 'Home';
+        selectedId = pages['Home']?.firstOrNull?.id;
+      }
+      for (final entry in floatingActions.values.whereType<Map>()) {
+        if (entry['link_value'] == 'page:$pageKey') entry['link_value'] = 'page:home';
+      }
+    });
+    await _persist();
+  }
+
+  Future<void> _renameCustomPage(String title) async {
+    final pageKey = _customPageKeyForTitle(title);
+    if (pageKey == null) return;
+    final controller = TextEditingController(text: title);
+    final next = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Edit page title'),
+      content: TextField(controller: controller, autofocus: true, maxLength: 40),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(onPressed: () {
+          if (controller.text.trim().isNotEmpty) Navigator.pop(ctx, controller.text.trim());
+        }, child: const Text('Save')),
+      ],
+    ));
+    controller.dispose();
+    if (next == null || next.trim().isEmpty || !mounted) return;
+    final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map);
+    final metadata = Map<String, dynamic>.from(configPages[pageKey] as Map);
+    metadata['title'] = next.trim();
+    configPages[pageKey] = metadata;
+    setState(() {
+      wordpressConfig['pages'] = configPages;
+      final index = _customPages.indexOf(title);
+      if (index >= 0) _customPages[index] = next.trim();
+      if (pages.containsKey(title)) pages[next.trim()] = pages.remove(title)!;
+      if (selectedPage == title) selectedPage = next.trim();
+    });
+    await _persist();
+  }
+
+  Future<void> _reorderCustomPages(int oldIndex, int newIndex) async {
+    if (newIndex > oldIndex) newIndex--;
+    setState(() {
+      final item = _customPages.removeAt(oldIndex);
+      _customPages.insert(newIndex, item);
+    });
+    final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map? ?? {});
+    for (var index = 0; index < _customPages.length; index++) {
+      final key = _customPageKeyForTitle(_customPages[index]);
+      if (key != null && configPages[key] is Map) {
+        final metadata = Map<String, dynamic>.from(configPages[key] as Map);
+        metadata['position_index'] = index;
+        configPages[key] = metadata;
+      }
+    }
+    wordpressConfig['pages'] = configPages;
+    await _persist();
+  }
+
+  Future<void> _manageCustomPages() async {
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true, showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(height: MediaQuery.of(sheetContext).size.height * .72,
+          child: Column(children: [
+            const ListTile(title: Text('Manage custom pages', style: TextStyle(fontWeight: FontWeight.w800))),
+            Expanded(child: ReorderableListView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              onReorder: (oldIndex, newIndex) {
+                Navigator.pop(sheetContext);
+                _reorderCustomPages(oldIndex, newIndex);
+              },
+              children: [
+                for (final title in _customPages)
+                  ListTile(
+                    key: ValueKey(_customPageKeyForTitle(title) ?? title),
+                    title: Text(title), subtitle: const Text('Edit · Duplicate · Delete'),
+                    leading: const Icon(Icons.drag_handle),
+                    trailing: Wrap(spacing: 0, children: [
+                      IconButton(tooltip: 'Edit', icon: const Icon(Icons.edit_outlined),
+                        onPressed: () { Navigator.pop(sheetContext); _renameCustomPage(title); }),
+                      IconButton(tooltip: 'Duplicate', icon: const Icon(Icons.copy_outlined),
+                        onPressed: () { Navigator.pop(sheetContext); _duplicateCustomPage(title); }),
+                      IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline),
+                        onPressed: () { Navigator.pop(sheetContext); _deleteCustomPage(title); }),
+                    ]),
+                    onTap: () { Navigator.pop(sheetContext); _selectPage(title); },
+                  ),
+              ],
+            )),
+            Padding(padding: const EdgeInsets.all(12), child: FilledButton.icon(
+              onPressed: () { Navigator.pop(sheetContext); _addCustomPage(); },
+              icon: const Icon(Icons.add), label: const Text('Add New Page +'),
+            )),
+          ]),
+        ),
+      ),
+    );
+  }
 
   Future<DesignerComponent> _fromWordPressSection(Map<String, dynamic> section, {required String page}) async {
     final normalized = resolveDesignerSectionProperties(section);
@@ -1102,6 +1398,12 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               'sections': publishedProductSections,
             };
           }
+          final customPageEntries = effectivePages.entries.where((entry) =>
+            entry.key.toString().startsWith('custom_') && entry.value is Map).toList();
+          _customPages
+            ..clear()
+            ..addAll(customPageEntries.map((entry) =>
+              ((entry.value as Map)['title'] ?? entry.key).toString()));
           for (final page in _pages) {
             final pageKey = _wordpressPageKey(page);
             final pageConfig = effectivePages[pageKey];
@@ -1160,6 +1462,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
               if (section is Map) {
                 pages[page]!.add(await _fromWordPressSection(Map<String, dynamic>.from(section), page: page));
               }
+            }
+            if (pageKey.startsWith('custom_')) {
+              final metadata = pageConfig is Map ? Map<String, dynamic>.from(pageConfig) : <String, dynamic>{};
+              metadata['page_id'] = pageKey;
+              metadata['sections'] = sections;
+              wordpressConfig.putIfAbsent('pages', () => <String, dynamic>{});
+              (wordpressConfig['pages'] as Map)[pageKey] = metadata;
             }
           }
           loadedRemote = true;
@@ -3203,6 +3512,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         onDelete: () => _removeComponent(item),
         visualBuilder: () => _componentVisual(item, mediaOnly: true),
         onChooseMedia: _chooseMedia,
+        pageConfig: Map<String, dynamic>.from(wordpressConfig),
       )));
     } finally {
       _componentEditorOpen = false;
@@ -3322,16 +3632,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   }
 
   Future<void> _openNavigationBar() async {
-    final rawPages = wordpressConfig['pages'];
-    final availablePages = rawPages is Map
-        ? rawPages.entries
-            .where((entry) => entry.key.toString().startsWith('custom_') && entry.value is Map)
-            .map((entry) => <String, String>{
-              'key': entry.key.toString(),
-              'title': (entry.value['title'] ?? entry.key).toString(),
-            })
-            .toList()
-        : <Map<String, String>>[];
+    final availablePages = _floatingActionPages();
     await Navigator.push<void>(context, MaterialPageRoute(
       builder: (_) => DesignerNavigationBarPage(
         initialConfig: navigationConfig,
@@ -3342,27 +3643,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   }
 
   List<Map<String, String>> _floatingActionPages() {
-    final pages = <Map<String, String>>[
-      {'key':'home','title':'Home'},
-      {'key':'search','title':'Search'},
-      {'key':'categories','title':'Categories'},
-      {'key':'wishlist','title':'Wishlist'},
-      {'key':'product','title':'Product'},
-      {'key':'account','title':'Account'},
-      {'key':'cart','title':'Cart'},
-      {'key':'orders','title':'Orders'},
-      {'key':'notifications','title':'Notifications'},
-    ];
-    final rawPages = wordpressConfig['pages'];
-    if (rawPages is Map) {
-      for (final entry in rawPages.entries) {
-        final key = entry.key.toString();
-        if (key.startsWith('custom_') && entry.value is Map) {
-          pages.add({'key':key,'title':(entry.value['title'] ?? key).toString()});
-        }
-      }
-    }
-    return pages;
+    return designerPageDestinations(wordpressConfig)
+        .map((page) => <String, String>{
+          'key': page['key'].toString(),
+          'title': page['title'].toString(),
+        }).toList();
   }
 
   Future<void> _saveFloatingActionLocal(String pageKey, Map<String, dynamic>? value) async {
@@ -3540,9 +3825,30 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             Expanded(child: DropdownButtonFormField<String>(
               initialValue: selectedPage,
               decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11)),
-              items: _pages.map((page) => DropdownMenuItem(value: page, child: Text(page))).toList(),
-              onChanged: _selectPage,
+              items: <DropdownMenuItem<String>>[
+                for (final page in _builtInPages)
+                  DropdownMenuItem(value: page, child: Text(page)),
+                const DropdownMenuItem(
+                  value: '__add_custom_page__',
+                  child: Text('+ Add New Page'),
+                ),
+                for (final page in _customPages)
+                  DropdownMenuItem(value: page, child: Text(page)),
+              ],
+              onChanged: (value) {
+                if (value == '__add_custom_page__') {
+                  _addCustomPage();
+                } else if (value != null) {
+                  _selectPage(value);
+                }
+              },
             )),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              tooltip: 'Manage custom pages',
+              onPressed: saving || publishing ? null : _manageCustomPages,
+              icon: const Icon(Icons.edit_note_rounded),
+            ),
           ]),
         ),
         if (error != null)
@@ -3561,11 +3867,12 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                 const SizedBox(width: 9),
                 Expanded(child: Text(error!, style: const TextStyle(color: Color(0xFF815719), fontSize: 12))),
                 TextButton(
-                  onPressed: loading ? null : () {
-                    setState(() { loading = true; error = null; });
-                    _loadDraft();
+                  onPressed: loading || saving || publishing ? null : () {
+                    // Retry is an idempotent publish/read-back reconciliation,
+                    // not another reload of the unchanged pending local snapshot.
+                    _persist(publish: true);
                   },
-                  child: const Text('Retry'),
+                  child: const Text('Retry & Publish'),
                 ),
               ]),
             ),
@@ -4843,6 +5150,7 @@ class _DesignerComponentEditor extends StatefulWidget {
     required this.onDelete,
     required this.visualBuilder,
     required this.onChooseMedia,
+    required this.pageConfig,
   });
 
   final DesignerComponent component;
@@ -4851,6 +5159,7 @@ class _DesignerComponentEditor extends StatefulWidget {
   final Future<void> Function() onDelete;
   final Widget Function() visualBuilder;
   final Future<Map<String, dynamic>?> Function() onChooseMedia;
+  final Map<String, dynamic> pageConfig;
 
   @override
   State<_DesignerComponentEditor> createState() => _DesignerComponentEditorState();
@@ -5787,6 +6096,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
       MaterialPageRoute(builder: (_) => _DesignerChildEditPage(
         child: Map<String, dynamic>.from(rows[index] as Map),
         onChooseMedia: widget.onChooseMedia,
+        pageConfig: Map<String, dynamic>.from(widget.pageConfig),
       )),
     );
     if (result == null) return;
@@ -6016,9 +6326,14 @@ class _DesignerTextStylePageState extends State<_DesignerTextStylePage> {
 }
 
 class _DesignerChildEditPage extends StatefulWidget {
-  const _DesignerChildEditPage({required this.child, required this.onChooseMedia});
+  const _DesignerChildEditPage({
+    required this.child,
+    required this.onChooseMedia,
+    required this.pageConfig,
+  });
   final Map<String, dynamic> child;
   final Future<Map<String, dynamic>?> Function() onChooseMedia;
+  final Map<String, dynamic> pageConfig;
 
   @override
   State<_DesignerChildEditPage> createState() => _DesignerChildEditPageState();
@@ -6072,18 +6387,11 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
       builder: (ctx) => SafeArea(
         child: ListView(shrinkWrap: true, children: [
           const ListTile(title: Text('Choose child destination', style: TextStyle(fontWeight: FontWeight.w800))),
-          for (final entry in const <MapEntry<String, String>>[
-            MapEntry('page:home', 'Home'),
-            MapEntry('page:categories', 'Categories'),
-            MapEntry('page:wishlist', 'Wishlist'),
-            MapEntry('page:cart', 'Cart'),
-            MapEntry('page:account', 'Account'),
-            MapEntry('page:orders', 'My Orders'),
-          ])
+          for (final entry in designerPageDestinations(widget.pageConfig))
             ListTile(
               leading: const Icon(Icons.radio_button_unchecked),
-              title: Text(entry.value),
-              onTap: () => Navigator.pop(ctx, entry.key),
+              title: Text(entry['title'].toString()),
+              onTap: () => Navigator.pop(ctx, 'page:${entry['key']}'),
             ),
           ListTile(
             leading: const Icon(Icons.shopping_bag_outlined),
