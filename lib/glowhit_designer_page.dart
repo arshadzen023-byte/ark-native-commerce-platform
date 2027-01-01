@@ -1273,6 +1273,13 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                 pages[page]!.add(await _fromWordPressSection(Map<String, dynamic>.from(section), page: page));
               }
             }
+            if (pageKey.startsWith('custom_')) {
+              final metadata = pageConfig is Map ? Map<String, dynamic>.from(pageConfig) : <String, dynamic>{};
+              metadata['page_id'] = pageKey;
+              metadata['sections'] = sections;
+              wordpressConfig.putIfAbsent('pages', () => <String, dynamic>{});
+              (wordpressConfig['pages'] as Map)[pageKey] = metadata;
+            }
           }
           loadedRemote = true;
         }
