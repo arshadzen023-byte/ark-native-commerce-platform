@@ -58,6 +58,41 @@ void main() {
     expect(aliases['border_radius'], aliases['corner_radius']);
     expect(aliases['cross_axis_count'], aliases['columns']);
   });
+  test('Banner Grid media Height and Width are independent from the section card', () {
+    expect(designerBannerGridChildExtent(180, 1), 180);
+    expect(designerBannerGridChildExtent(260, 2), 260);
+    expect(designerBannerGridChildExtent(900, 1.2), 500);
+
+    final full = designerBannerGridChildWidth(
+      availableWidth: 164,
+      mediaHeight: 180,
+      aspectRatio: 1,
+      widthFactor: 1,
+      maxCrossAxisExtent: 320,
+    );
+    final narrow = designerBannerGridChildWidth(
+      availableWidth: 164,
+      mediaHeight: 180,
+      aspectRatio: 1,
+      widthFactor: .72,
+      maxCrossAxisExtent: 320,
+    );
+    expect(full, 164);
+    expect(narrow, closeTo(118.08, 0.001));
+    // Height stays exactly the same when Width changes.
+    expect(designerBannerGridChildExtent(180, 1), 180);
+  });
+
+  test('Banner Grid media width obeys max cross axis extent', () {
+    expect(designerBannerGridChildWidth(
+      availableWidth: 320,
+      mediaHeight: 180,
+      aspectRatio: 1,
+      widthFactor: 1,
+      maxCrossAxisExtent: 140,
+    ), 140);
+  });
+
   test('normalized root layout values override stale nested legacy properties', () {
     final spec = DesignerLayoutSpec.fromMap({
       'height': 240,
