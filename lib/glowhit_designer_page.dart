@@ -3391,8 +3391,6 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   );
                   final mediaWidth = designerBannerGridChildWidth(
                     availableWidth: cellConstraints.maxWidth,
-                    mediaHeight: mediaHeight,
-                    aspectRatio: bannerAspect,
                     widthFactor: layoutSpec.widthFactor,
                     maxCrossAxisExtent: maxChildWidth,
                   );
