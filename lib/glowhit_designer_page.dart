@@ -12,6 +12,7 @@ import 'package:lottie/lottie.dart';
 
 import 'customer_account_page.dart';
 import 'designer_banner_carousel.dart';
+import 'designer_banner_media.dart';
 import 'ads_slider_component.dart';
 import 'designer_layout_contract.dart';
 import 'designer_component_catalog.dart';
@@ -878,8 +879,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       'description': description,
       'heading_settings': heading,
       'theme': <String, dynamic>{},
-      'app_bar': <String, dynamic>{},
-      'floating_actions': <String, dynamic>{},
+      'app_bar': <String, dynamic>{'enabled': true},
+      'floating_actions': <String, dynamic>{'enabled': false},
+      'navigation_bar': <String, dynamic>{'visible': true},
+      'background_color': '',
       'actions': <dynamic>[],
       'background_image_url': '',
       'background_video_url': '',
@@ -944,51 +947,103 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     if (pageKey == null) return;
     final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('Delete page?'),
-      content: Text('Delete "$title" and its components? Existing links to this page will need updating.'),
+      content: Text('Delete "$title" and its components? Existing links to this page will be redirected to Home.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
       ],
     ));
     if (confirmed != true || !mounted) return;
-    final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map);
+
+    final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map? ?? {});
     configPages.remove(pageKey);
-    // Remove stale custom-page visibility and destinations from every
-    // persisted surface before saving; otherwise a deleted page can survive
-    // in App Bar settings and cause WordPress publish/read-back mismatches.
+
+    // Remove the deleted key from every visibility map/list. WordPress validates
+    // App Bar visible_pages against the current page registry and rejects stale
+    // custom keys, even when the deleted page itself is already gone.
+    void removeVisibility(dynamic value) {
+      if (value is Map) {
+        value.remove(pageKey);
+      } else if (value is List) {
+        value.removeWhere((entry) => entry.toString() == pageKey);
+      }
+    }
+
+    // Keep the global Heading configuration free of deleted page destinations.
     final defaultHeading = wordpressConfig['default_heading'];
     if (defaultHeading is Map) {
       final heading = Map<String, dynamic>.from(defaultHeading);
-      if (heading['visible_pages'] is List) {
-        heading['visible_pages'] = (heading['visible_pages'] as List)
-            .where((value) => value.toString() != pageKey).toList();
-      }
+      removeVisibility(heading['visible_pages']);
       wordpressConfig['default_heading'] = heading;
     }
+
+    // Purge stale custom-page visibility and links from nested page configs too.
     for (final pageEntry in configPages.entries.toList()) {
       if (pageEntry.value is! Map) continue;
       final page = Map<String, dynamic>.from(pageEntry.value as Map);
       final headingValue = page['heading_settings'];
       if (headingValue is Map) {
         final heading = Map<String, dynamic>.from(headingValue);
-        if (heading['visible_pages'] is List) {
-          heading['visible_pages'] = (heading['visible_pages'] as List)
-              .where((value) => value.toString() != pageKey).toList();
-        }
+        removeVisibility(heading['visible_pages']);
         page['heading_settings'] = heading;
+      }
+      final nestedAppBar = page['app_bar'];
+      if (nestedAppBar is Map) {
+        final appBar = Map<String, dynamic>.from(nestedAppBar);
+        removeVisibility(appBar['visible_pages']);
+        page['app_bar'] = appBar;
       }
       configPages[pageEntry.key] = page;
     }
+
+    final appBarJson = appBarConfig.toJson();
+    removeVisibility(appBarJson['visible_pages']);
+    bool isDeletedPageTarget(dynamic value) {
+      final target = (value ?? '').toString().trim();
+      return target == pageKey || target == 'page:$pageKey';
+    }
+    void cleanAppBarLinks(String key) {
+      final raw = appBarJson[key];
+      if (raw is! List) return;
+      for (final entry in raw.whereType<Map>()) {
+        if (isDeletedPageTarget(entry['link_value'])) {
+          entry['link_value'] = 'home';
+        }
+      }
+    }
+    cleanAppBarLinks('actions');
+    cleanAppBarLinks('menu_items');
+    appBarConfig = DesignerAppBarConfig(json: appBarJson);
+
+    // Navigation items are independent of App Bar visibility. Keep the item
+    // but route it to Home so no published button points to a missing page.
+    for (final navItem in navigationConfig.items) {
+      if (isDeletedPageTarget(navItem.linkValue) || navItem.link == pageKey) {
+        navItem.link = 'home';
+        navItem.linkValue = '';
+      }
+    }
+
     setState(() {
       wordpressConfig['pages'] = configPages;
+      wordpressConfig['app_bar'] = appBarConfig.toJson();
+      wordpressConfig['navigation_bar'] = navigationConfig.toJson();
       _customPages.remove(title);
       pages.remove(title);
       if (selectedPage == title) {
         selectedPage = 'Home';
         selectedId = pages['Home']?.firstOrNull?.id;
       }
-      for (final entry in floatingActions.values.whereType<Map>()) {
-        if (entry['link_value'] == 'page:$pageKey') entry['link_value'] = 'page:home';
+      for (final entry in floatingActions.entries) {
+        if (entry.value is Map && isDeletedPageTarget((entry.value as Map)['link_value'])) {
+          (entry.value as Map)['link_value'] = 'page:home';
+        }
+      }
+      for (final pageValue in configPages.values.whereType<Map>()) {
+        final nestedFloating = pageValue['floating_actions'];
+        if (nestedFloating is Map && isDeletedPageTarget(nestedFloating['link_value'])) {
+          nestedFloating['link_value'] = 'page:home';
+        }
       }
     });
     await _persist();
@@ -997,40 +1052,162 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   Future<void> _renameCustomPage(String title) async {
     final pageKey = _customPageKeyForTitle(title);
     if (pageKey == null) return;
-    final existing = wordpressConfig['pages'] is Map
-        ? (wordpressConfig['pages'] as Map)[pageKey]
-        : null;
-    final descriptionValue = existing is Map
-        ? (existing['description'] ?? '').toString()
-        : '';
+    final currentPages = wordpressConfig['pages'] is Map
+        ? wordpressConfig['pages'] as Map
+        : const {};
+    final rawExisting = currentPages[pageKey];
+    final existing = rawExisting is Map
+        ? Map<String, dynamic>.from(rawExisting)
+        : <String, dynamic>{};
+    final pageAppBar = existing['app_bar'] is Map
+        ? Map<String, dynamic>.from(existing['app_bar'] as Map)
+        : <String, dynamic>{};
+    final pageFloating = existing['floating_actions'] is Map
+        ? Map<String, dynamic>.from(existing['floating_actions'] as Map)
+        : <String, dynamic>{};
+    final pageNavigation = existing['navigation_bar'] is Map
+        ? Map<String, dynamic>.from(existing['navigation_bar'] as Map)
+        : <String, dynamic>{};
+    final rootFloating = floatingActions[pageKey] is Map
+        ? Map<String, dynamic>.from(floatingActions[pageKey] as Map)
+        : <String, dynamic>{};
+
     final titleController = TextEditingController(text: title);
-    final descriptionController = TextEditingController(text: descriptionValue);
-    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Edit page details'),
-      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: titleController, autofocus: true, maxLength: 40,
-          decoration: const InputDecoration(labelText: 'Page title')),
-        const SizedBox(height: 12),
-        TextField(controller: descriptionController, maxLines: 3, maxLength: 180,
-          decoration: const InputDecoration(labelText: 'Description')),
-      ])),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () {
-          if (titleController.text.trim().isNotEmpty) Navigator.pop(ctx, true);
-        }, child: const Text('Save')),
-      ],
-    ));
+    final descriptionController = TextEditingController(
+      text: (existing['description'] ?? '').toString(),
+    );
+    final backgroundController = TextEditingController(
+      text: (existing['background_color'] ?? '').toString(),
+    );
+    var showAppBar = pageAppBar['enabled'] != false;
+    var showFloatingAction = pageFloating['enabled'] is bool
+        ? pageFloating['enabled'] == true
+        : rootFloating['enabled'] == true;
+    var showNavigation = pageNavigation['visible'] != false;
+
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Page settings'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleController,
+                  autofocus: true,
+                  maxLength: 40,
+                  decoration: const InputDecoration(labelText: 'Page title'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: descriptionController,
+                  maxLines: 3,
+                  maxLength: 180,
+                  decoration: const InputDecoration(labelText: 'Description'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: backgroundController,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Page background color (HEX)',
+                    hintText: '#FFFFFF — blank uses app theme',
+                    prefixIcon: Icon(Icons.palette_outlined),
+                  ),
+                ),
+                const Divider(height: 24),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show App Bar on this page'),
+                  value: showAppBar,
+                  onChanged: (value) => setDialogState(() => showAppBar = value),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show Floating Action Button'),
+                  subtitle: const Text('Uses this page’s Floating Action settings.'),
+                  value: showFloatingAction,
+                  onChanged: (value) => setDialogState(() => showFloatingAction = value),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show Custom Navigation'),
+                  subtitle: const Text('Uses the app’s saved Navigation Bar design.'),
+                  value: showNavigation,
+                  onChanged: (value) => setDialogState(() => showNavigation = value),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final hex = backgroundController.text.trim();
+                if (hex.isNotEmpty &&
+                    !RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(hex)) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('Enter a valid 6-digit HEX color, e.g. #5B3A9E.')),
+                  );
+                  return;
+                }
+                if (titleController.text.trim().isNotEmpty) {
+                  Navigator.pop(ctx, true);
+                }
+              },
+              child: const Text('Save settings'),
+            ),
+          ],
+        ),
+      ),
+    );
+
     final nextTitle = titleController.text.trim();
     final nextDescription = descriptionController.text.trim();
+    final nextBackground = backgroundController.text.trim();
     titleController.dispose();
     descriptionController.dispose();
+    backgroundController.dispose();
     if (accepted != true || nextTitle.isEmpty || !mounted) return;
-    final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map);
+
+    final configPages = Map<String, dynamic>.from(
+      wordpressConfig['pages'] as Map? ?? {},
+    );
     final metadata = Map<String, dynamic>.from(configPages[pageKey] as Map);
     metadata['title'] = nextTitle;
     metadata['description'] = nextDescription;
+    if (nextBackground.isEmpty) {
+      metadata.remove('background_color');
+    } else {
+      metadata['background_color'] = nextBackground.startsWith('#')
+          ? nextBackground.toUpperCase()
+          : '#${nextBackground.toUpperCase()}';
+    }
+    final pageVisiblePages = pageAppBar['visible_pages'] is Map
+        ? Map<String, dynamic>.from(pageAppBar['visible_pages'] as Map)
+        : <String, dynamic>{};
+    // A per-page App Bar toggle must override a global hidden custom-page key.
+    pageVisiblePages[pageKey] = showAppBar;
+    metadata['app_bar'] = <String, dynamic>{
+      ...pageAppBar,
+      'enabled': showAppBar,
+      'visible_pages': pageVisiblePages,
+    };
+    metadata['floating_actions'] = <String, dynamic>{
+      ...pageFloating,
+      'enabled': showFloatingAction,
+    };
+    metadata['navigation_bar'] = <String, dynamic>{
+      ...pageNavigation,
+      'visible': showNavigation,
+    };
     configPages[pageKey] = metadata;
+
     setState(() {
       wordpressConfig['pages'] = configPages;
       final index = _customPages.indexOf(title);
@@ -1685,11 +1862,61 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     return null;
   }
 
+  /// Remove stale custom-page destinations before saving any Designer snapshot.
+  void _pruneStaleCustomPageReferences() {
+    final rawPages = wordpressConfig['pages'];
+    final pageMap = rawPages is Map ? rawPages : const {};
+    final customPageKeys = pageMap.keys.map((key) => key.toString())
+        .where((key) => RegExp(r'^custom_[a-z0-9_]{1,40}$').hasMatch(key))
+        .toSet();
+    bool isMissingCustomPage(dynamic value) {
+      final target = (value ?? '').toString().trim().replaceFirst(
+        RegExp(r'^page:', caseSensitive: false), '',
+      );
+      return RegExp(r'^custom_[a-z0-9_]{1,40}$').hasMatch(target) &&
+          !customPageKeys.contains(target);
+    }
+
+    final bar = appBarConfig.toJson();
+    final visibility = bar['visible_pages'];
+    if (visibility is Map) {
+      visibility.removeWhere((key, _) => isMissingCustomPage(key.toString()));
+    } else if (visibility is List) {
+      visibility.removeWhere(isMissingCustomPage);
+    }
+    for (final listKey in ['actions', 'menu_items']) {
+      final items = bar[listKey];
+      if (items is! List) continue;
+      for (final item in items.whereType<Map>()) {
+        if (isMissingCustomPage(item['link_value'])) item['link_value'] = 'home';
+      }
+    }
+    appBarConfig = DesignerAppBarConfig(json: bar);
+
+    for (final item in navigationConfig.items) {
+      if (isMissingCustomPage(item.linkValue) || isMissingCustomPage(item.link)) {
+        item.link = 'home';
+        item.linkValue = '';
+      }
+    }
+    final staleFloatingKeys = floatingActions.keys.where((key) =>
+      RegExp(r'^custom_[a-z0-9_]{1,40}$').hasMatch(key) &&
+      !customPageKeys.contains(key),
+    ).toList();
+    for (final key in staleFloatingKeys) {
+      floatingActions.remove(key);
+    }
+    wordpressConfig['app_bar'] = appBarConfig.toJson();
+    wordpressConfig['navigation_bar'] = navigationConfig.toJson();
+    wordpressConfig['floating_actions'] = floatingActions;
+  }
+
   Future<bool> _persist({bool publish = false}) async {
     if (saving || publishing) return false;
     setState(() { saving = !publish; publishing = publish; error = null; });
     try {
       final now = DateTime.now().toUtc().toIso8601String();
+      _pruneStaleCustomPageReferences();
       final localData = <String, dynamic>{
         'schema': 'ark-glowhit-designer/v1',
         'updated_at': now,
@@ -2537,21 +2764,34 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                             final entry = filtered[index];
                             final source = (entry['source_url'] ?? '').toString();
                             final preview = (entry['thumbnail_url'] ?? '').toString();
+                            final isVideo = (entry['mime_type'] ?? '').toString()
+                                .toLowerCase().startsWith('video/');
                             return InkWell(
                               onTap: () => Navigator.pop(ctx, entry),
                               child: Card(
                                 clipBehavior: Clip.antiAlias,
                                 child: Column(children: [
                                   Expanded(
-                                    child: Image.network(
-                                      preview.isEmpty ? source : preview,
-                                      width: double.infinity,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const ColoredBox(
-                                        color: _designerField,
-                                        child: Center(child: Icon(Icons.broken_image_outlined)),
-                                      ),
-                                    ),
+                                    child: preview.isEmpty && isVideo
+                                        ? const ColoredBox(
+                                            color: _designerField,
+                                            child: Center(
+                                              child: Icon(Icons.play_circle_outline, size: 36),
+                                            ),
+                                          )
+                                        : Image.network(
+                                            preview.isEmpty ? source : preview,
+                                            width: double.infinity,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) => ColoredBox(
+                                              color: _designerField,
+                                              child: Center(
+                                                child: Icon(isVideo
+                                                    ? Icons.videocam_outlined
+                                                    : Icons.broken_image_outlined),
+                                              ),
+                                            ),
+                                          ),
                                   ),
                                   Padding(
                                     padding: const EdgeInsets.all(5),
@@ -2594,9 +2834,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final rawChildren = properties['children'] is List ? properties['children'] as List : const <dynamic>[];
     final activeChildren = rawChildren.where((child) => child is Map && child['active'] != false).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     final imageChildren = activeChildren.where((child) {
-      final kind = (child['type'] ?? 'image').toString();
-      final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
-      return (kind == 'image' || kind == 'video') && url.isNotEmpty;
+      final kind = (child['type'] ?? 'image').toString().toLowerCase();
+      final url = designerChildMediaUrl(child);
+      return (kind == 'image' || kind == 'video' || designerChildIsVideo(child)) &&
+          url.isNotEmpty;
     }).toList();
     final fallbackImage = (properties['image_url'] ?? properties['background_image_url'] ?? '').toString();
     if (imageChildren.isEmpty && fallbackImage.isNotEmpty) {
@@ -2661,23 +2902,26 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
     // Media-only property preview: show actual Banner, Product and
     // Category images without decorative card shells, labels, prices or actions.
-    Widget imageTile(Map<String, dynamic> child, {double? tileWidth}) {
-      final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
+    Widget imageTile(
+      Map<String, dynamic> child, {
+      double? tileWidth,
+      double? tileHeight,
+    }) {
+      final url = designerChildMediaUrl(child);
+      final mediaHeight = (tileHeight ?? height).clamp(40, 500).toDouble();
       return SizedBox(
         width: tileWidth,
-        height: height.clamp(40, 500).toDouble(),
+        height: mediaHeight,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
           child: url.isEmpty
               ? const Center(child: Icon(Icons.image_outlined))
-              : Image.network(
-                  url,
+              : DesignerBannerMedia(
+                  url: url,
+                  isVideo: designerChildIsVideo(child),
                   width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.cover,
+                  height: mediaHeight,
                   cacheWidth: imageCacheWidth,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
                 ),
         ),
       );
@@ -3126,91 +3370,156 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       final slides = imageChildren.isEmpty ? <Map<String, dynamic>>[{'image_url': '', 'title': ''}] : imageChildren;
       if (isSlider) {
         content = LayoutBuilder(builder: (context, constraints) {
-          final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-          return Align(alignment: Alignment.centerLeft, child: SizedBox(
-            width: childWidth,
-            height: height.clamp(40, 500).toDouble(),
+          final availableWidth = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : MediaQuery.of(context).size.width;
+          final viewFraction = ((properties['view_fraction'] as num?)?.toDouble() ?? .9)
+              .clamp(.4, 1.0).toDouble();
+          final cardWidth = (availableWidth * viewFraction)
+              .clamp(40.0, maxChildWidth).toDouble();
+          final slotHeight = designerBannerGridChildExtent(
+            cardWidth, layoutSpec.crossAspectRatio,
+          );
+          final mediaHeight = designerBannerMediaExtent(height, slotHeight);
+          return SizedBox(
+            width: availableWidth,
+            height: slotHeight,
             child: ArkDesignerBannerCarousel(
-          slides: slides,
-          height: height.clamp(40, 500).toDouble(),
-          radius: radius,
-          autoplay: properties['autoplay'] != false,
-          interval: Duration(milliseconds: (((properties['autoplay_seconds'] as num?)?.toDouble() ?? 4) * 1000).round().clamp(1000, 30000).toInt()),
-          pauseOnInteraction: properties['pause'] != false,
-          showDots: properties['dots'] != false && properties['control'] != false,
-          showArrows: properties['arrows'] == true && properties['control'] != false,
-          fade: properties['fade'] == true,
-          viewFraction: ((properties['view_fraction'] as num?)?.toDouble() ?? .9).clamp(.4, 1).toDouble(),
-          elevation: childElevation.clamp(0, 20).toDouble(),
-          onTap: onEdit,
-        )));
+              slides: slides,
+              height: slotHeight,
+              mediaHeight: mediaHeight,
+              mediaWidthFactor: layoutSpec.widthFactor,
+              cardBackground: _color((properties['card_background'] ?? '#FFFFFF').toString()),
+              radius: radius,
+              autoplay: properties['autoplay'] != false,
+              interval: Duration(milliseconds: (((properties['autoplay_seconds'] as num?)?.toDouble() ?? 4) * 1000).round().clamp(1000, 30000).toInt()),
+              pauseOnInteraction: properties['pause'] != false,
+              showDots: properties['dots'] != false && properties['control'] != false,
+              showArrows: properties['arrows'] == true && properties['control'] != false,
+              fade: properties['fade'] == true,
+              viewFraction: viewFraction,
+              elevation: childElevation.clamp(0, 40).toDouble(),
+              onTap: onEdit,
+            ),
+          );
         });
-      } else if (isScroll) {
-        content = LayoutBuilder(builder: (context, constraints) => SizedBox(
-          height: height.clamp(40, 500).toDouble(),
-          child: ListView.separated(
-            scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
-            itemCount: slides.length,
-            separatorBuilder: (_, __) => layoutSpec.horizontal
-                ? SizedBox(width: gap)
-                : SizedBox(height: mainGap),
-            itemBuilder: (_, index) => imageTile(
-              slides[index],
-              tileWidth: layoutSpec.childTileWidthFor(
-                constraints.maxWidth,
-                fallbackMaxCrossAxisExtent: maxChildWidth,
+      } else if (isScroll || isList) {
+        content = LayoutBuilder(builder: (context, constraints) {
+          final availableWidth = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : MediaQuery.of(context).size.width;
+          final slotWidth = (layoutSpec.maxCrossAxisExtent ?? availableWidth)
+              .clamp(40.0, availableWidth).toDouble();
+          final childWidth = layoutSpec.childTileWidthFor(
+            slotWidth,
+            fallbackMaxCrossAxisExtent: maxChildWidth,
+          );
+          final slotHeight = designerBannerGridChildExtent(
+            slotWidth, layoutSpec.crossAspectRatio,
+          );
+          final mediaHeight = designerBannerMediaExtent(height, slotHeight);
+          Widget buildBannerCard(Map<String, dynamic> slide) => Material(
+            elevation: childElevation.clamp(0, 40).toDouble(),
+            color: _color((properties['card_background'] ?? '#FFFFFF').toString()),
+            borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+            clipBehavior: Clip.antiAlias,
+            child: SizedBox(
+              width: slotWidth,
+              height: slotHeight,
+              child: Center(
+                child: imageTile(
+                  slide,
+                  tileWidth: childWidth,
+                  tileHeight: mediaHeight,
+                ),
               ),
             ),
-          ),
-        ));
-      } else if (isList) {
-        content = LayoutBuilder(builder: (context, constraints) => SizedBox(
-          height: (height.clamp(40, 500) * slides.length +
-              mainGap * (slides.length > 0 ? slides.length - 1 : 0)).clamp(40, 7200).toDouble(),
-          child: ListView.separated(
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: slides.length,
-            separatorBuilder: (_, __) => SizedBox(height: mainGap),
-            itemBuilder: (_, index) => Align(
-              alignment: Alignment.centerLeft,
-              child: SizedBox(
-                width: layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth),
-                height: height.clamp(40, 500).toDouble(),
-                child: imageTile(slides[index]),
+          );
+          if (isList) {
+            final totalHeight = slotHeight * slides.length +
+                mainGap * (slides.length > 0 ? slides.length - 1 : 0);
+            return SizedBox(
+              height: totalHeight,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: slides.asMap().entries.map((entry) => Padding(
+                  padding: EdgeInsets.only(
+                    bottom: entry.key == slides.length - 1 ? 0 : mainGap,
+                  ),
+                  child: buildBannerCard(entry.value),
+                )).toList(),
               ),
+            );
+          }
+          final horizontal = layoutSpec.horizontal;
+          return SizedBox(
+            height: slotHeight,
+            child: ListView.separated(
+              scrollDirection: horizontal ? Axis.horizontal : Axis.vertical,
+              padding: EdgeInsets.zero,
+              itemCount: slides.length,
+              separatorBuilder: (_, __) => horizontal
+                  ? SizedBox(width: gap)
+                  : SizedBox(height: mainGap),
+              itemBuilder: (_, index) => buildBannerCard(slides[index]),
             ),
-          ),
-        ));
+          );
+        });
       } else {
         final shown = slides.take(previewLimit).toList();
         final bannerAspect = layoutSpec.crossAspectRatio.clamp(.4, 3).toDouble();
-        // Keep the Designer banner tile extent consistent with the live Home
-        // renderer; the old 1.2 multiplier made the preview too tall.
-        final bannerChildHeight = designerBannerGridChildExtent(height, bannerAspect);
-        content = GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: shown.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns.clamp(1, 6).toInt(),
-            crossAxisSpacing: gap.toDouble(),
-            mainAxisSpacing: mainGap.toDouble(),
-            mainAxisExtent: bannerChildHeight,
-          ),
-          itemBuilder: (_, index) => LayoutBuilder(
-            builder: (context, constraints) {
-              final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-              return Align(
-                alignment: Alignment.centerLeft,
-                child: SizedBox(
-                  width: childWidth,
-                  height: bannerChildHeight,
-                  child: imageTile(shown[index]),
-                ),
-              );
-            },
-          ),
-        );
+        final gridColumns = columns.clamp(1, 6).toInt();
+        content = LayoutBuilder(builder: (context, gridConstraints) {
+          final availableWidth = gridConstraints.maxWidth.isFinite
+              ? gridConstraints.maxWidth
+              : MediaQuery.of(context).size.width;
+          final cellWidth = ((availableWidth - gap * (gridColumns - 1)) / gridColumns)
+              .clamp(40.0, availableWidth).toDouble();
+          // The card slot is stable and comes from its cell width. Height only
+          // controls the image/video inside that slot, so changing it cannot
+          // collapse the outer card or clip the lower edge.
+          final slotHeight = designerBannerGridChildExtent(cellWidth, bannerAspect);
+          final mediaHeight = designerBannerMediaExtent(height, slotHeight);
+          final rows = (shown.length / gridColumns).ceil();
+          final totalHeight = slotHeight * rows + mainGap * (rows > 0 ? rows - 1 : 0);
+          return SizedBox(
+            height: totalHeight,
+            child: GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: shown.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: gridColumns,
+                crossAxisSpacing: gap.toDouble(),
+                mainAxisSpacing: mainGap.toDouble(),
+                mainAxisExtent: slotHeight,
+              ),
+              itemBuilder: (_, index) => LayoutBuilder(
+                builder: (context, constraints) {
+                  final childWidth = layoutSpec.childTileWidthFor(
+                    constraints.maxWidth,
+                    fallbackMaxCrossAxisExtent: maxChildWidth,
+                  );
+                  return Material(
+                    elevation: childElevation.clamp(0, 40).toDouble(),
+                    color: _color((properties['card_background'] ?? '#FFFFFF').toString()),
+                    borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+                    clipBehavior: Clip.antiAlias,
+                    child: SizedBox.expand(
+                      child: Center(
+                        child: imageTile(
+                          shown[index],
+                          tileWidth: childWidth,
+                          tileHeight: mediaHeight,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+        });
       }
     } else if (isProduct && selectedPage == 'Product') {
       // Product-page grid/list/slider entries use the current product context,
@@ -3360,18 +3669,14 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width - 24;
         final sectionAvailableWidth = (availableWidth - margin.horizontal).clamp(0, availableWidth).toDouble();
-        // Width controls the complete component shell on every page. Child
-        // Max Cross Axis Extent remains an independent per-item constraint.
-        final sectionWidth = (sectionAvailableWidth * layoutSpec.widthFactor)
-            .clamp(0, sectionAvailableWidth).toDouble();
+        // Keep the outer component/card shell at full available width.
+        // Banner Width is applied only to the child image/video media.
+        final sectionWidth = sectionAvailableWidth;
         final sectionAlignment = designerSectionAlignment(properties['alignment']);
         return Align(
           alignment: sectionAlignment,
           child: Container(
             width: sectionWidth,
-            constraints: (properties.containsKey('height') || properties.containsKey('height_px'))
-                ? BoxConstraints(minHeight: layoutSpec.height)
-                : null,
             margin: margin,
             padding: padding,
             decoration: BoxDecoration(
@@ -5440,7 +5745,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
         ...children.asMap().entries.map((entry) {
           final child = Map<String, dynamic>.from(entry.value as Map);
           final type = (child['type'] ?? 'image').toString().toLowerCase();
-          final src = (child['image_url'] ?? child['video_url'] ?? child['source_url'] ?? '').toString();
+          final src = designerChildMediaUrl(child);
           final customTitle = (child['title'] ?? '').toString().trim();
           return Card(
             key: ValueKey('designer-child-${item.id}-${entry.key}'),
@@ -5454,9 +5759,13 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                   width: 58, height: 58,
                   child: src.isEmpty
                       ? const ColoredBox(color: _designerBorder, child: Icon(Icons.image_outlined))
-                      : Image.network(src, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const ColoredBox(color: _designerBorder,
-                              child: Icon(Icons.broken_image_outlined))),
+                      : DesignerBannerMedia(
+                          url: src,
+                          isVideo: designerChildIsVideo(child),
+                          width: double.infinity,
+                          height: double.infinity,
+                          cacheWidth: 480,
+                        ),
                 ),
               ),
               title: Text(customTitle.isEmpty ? 'Image ${entry.key + 1}' : customTitle,
@@ -5586,9 +5895,9 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     padding: const EdgeInsets.all(14),
     children: [
       _section('Color', [
-        _colorChoice('Background Color', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#E8F6F0', '#FFF0E6', '#202033']),
-        _colorChoice('Title Color', 'title_color', const ['#24212B', '#51408F', '#FFFFFF', '#B23B32', '#16734A']),
-        _colorChoice('Text Color', 'text_color', const ['#24212B', '#FFFFFF', '#7650B8', '#B23B32', '#16734A']),
+        _colorChoice('Background Color', 'background_color', const ['#FFFFFF', '#F7F7FA', '#F1ECFF', '#E8F6F0', '#FFF0E6', '#202033', '#D7E6FF', '#FFE8EF', '#E5F3FF', '#F4E8D1']),
+        _colorChoice('Title Color', 'title_color', const ['#24212B', '#51408F', '#FFFFFF', '#B23B32', '#16734A', '#0066CC', '#D97706', '#7C3AED']),
+        _colorChoice('Text Color', 'text_color', const ['#24212B', '#FFFFFF', '#7650B8', '#B23B32', '#16734A', '#0066CC', '#D97706', '#7C3AED']),
       ]),
     ],
   );
@@ -6089,8 +6398,8 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                 ]),
                 ListView(padding: const EdgeInsets.all(14), children: [
                   _section('Dimension', [
-                    _slider('Height', 'height', min: 40, max: 500),
-                    _slider('Width', 'width', min: .05, max: 1),
+                    _slider('Media Height', 'height', min: 40, max: 500),
+                    _slider('Media Width', 'width', min: .05, max: 1),
                     if (item.properties['designer_component_type'] == 'ads_slider') ...[
                       const Divider(),
                       const Text('Ads Card Dimensions', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -6109,7 +6418,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                     _switch('Horizontal', 'horizontal'),
                     _slider('Cross Axis Count', 'cross_axis_count', min: 1, max: 6),
                     _slider('Cross Aspect Ratio', 'cross_aspect_ratio', min: .4, max: 2.5),
-                    _slider('Elevation', 'elevation', max: 20),
+                    _slider('Elevation', 'elevation', max: 40),
                     _slider('Fixed Grid View Count', 'fixed_grid_view_count', min: 1, max: 40),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
@@ -6157,20 +6466,179 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     _change('children', rows);
   }
 
-  Widget _colorChoice(String title, String key, List<String> choices) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title),
-      Wrap(spacing: 10, children: choices.map((hex) => InkWell(
-        onTap: () => _change(key, hex),
-        child: Container(width: 32, height: 32, decoration: BoxDecoration(
-          color: Color(int.parse(hex.substring(1), radix: 16) | 0xFF000000),
-          shape: BoxShape.circle,
-          border: Border.all(color: item.properties[key] == hex ? _designerPurple : Colors.grey.shade400, width: item.properties[key] == hex ? 3 : 1),
-        )),
-      )).toList()),
-    ]),
-  );
+  Color _color(String hex) {
+    final raw = hex.trim().replaceFirst('#', '');
+    final parsed = int.tryParse(raw, radix: 16);
+    if (parsed == null) return const Color(0xFFF0ECF8);
+    return Color(raw.length == 8 ? parsed : (0xFF000000 | parsed));
+  }
+
+  Future<void> _pickCustomColor(String key) async {
+    final initial = _color((item.properties[key] ?? '#FFFFFF').toString());
+    var red = initial.red;
+    var green = initial.green;
+    var blue = initial.blue;
+    String asHex() => (
+        '#${red.toRadixString(16).padLeft(2, '0')}'
+        '${green.toRadixString(16).padLeft(2, '0')}'
+        '${blue.toRadixString(16).padLeft(2, '0')}'
+      ).toUpperCase();
+    final controller = TextEditingController(text: asHex());
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          void updateFromHex(String value) {
+            final raw = value.trim().replaceFirst('#', '');
+            if (raw.length != 6) return;
+            final parsed = int.tryParse(raw, radix: 16);
+            if (parsed == null) return;
+            setDialogState(() {
+              red = (parsed >> 16) & 0xFF;
+              green = (parsed >> 8) & 0xFF;
+              blue = parsed & 0xFF;
+            });
+          }
+          void updateChannel(String channel, double value) {
+            setDialogState(() {
+              if (channel == 'red') red = value.round();
+              if (channel == 'green') green = value.round();
+              if (channel == 'blue') blue = value.round();
+              controller.value = TextEditingValue(
+                text: asHex(),
+                selection: TextSelection.collapsed(offset: asHex().length),
+              );
+            });
+          }
+          final preview = Color.fromARGB(255, red, green, blue);
+          return AlertDialog(
+            title: const Text('Choose custom color'),
+            content: SingleChildScrollView(
+              child: SizedBox(
+                width: 340,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 64,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: preview,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _designerBorder),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: controller,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(
+                        labelText: 'HEX color',
+                        hintText: '#5B3A9E',
+                        prefixIcon: Icon(Icons.tag),
+                      ),
+                      onChanged: updateFromHex,
+                    ),
+                    const SizedBox(height: 16),
+                    for (final channel in [
+                      ('Red', 'red', red),
+                      ('Green', 'green', green),
+                      ('Blue', 'blue', blue),
+                    ]) ...[
+                      Row(
+                        children: [
+                          Expanded(child: Text(channel.$1)),
+                          Text(channel.$3.toString().padLeft(3)),
+                        ],
+                      ),
+                      Slider(
+                        value: channel.$3.toDouble(),
+                        min: 0,
+                        max: 255,
+                        divisions: 255,
+                        activeColor: preview,
+                        onChanged: (value) => updateChannel(channel.$2, value),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, asHex()),
+                child: const Text('Apply color'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    controller.dispose();
+    if (selected != null) _change(key, selected);
+  }
+
+  Widget _colorChoice(String title, String key, List<String> choices) {
+    final current = (item.properties[key] ?? '').toString().toUpperCase();
+    final preset = choices.map((value) => value.toUpperCase()).toSet();
+    final isCustom = current.startsWith('#') && !preset.contains(current);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ...choices.map((hex) => InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _change(key, hex),
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: _color(hex),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: current == hex.toUpperCase() ? _designerPurple : Colors.grey.shade400,
+                      width: current == hex.toUpperCase() ? 3 : 1,
+                    ),
+                  ),
+                ),
+              )),
+              ActionChip(
+                avatar: Icon(Icons.colorize_rounded, size: 18,
+                  color: isCustom ? _designerPurple : _designerMuted),
+                label: const Text('Custom'),
+                onPressed: () => _pickCustomColor(key),
+              ),
+              if (isCustom)
+                Tooltip(
+                  message: current,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: _color(current),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _designerPurple, width: 2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DesignerTextStylePage extends StatefulWidget {
@@ -6403,7 +6871,7 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
   @override
   void dispose() { title.dispose(); super.dispose(); }
 
-  Future<void> _selectImage() async {
+  Future<void> _selectMedia() async {
     if (selectingImage) return;
     setState(() => selectingImage = true);
     try {
@@ -6411,16 +6879,20 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
       if (!mounted || media == null) return;
       final url = (media['source_url'] ?? '').toString().trim();
       if (url.isEmpty) return;
+      final mime = (media['mime_type'] ?? '').toString().toLowerCase();
+      final isVideo = mime.startsWith('video/');
       setState(() {
-        child['type'] = 'image';
+        child['type'] = isVideo ? 'video' : 'image';
         child['attachment_id'] = media['id'];
-        child['image_url'] = url;
-        child['video_url'] = '';
+        child['image_url'] = isVideo ? '' : url;
+        child['video_url'] = isVideo ? url : '';
         child['source_url'] = url;
-        child['mime_type'] = media['mime_type'] ?? 'image/jpeg';
+        child['mime_type'] = mime.isEmpty
+            ? (isVideo ? 'video/mp4' : 'image/jpeg')
+            : mime;
         child['alt_text'] = media['alt_text'] ?? '';
         // Media Library titles are metadata only. The user may enter a title
-        // manually, but selecting/replacing an image always clears it.
+        // manually, but selecting/replacing media always clears it.
         child['title'] = '';
         title.clear();
       });
@@ -6498,7 +6970,8 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = (child['image_url'] ?? child['source_url'] ?? '').toString();
+    final imageUrl = designerChildMediaUrl(child);
+    final isVideo = designerChildIsVideo(child);
     return Scaffold(
       backgroundColor: _designerBackground,
       appBar: AppBar(
@@ -6535,14 +7008,18 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
                   child: imageUrl.isEmpty
                       ? const ColoredBox(color: _designerField,
                           child: Center(child: Icon(Icons.image_outlined, size: 42, color: _designerMuted)))
-                      : Image.network(imageUrl, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const ColoredBox(color: _designerField,
-                              child: Center(child: Icon(Icons.broken_image_outlined, size: 42)))),
+                      : DesignerBannerMedia(
+                          url: imageUrl,
+                          isVideo: isVideo,
+                          width: double.infinity,
+                          height: double.infinity,
+                          cacheWidth: 720,
+                        ),
                 ),
               ),
               const SizedBox(height: 14),
               OutlinedButton.icon(
-                onPressed: selectingImage ? null : _selectImage,
+                onPressed: selectingImage ? null : _selectMedia,
                 icon: selectingImage
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.photo_library_outlined),
