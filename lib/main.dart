@@ -2160,8 +2160,6 @@ class _StoreHomeState extends State<StoreHome> {
                           final mediaHeight = designerBannerGridChildExtent(height, constraints.maxHeight);
                           final mediaWidth = designerBannerGridChildWidth(
                             availableWidth: constraints.maxWidth,
-                            mediaHeight: mediaHeight,
-                            aspectRatio: bannerGridAspect,
                             widthFactor: renderSpec.widthFactor,
                             maxCrossAxisExtent: maxChildWidth,
                           );
