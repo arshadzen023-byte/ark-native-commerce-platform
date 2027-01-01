@@ -1038,7 +1038,7 @@ class _StoreHomeState extends State<StoreHome> {
               Positioned.fill(child: IgnorePointer(child: DesignerBannerMedia(
                 url: bgVideo, mediaType: 'video', fit: 'cover', autoplay: true, loop: true,
               ))),
-            if (bgImage.isNotEmpty)
+            if (bgImage.isNotEmpty && bgVideo.isEmpty)
               Positioned.fill(child: IgnorePointer(child: Image.network(
                 bgImage, fit: BoxFit.cover, gaplessPlayback: true,
                 errorBuilder: (_, __, ___) => const SizedBox.shrink(),
