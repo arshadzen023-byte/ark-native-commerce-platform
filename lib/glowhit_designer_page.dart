@@ -2661,25 +2661,32 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
     // Media-only property preview: show actual Banner, Product and
     // Category images without decorative card shells, labels, prices or actions.
-    Widget imageTile(Map<String, dynamic> child, {double? tileWidth}) {
+    Widget imageTile(
+      Map<String, dynamic> child, {
+      double? tileWidth,
+      String fit = 'contain',
+    }) {
       final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
+      final selectedFit = switch (fit.toLowerCase()) {
+        'cover' => BoxFit.cover,
+        'fill' => BoxFit.fill,
+        'contain' => BoxFit.contain,
+        _ => BoxFit.contain,
+      };
       return SizedBox(
         width: tileWidth,
         height: height.clamp(40, 500).toDouble(),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
-          child: url.isEmpty
-              ? const Center(child: Icon(Icons.image_outlined))
-              : Image.network(
-                  url,
-                  width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.cover,
-                  cacheWidth: imageCacheWidth,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
-                ),
-        ),
+        child: url.isEmpty
+            ? const Center(child: Icon(Icons.image_outlined))
+            : Image.network(
+                url,
+                width: double.infinity,
+                height: double.infinity,
+                fit: selectedFit,
+                cacheWidth: imageCacheWidth,
+                gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
+              ),
       );
     }
 
@@ -3199,13 +3206,33 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ),
           itemBuilder: (_, index) => LayoutBuilder(
             builder: (context, constraints) {
-              final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-              return Align(
-                alignment: Alignment.centerLeft,
-                child: SizedBox(
-                  width: childWidth,
-                  height: bannerChildHeight,
-                  child: imageTile(shown[index]),
+              final mediaWidth = designerBannerGridChildWidth(
+                availableWidth: constraints.maxWidth,
+                mediaHeight: bannerChildHeight,
+                aspectRatio: bannerAspect,
+                widthFactor: layoutSpec.widthFactor,
+                maxCrossAxisExtent: maxChildWidth,
+              );
+              final radius = radiusValue.clamp(0, 32).toDouble();
+              return Material(
+                color: _color((properties['card_background'] ?? properties['tile_background'] ?? '#FFFFFF').toString()),
+                elevation: childElevation.clamp(0, 24).toDouble(),
+                shadowColor: Colors.black.withValues(alpha: .22),
+                borderRadius: BorderRadius.circular(radius),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onEdit,
+                  child: Center(
+                    child: SizedBox(
+                      width: mediaWidth,
+                      height: bannerChildHeight,
+                      child: imageTile(
+                        shown[index],
+                        tileWidth: mediaWidth,
+                        fit: (properties['image_fit'] ?? 'contain').toString(),
+                      ),
+                    ),
+                  ),
                 ),
               );
             },
@@ -3362,16 +3389,23 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final sectionAvailableWidth = (availableWidth - margin.horizontal).clamp(0, availableWidth).toDouble();
         // Width controls the complete component shell on every page. Child
         // Max Cross Axis Extent remains an independent per-item constraint.
-        final sectionWidth = (sectionAvailableWidth * layoutSpec.widthFactor)
+        // Banner Grid Width belongs to the child media viewport; keep the
+        // outer section/card grid full-width and stable like the storefront.
+        final sectionWidthFactor = isBanner && layout.contains('grid')
+            ? 1.0
+            : layoutSpec.widthFactor;
+        final sectionWidth = (sectionAvailableWidth * sectionWidthFactor)
             .clamp(0, sectionAvailableWidth).toDouble();
         final sectionAlignment = designerSectionAlignment(properties['alignment']);
         return Align(
           alignment: sectionAlignment,
           child: Container(
             width: sectionWidth,
-            constraints: (properties.containsKey('height') || properties.containsKey('height_px'))
-                ? BoxConstraints(minHeight: layoutSpec.height)
-                : null,
+            constraints: (isBanner && layout.contains('grid'))
+                ? null
+                : ((properties.containsKey('height') || properties.containsKey('height_px'))
+                    ? BoxConstraints(minHeight: layoutSpec.height)
+                    : null),
             margin: margin,
             padding: padding,
             decoration: BoxDecoration(
