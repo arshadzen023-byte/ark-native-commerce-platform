@@ -2185,61 +2185,86 @@ class _StoreHomeState extends State<StoreHome> {
                   )
                 : bannerStyle
                 ? LayoutBuilder(builder: (context, constraints) {
-                    // Keep the published Banner Scroll child geometry identical
-                    // to Designer preview: size from the inner content viewport,
-                    // not the full device width (which ignores section margin/padding).
-                    final childWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-                    // Banner List is a full vertical stack; Banner Scroll
-                    // remains a bounded scroll viewport even when vertical.
+                    final availableWidth = constraints.maxWidth.isFinite
+                        ? constraints.maxWidth
+                        : MediaQuery.of(context).size.width;
+                    final slotWidth = (renderSpec.maxCrossAxisExtent ?? availableWidth)
+                        .clamp(40.0, availableWidth).toDouble();
+                    final childWidth = renderSpec.childTileWidthFor(
+                      slotWidth,
+                      fallbackMaxCrossAxisExtent: maxChildWidth,
+                    );
+                    final slotHeight = designerBannerGridChildExtent(
+                      slotWidth, renderSpec.crossAspectRatio,
+                    );
+                    final mediaHeight = designerBannerMediaExtent(height, slotHeight);
                     final verticalList = layout == 'banner_list';
                     Widget buildBannerChild(Map<String, dynamic> slide) {
                       final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
-                      return SizedBox(
-                        width: childWidth,
-                        height: height.clamp(40, 500).toDouble(),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
-                          child: InkWell(
-                            onTap: () => _openDesignerChildLink(slide),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                url.isEmpty
-                                    ? const ColoredBox(
-                                        color: Color(0xFFEDEAF2),
-                                        child: Icon(Icons.image_outlined),
-                                      )
-                                    : Image.network(
-                                        url,
-                                        fit: BoxFit.cover,
-                                        cacheWidth: imageCacheWidth,
-                                        gaplessPlayback: true,
-                                        errorBuilder: (_, __, ___) =>
-                                            const Icon(Icons.broken_image_outlined),
-                                      ),
-                                if ((slide['title'] ?? '').toString().isNotEmpty)
-                                  Align(
-                                    alignment: Alignment.bottomCenter,
-                                    child: Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                                      color: Colors.black.withValues(alpha: .52),
-                                      child: Text(
-                                        slide['title'].toString(),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: titleAlignment,
-                                        style: TextStyle(
-                                          color: _safeColor((config['title_color'] ?? '#FFFFFF').toString()),
-                                          fontSize: (config['title_font_size'] as num?)?.toDouble() ?? 11,
-                                          fontWeight: (config['title_font_weight'] ?? 'bold') == 'normal'
-                                              ? FontWeight.normal
-                                              : (config['title_font_weight'] ?? 'bold') == 'medium' ? FontWeight.w500 : FontWeight.bold,
+                      return Material(
+                        elevation: childElevation.clamp(0, 40).toDouble(),
+                        color: _safeColor((config['card_background'] ?? '#FFFFFF').toString()),
+                        borderRadius: BorderRadius.circular(
+                          renderSpec.borderRadius.clamp(0, 32).toDouble(),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: SizedBox(
+                          width: slotWidth,
+                          height: slotHeight,
+                          child: Center(
+                            child: SizedBox(
+                              width: childWidth,
+                              height: mediaHeight,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  renderSpec.borderRadius.clamp(0, 32).toDouble(),
+                                ),
+                                child: InkWell(
+                                  onTap: () => _openDesignerChildLink(slide),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      url.isEmpty
+                                          ? const ColoredBox(
+                                              color: Color(0xFFEDEAF2),
+                                              child: Icon(Icons.image_outlined),
+                                            )
+                                          : Image.network(
+                                              url,
+                                              fit: BoxFit.cover,
+                                              cacheWidth: imageCacheWidth,
+                                              gaplessPlayback: true,
+                                              errorBuilder: (_, __, ___) =>
+                                                  const Icon(Icons.broken_image_outlined),
+                                            ),
+                                      if ((slide['title'] ?? '').toString().isNotEmpty)
+                                        Align(
+                                          alignment: Alignment.bottomCenter,
+                                          child: Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                            color: Colors.black.withValues(alpha: .52),
+                                            child: Text(
+                                              slide['title'].toString(),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              textAlign: titleAlignment,
+                                              style: TextStyle(
+                                                color: _safeColor((config['title_color'] ?? '#FFFFFF').toString()),
+                                                fontSize: (config['title_font_size'] as num?)?.toDouble() ?? 11,
+                                                fontWeight: (config['title_font_weight'] ?? 'bold') == 'normal'
+                                                    ? FontWeight.normal
+                                                    : (config['title_font_weight'] ?? 'bold') == 'medium'
+                                                        ? FontWeight.w500
+                                                        : FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
                                         ),
-                                      ),
-                                    ),
+                                    ],
                                   ),
-                              ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -2260,7 +2285,7 @@ class _StoreHomeState extends State<StoreHome> {
                       );
                     }
                     return SizedBox(
-                      height: height.clamp(40, 500).toDouble(),
+                      height: slotHeight,
                       child: ListView.separated(
                         scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
                         padding: EdgeInsets.zero,
@@ -2273,15 +2298,24 @@ class _StoreHomeState extends State<StoreHome> {
                     );
                   })
                 : LayoutBuilder(builder: (context, constraints) {
-                    final carouselWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-                    return Align(
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(
-                        width: carouselWidth,
-                        height: height,
-                        child: ArkDesignerBannerCarousel(
-                          slides: slides,
-                          height: height,
+                    final availableWidth = constraints.maxWidth.isFinite
+                        ? constraints.maxWidth
+                        : MediaQuery.of(context).size.width;
+                    final cardWidth = (availableWidth * carouselFraction)
+                        .clamp(40.0, maxChildWidth).toDouble();
+                    final slotHeight = designerBannerGridChildExtent(
+                      cardWidth, renderSpec.crossAspectRatio,
+                    );
+                    final mediaHeight = designerBannerMediaExtent(height, slotHeight);
+                    return SizedBox(
+                      width: availableWidth,
+                      height: slotHeight,
+                      child: ArkDesignerBannerCarousel(
+                        slides: slides,
+                        height: slotHeight,
+                        mediaHeight: mediaHeight,
+                        mediaWidthFactor: renderSpec.widthFactor,
+                        cardBackground: _safeColor((config['card_background'] ?? '#FFFFFF').toString()),
                           radius: renderSpec.borderRadius.clamp(0, 32).toDouble(),
                           autoplay: config['autoplay'] != false,
                           interval: Duration(milliseconds: intervalMs.clamp(1000, 30000)),
@@ -2298,8 +2332,6 @@ class _StoreHomeState extends State<StoreHome> {
                               : (config['title_font_weight'] ?? 'bold') == 'medium' ? FontWeight.w500 : FontWeight.bold,
                           titleColor: _safeColor((config['title_color'] ?? '#FFFFFF').toString()),
                           onSlideTap: _openDesignerChildLink,
-                        ),
-                      ),
                     );
                   }),
               ]),
