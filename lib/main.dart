@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
 import 'designer_banner_carousel.dart';
+import 'designer_banner_media.dart';
 import 'product_details_page.dart';
 import 'ads_slider_component.dart';
 import 'customer_account_page.dart';
