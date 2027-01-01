@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'ark_app_config.dart';
 import 'ark_tenant_scope.dart';
 import 'designer_banner_carousel.dart';
+import 'designer_banner_media.dart';
 import 'product_details_page.dart';
 import 'ads_slider_component.dart';
 import 'customer_account_page.dart';
@@ -2140,7 +2141,8 @@ class _StoreHomeState extends State<StoreHome> {
                       ),
                       itemBuilder: (_, index) {
                         final slide = bannerGridSlides[index];
-                        final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
+                        final url = designerChildMediaUrl(slide);
+                        final isVideo = designerChildIsVideo(slide);
                         return LayoutBuilder(builder: (context, constraints) {
                           final childWidth = renderSpec.childTileWidthFor(
                             constraints.maxWidth,
@@ -2165,14 +2167,12 @@ class _StoreHomeState extends State<StoreHome> {
                                             color: Color(0xFFEDEAF2),
                                             child: Icon(Icons.image_outlined),
                                           )
-                                        : Image.network(
-                                            url,
+                                        : DesignerBannerMedia(
+                                            url: url,
+                                            isVideo: isVideo,
                                             width: double.infinity,
-                                            height: double.infinity,
-                                            fit: BoxFit.cover,
+                                            height: bannerGridMediaHeight,
                                             cacheWidth: imageCacheWidth,
-                                            gaplessPlayback: true,
-                                            errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
                                           ),
                                   ),
                                 ),
@@ -2200,7 +2200,8 @@ class _StoreHomeState extends State<StoreHome> {
                     final mediaHeight = designerBannerMediaExtent(height, slotHeight);
                     final verticalList = layout == 'banner_list';
                     Widget buildBannerChild(Map<String, dynamic> slide) {
-                      final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
+                      final url = designerChildMediaUrl(slide);
+                      final isVideo = designerChildIsVideo(slide);
                       return Material(
                         elevation: childElevation.clamp(0, 40).toDouble(),
                         color: _safeColor((config['card_background'] ?? '#FFFFFF').toString()),
@@ -2229,13 +2230,12 @@ class _StoreHomeState extends State<StoreHome> {
                                               color: Color(0xFFEDEAF2),
                                               child: Icon(Icons.image_outlined),
                                             )
-                                          : Image.network(
-                                              url,
-                                              fit: BoxFit.cover,
+                                          : DesignerBannerMedia(
+                                              url: url,
+                                              isVideo: isVideo,
+                                              width: double.infinity,
+                                              height: mediaHeight,
                                               cacheWidth: imageCacheWidth,
-                                              gaplessPlayback: true,
-                                              errorBuilder: (_, __, ___) =>
-                                                  const Icon(Icons.broken_image_outlined),
                                             ),
                                       if ((slide['title'] ?? '').toString().isNotEmpty)
                                         Align(
