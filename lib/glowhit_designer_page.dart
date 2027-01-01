@@ -3399,7 +3399,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                     color: _color((properties['card_background'] ?? properties['tile_background'] ?? '#FFFFFF').toString()),
                     elevation: childElevation.clamp(0, 24).toDouble(),
                     shadowColor: Colors.black.withValues(alpha: .22),
-                    borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+                    ),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: onEdit,
