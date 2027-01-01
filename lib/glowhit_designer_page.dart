@@ -1119,11 +1119,17 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                 for (final title in _customPages)
                   ListTile(
                     key: ValueKey(_customPageKeyForTitle(title) ?? title),
-                    title: Text(title), subtitle: const Text('Edit · Duplicate · Delete'),
+                    title: Text(title), subtitle: const Text('Page settings · App Bar · Navigation · Floating Button'),
                     leading: const Icon(Icons.drag_handle),
                     trailing: Wrap(spacing: 0, children: [
-                      IconButton(tooltip: 'Edit', icon: const Icon(Icons.edit_outlined),
+                      IconButton(tooltip: 'Edit title and description', icon: const Icon(Icons.edit_outlined),
                         onPressed: () { Navigator.pop(sheetContext); _renameCustomPage(title); }),
+                      IconButton(tooltip: 'App Bar settings for this page', icon: const Icon(Icons.web_asset_outlined),
+                        onPressed: () { Navigator.pop(sheetContext); final key = _customPageKeyForTitle(title); if (key != null) _openAppBarBuilder(pageKey: key); }),
+                      IconButton(tooltip: 'Navigation settings for this page', icon: const Icon(Icons.navigation_outlined),
+                        onPressed: () { Navigator.pop(sheetContext); final key = _customPageKeyForTitle(title); if (key != null) _openNavigationBar(pageKey: key); }),
+                      IconButton(tooltip: 'Floating Button settings', icon: const Icon(Icons.add_circle_outline),
+                        onPressed: () { Navigator.pop(sheetContext); _openFloatingActionPages(); }),
                       IconButton(tooltip: 'Duplicate', icon: const Icon(Icons.copy_outlined),
                         onPressed: () { Navigator.pop(sheetContext); _duplicateCustomPage(title); }),
                       IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline),
@@ -3765,23 +3771,59 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _openAppBarBuilder() async {
+  Map<String, dynamic> _customPageMetadata(String pageKey) {
+    final rawPages = wordpressConfig['pages'];
+    final raw = rawPages is Map ? rawPages[pageKey] : null;
+    return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+  }
+
+  Future<void> _saveCustomPageSetting(
+    String pageKey,
+    String settingKey,
+    Map<String, dynamic> value,
+  ) async {
+    final configPages = Map<String, dynamic>.from(
+      wordpressConfig['pages'] is Map ? wordpressConfig['pages'] as Map : const {},
+    );
+    final metadata = Map<String, dynamic>.from(
+      configPages[pageKey] is Map ? configPages[pageKey] as Map : const {},
+    );
+    metadata[settingKey] = Map<String, dynamic>.from(value);
+    configPages[pageKey] = metadata;
+    setState(() => wordpressConfig['pages'] = configPages);
+    await _persist();
+  }
+
+  Future<void> _openAppBarBuilder({String? pageKey}) async {
+    final customKey = pageKey != null && pageKey.startsWith('custom_') ? pageKey : null;
+    final pageOverride = customKey == null ? <String, dynamic>{} : _customPageMetadata(customKey)['app_bar'];
+    final initial = pageOverride is Map && pageOverride.isNotEmpty
+        ? DesignerAppBarConfig(json: {...appBarConfig.toJson(), ...Map<String, dynamic>.from(pageOverride)})
+        : appBarConfig;
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => DesignerAppBarBuilderPage(
-      initialConfig: appBarConfig,
+      initialConfig: initial,
       availablePages: _floatingActionPages(),
       onUpload: _uploadGalleryMedia,
       onChooseMedia: _chooseMedia,
-      onSave: _saveAppBarLocal,
+      onSave: customKey == null
+          ? _saveAppBarLocal
+          : (value) => _saveCustomPageSetting(customKey, 'app_bar', value.toJson()),
     )));
   }
 
-  Future<void> _openNavigationBar() async {
-    final availablePages = _floatingActionPages();
+  Future<void> _openNavigationBar({String? pageKey}) async {
+    final customKey = pageKey != null && pageKey.startsWith('custom_') ? pageKey : null;
+    final pageOverride = customKey == null ? <String, dynamic>{} : _customPageMetadata(customKey)['navigation_bar'];
+    final initial = pageOverride is Map && pageOverride.isNotEmpty
+        ? DesignerNavigationConfig.fromJson(pageOverride)
+        : navigationConfig;
     await Navigator.push<void>(context, MaterialPageRoute(
       builder: (_) => DesignerNavigationBarPage(
-        initialConfig: navigationConfig,
-        availablePages: availablePages,
-        onSave: (value) => _saveNavigationLocal(value),
+        initialConfig: initial,
+        availablePages: _floatingActionPages(),
+        onSave: customKey == null
+            ? (value) => _saveNavigationLocal(value)
+            : (value) => _saveCustomPageSetting(customKey, 'navigation_bar', value.toJson()),
       ),
     ));
   }
