@@ -620,7 +620,8 @@ class DesignerComponent {
     final children = values['children'] is List
         ? (values['children'] as List).whereType<Map>().map((rawChild) {
             final child = Map<String, dynamic>.from(rawChild);
-            final kind = (child['type'] ?? 'image').toString().toLowerCase();
+            final normalized = normalizeDesignerBannerMedia(child);
+            final kind = (normalized['media_type'] ?? 'image').toString().toLowerCase();
             final nestedMedia = child['media'] ?? child['attachment'] ?? child['image'];
             final mediaMap = nestedMedia is Map
                 ? Map<String, dynamic>.from(nestedMedia)
@@ -634,34 +635,21 @@ class DesignerComponent {
             final attachmentId = rawId is num
                 ? rawId.toInt()
                 : int.tryParse((rawId ?? '').toString()) ?? 0;
-            dynamic rawImage = child['image_url'] ??
-                child['source_url'] ??
-                child['url'] ??
-                child['src'] ??
-                mediaMap['image_url'] ??
-                mediaMap['source_url'] ??
-                mediaMap['url'] ??
-                mediaMap['src'] ??
-                (nestedMedia is String ? nestedMedia : '');
-            if (rawImage is Map) {
-              rawImage = rawImage['image_url'] ??
-                  rawImage['source_url'] ??
-                  rawImage['url'] ??
-                  rawImage['src'] ??
-                  '';
-            }
-            final imageUrl = rawImage.toString().trim();
+            final mediaUrl = (normalized['media_url'] ?? '').toString().trim();
             final supported = kind == 'image' || kind == 'video';
-            if (!supported || (attachmentId < 1 && imageUrl.isEmpty)) return null;
+            if (!supported || (attachmentId < 1 && mediaUrl.isEmpty)) return null;
             return <String, dynamic>{
               ...child,
+              ...normalized,
               'type': kind,
+              'media_type': kind,
               'attachment_id': attachmentId,
-              // WordPress SQL slider persistence expects image_url. Normalize
-              // source_url/url/src aliases here instead of dropping a selected
-              // Media Library image during publish.
-              'image_url': kind == 'image' ? imageUrl : '',
-              'source_url': imageUrl,
+              // Keep the historical image_url field for WordPress image
+              // sliders while preserving native video_url/media_url separately.
+              'image_url': kind == 'image' ? mediaUrl : '',
+              'video_url': kind == 'video' ? mediaUrl : '',
+              'media_url': mediaUrl,
+              'source_url': mediaUrl,
               'title': (child['title'] ?? '').toString().trim(),
               'active': child['active'] != false,
             };
