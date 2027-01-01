@@ -6766,7 +6766,8 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = (child['image_url'] ?? child['source_url'] ?? '').toString();
+    final normalizedChild = normalizeDesignerBannerMedia(child);
+    final imageUrl = (normalizedChild['media_url'] ?? '').toString();
     return Scaffold(
       backgroundColor: _designerBackground,
       appBar: AppBar(
@@ -6803,9 +6804,13 @@ class _DesignerChildEditPageState extends State<_DesignerChildEditPage> {
                   child: imageUrl.isEmpty
                       ? const ColoredBox(color: _designerField,
                           child: Center(child: Icon(Icons.image_outlined, size: 42, color: _designerMuted)))
-                      : Image.network(imageUrl, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const ColoredBox(color: _designerField,
-                              child: Center(child: Icon(Icons.broken_image_outlined, size: 42)))),
+                      : DesignerBannerMedia(
+                          url: imageUrl,
+                          mediaType: (normalizedChild['media_type'] ?? 'image').toString(),
+                          fit: (child['fit'] ?? 'contain').toString(),
+                          autoplay: child['autoplay'] == true,
+                          loop: child['loop'] != false,
+                        ),
                 ),
               ),
               const SizedBox(height: 14),
