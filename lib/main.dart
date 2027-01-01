@@ -999,15 +999,15 @@ class _StoreHomeState extends State<StoreHome> {
   }
 
   Future<void> _openCustomDesignerPage(String pageKey) async {
-    final rawPages = designerConfig['pages'];
-    final rawPage = rawPages is Map ? rawPages[pageKey] : null;
+    var rawPages = designerConfig['pages'];
+    var rawPage = rawPages is Map ? rawPages[pageKey] : null;
     if (rawPage is! Map) {
       await _loadDesignerConfig();
+      rawPages = designerConfig['pages'];
+      rawPage = rawPages is Map ? rawPages[pageKey] : null;
     }
-    final refreshedPages = designerConfig['pages'];
-    final candidate = refreshedPages is Map ? refreshedPages[pageKey] : null;
-    if (candidate is! Map || !mounted) return;
-    final page = Map<String, dynamic>.from(candidate);
+    if (rawPage is! Map || !mounted) return;
+    final page = Map<String, dynamic>.from(rawPage);
     final sections = page['sections'] is List
         ? (page['sections'] as List)
             .whereType<Map>()
@@ -1015,22 +1015,21 @@ class _StoreHomeState extends State<StoreHome> {
             .map((section) => Map<String, dynamic>.from(section))
             .toList(growable: false)
         : <Map<String, dynamic>>[];
-    final title = (page['title'] ?? 'Page').toString();
-    final description = (page['description'] ?? '').toString();
     final background = page['background'] is Map
         ? Map<String, dynamic>.from(page['background'] as Map)
         : <String, dynamic>{};
-    final backgroundColor = (background['color'] ?? page['background_color'] ?? '').toString();
-    final backgroundImage = (background['image_url'] ?? page['background_image_url'] ?? '').toString();
+    final bgColor = (background['color'] ?? page['background_color'] ?? '').toString();
+    final bgImage = (background['image_url'] ?? page['background_image_url'] ?? '').toString();
+    final description = (page['description'] ?? '').toString();
     await Navigator.of(context).push(MaterialPageRoute(
       settings: RouteSettings(name: '/designer/$pageKey'),
       builder: (_) => Scaffold(
-        backgroundColor: backgroundColor.startsWith('#') ? _safeColor(backgroundColor) : null,
+        backgroundColor: bgColor.startsWith('#') ? _safeColor(bgColor) : null,
         appBar: _buildConfiguredAppBar(pageKey),
         body: DecoratedBox(
           decoration: BoxDecoration(
-            image: backgroundImage.isNotEmpty
-                ? DecorationImage(image: NetworkImage(backgroundImage), fit: BoxFit.cover)
+            image: bgImage.isNotEmpty
+                ? DecorationImage(image: NetworkImage(bgImage), fit: BoxFit.cover)
                 : null,
           ),
           child: ListView(
@@ -3294,63 +3293,3 @@ class RecentlyViewedPage extends StatelessWidget {
   );
 }
 
-class _ArkCustomDesignerPage extends StatelessWidget {
-  const _ArkCustomDesignerPage({
-    required this.title,
-    required this.description,
-    required this.sections,
-    required this.pageKey,
-    required this.backgroundColor,
-    required this.backgroundImageUrl,
-    required this.backgroundVideoUrl,
-    required this.appBar,
-    required this.floatingActionButton,
-    required this.bottomNavigationBar,
-    required this.sectionBuilder,
-  });
-
-  final String title;
-  final String description;
-  final List<Map<String, dynamic>> sections;
-  final String pageKey;
-  final String backgroundColor;
-  final String backgroundImageUrl;
-  final String backgroundVideoUrl;
-  final PreferredSizeWidget appBar;
-  final Widget? floatingActionButton;
-  final Widget? bottomNavigationBar;
-  final Widget Function(Map<String, dynamic>) sectionBuilder;
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = DesignerAppBarConfig.color(
-      backgroundColor.isEmpty ? '#FFFFFF' : backgroundColor,
-      fallback: Theme.of(context).scaffoldBackgroundColor,
-    );
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: appBar,
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          image: backgroundImageUrl.isNotEmpty
-              ? DecorationImage(image: NetworkImage(backgroundImageUrl), fit: BoxFit.cover)
-              : null,
-        ),
-        child: ListView(
-          key: PageStorageKey<String>('designer-page-$pageKey'),
-          padding: const EdgeInsets.only(bottom: 24),
-          children: [
-            if (description.trim().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Text(description),
-              ),
-            ...sections.map(sectionBuilder),
-          ],
-        ),
-      ),
-      floatingActionButton: floatingActionButton,
-      bottomNavigationBar: bottomNavigationBar,
-    );
-  }
-}
