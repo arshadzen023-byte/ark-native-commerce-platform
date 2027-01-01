@@ -1187,9 +1187,15 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           ? nextBackground.toUpperCase()
           : '#${nextBackground.toUpperCase()}';
     }
+    final pageVisiblePages = pageAppBar['visible_pages'] is Map
+        ? Map<String, dynamic>.from(pageAppBar['visible_pages'] as Map)
+        : <String, dynamic>{};
+    // A per-page App Bar toggle must override a global hidden custom-page key.
+    pageVisiblePages[pageKey] = showAppBar;
     metadata['app_bar'] = <String, dynamic>{
       ...pageAppBar,
       'enabled': showAppBar,
+      'visible_pages': pageVisiblePages,
     };
     metadata['floating_actions'] = <String, dynamic>{
       ...pageFloating,
