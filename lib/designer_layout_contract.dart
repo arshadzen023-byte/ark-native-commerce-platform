@@ -212,19 +212,30 @@ class DesignerLayoutSpec {
   }
 }
 
-/// Shared Banner Grid media height used by the editor preview and the
-/// published native renderer. Height is the media viewport height (not a
-/// card-width-derived estimate), so it cannot clip the bottom of a child.
-double designerBannerGridChildExtent(double height, double aspectRatio) {
-  // Validate the aspect ratio here as well; width is resolved separately by
-  // [designerBannerGridChildWidth] so height remains a true independent control.
-  assert(aspectRatio.isFinite && aspectRatio > 0);
-  return height.clamp(40, 500).toDouble();
+/// Banner Grid outer card height is derived from the grid-cell width and
+/// Child Aspect Ratio. It deliberately does not depend on the media Height or
+/// Width controls, so changing image sizing cannot resize the card itself.
+double designerBannerGridCardExtent({
+  required double availableWidth,
+  required int crossAxisCount,
+  required double crossAxisSpacing,
+  required double aspectRatio,
+}) {
+  final columns = crossAxisCount.clamp(1, 6).toInt();
+  final safeWidth = availableWidth.isFinite ? math.max(0.0, availableWidth) : 0.0;
+  final spacing = crossAxisSpacing.clamp(0.0, 80.0).toDouble();
+  final cellWidth = ((safeWidth - spacing * (columns - 1)) / columns).clamp(40.0, 1200.0).toDouble();
+  final ratio = aspectRatio.clamp(.4, 3.0).toDouble();
+  return (cellWidth / ratio).clamp(40.0, 700.0).toDouble();
 }
 
-/// Resolve the image/video viewport width inside a stable grid cell.
-/// The outer grid cell keeps its width and elevation; Width only changes the
-/// child media viewport. Aspect ratio and Max Cross Axis Extent cap that media.
+/// Child media Height is independent from the outer card extent.
+double designerBannerGridChildExtent(double height, double cardHeight) {
+  return height.clamp(40.0, cardHeight.clamp(40.0, 700.0).toDouble()).toDouble();
+}
+
+/// Child media Width is independent from its Height and the outer card.
+/// Max Cross Axis Extent caps the media width without changing its card slot.
 double designerBannerGridChildWidth({
   required double availableWidth,
   required double mediaHeight,
@@ -233,14 +244,11 @@ double designerBannerGridChildWidth({
   double? maxCrossAxisExtent,
 }) {
   final safeAvailable = availableWidth.isFinite ? math.max(0.0, availableWidth) : 0.0;
-  final safeHeight = mediaHeight.clamp(40.0, 500.0).toDouble();
-  final safeAspect = aspectRatio.clamp(.4, 3.0).toDouble();
   final safeFactor = widthFactor.clamp(.05, 1.0).toDouble();
   final maxExtent = maxCrossAxisExtent == null
       ? safeAvailable
       : math.min(safeAvailable, maxCrossAxisExtent.clamp(40.0, 1200.0).toDouble());
-  final ratioWidth = safeHeight * safeAspect;
-  return math.min(maxExtent, ratioWidth) * safeFactor;
+  return math.min(safeAvailable * safeFactor, maxExtent).toDouble();
 }
 
 /// Resolve the section-shell alignment identically in Designer Preview and
