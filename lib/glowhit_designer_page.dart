@@ -12,6 +12,7 @@ import 'package:lottie/lottie.dart';
 
 import 'customer_account_page.dart';
 import 'designer_banner_carousel.dart';
+import 'designer_banner_media.dart';
 import 'ads_slider_component.dart';
 import 'designer_layout_contract.dart';
 import 'designer_component_catalog.dart';
@@ -2820,9 +2821,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final rawChildren = properties['children'] is List ? properties['children'] as List : const <dynamic>[];
     final activeChildren = rawChildren.where((child) => child is Map && child['active'] != false).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     final imageChildren = activeChildren.where((child) {
-      final kind = (child['type'] ?? 'image').toString();
-      final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
-      return (kind == 'image' || kind == 'video') && url.isNotEmpty;
+      final kind = (child['type'] ?? 'image').toString().toLowerCase();
+      final url = designerChildMediaUrl(child);
+      return (kind == 'image' || kind == 'video' || designerChildIsVideo(child)) &&
+          url.isNotEmpty;
     }).toList();
     final fallbackImage = (properties['image_url'] ?? properties['background_image_url'] ?? '').toString();
     if (imageChildren.isEmpty && fallbackImage.isNotEmpty) {
@@ -2892,7 +2894,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       double? tileWidth,
       double? tileHeight,
     }) {
-      final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
+      final url = designerChildMediaUrl(child);
       final mediaHeight = (tileHeight ?? height).clamp(40, 500).toDouble();
       return SizedBox(
         width: tileWidth,
@@ -2901,14 +2903,12 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
           child: url.isEmpty
               ? const Center(child: Icon(Icons.image_outlined))
-              : Image.network(
-                  url,
+              : DesignerBannerMedia(
+                  url: url,
+                  isVideo: designerChildIsVideo(child),
                   width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.cover,
+                  height: mediaHeight,
                   cacheWidth: imageCacheWidth,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
                 ),
         ),
       );
@@ -5732,7 +5732,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
         ...children.asMap().entries.map((entry) {
           final child = Map<String, dynamic>.from(entry.value as Map);
           final type = (child['type'] ?? 'image').toString().toLowerCase();
-          final src = (child['image_url'] ?? child['video_url'] ?? child['source_url'] ?? '').toString();
+          final src = designerChildMediaUrl(child);
           final customTitle = (child['title'] ?? '').toString().trim();
           return Card(
             key: ValueKey('designer-child-${item.id}-${entry.key}'),
@@ -5746,9 +5746,13 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                   width: 58, height: 58,
                   child: src.isEmpty
                       ? const ColoredBox(color: _designerBorder, child: Icon(Icons.image_outlined))
-                      : Image.network(src, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const ColoredBox(color: _designerBorder,
-                              child: Icon(Icons.broken_image_outlined))),
+                      : DesignerBannerMedia(
+                          url: src,
+                          isVideo: designerChildIsVideo(child),
+                          width: double.infinity,
+                          height: double.infinity,
+                          cacheWidth: 480,
+                        ),
                 ),
               ),
               title: Text(customTitle.isEmpty ? 'Image ${entry.key + 1}' : customTitle,
