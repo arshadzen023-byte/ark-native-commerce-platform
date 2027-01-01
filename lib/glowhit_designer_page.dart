@@ -1049,40 +1049,156 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   Future<void> _renameCustomPage(String title) async {
     final pageKey = _customPageKeyForTitle(title);
     if (pageKey == null) return;
-    final existing = wordpressConfig['pages'] is Map
-        ? (wordpressConfig['pages'] as Map)[pageKey]
-        : null;
-    final descriptionValue = existing is Map
-        ? (existing['description'] ?? '').toString()
-        : '';
+    final currentPages = wordpressConfig['pages'] is Map
+        ? wordpressConfig['pages'] as Map
+        : const {};
+    final rawExisting = currentPages[pageKey];
+    final existing = rawExisting is Map
+        ? Map<String, dynamic>.from(rawExisting)
+        : <String, dynamic>{};
+    final pageAppBar = existing['app_bar'] is Map
+        ? Map<String, dynamic>.from(existing['app_bar'] as Map)
+        : <String, dynamic>{};
+    final pageFloating = existing['floating_actions'] is Map
+        ? Map<String, dynamic>.from(existing['floating_actions'] as Map)
+        : <String, dynamic>{};
+    final pageNavigation = existing['navigation_bar'] is Map
+        ? Map<String, dynamic>.from(existing['navigation_bar'] as Map)
+        : <String, dynamic>{};
+    final rootFloating = floatingActions[pageKey] is Map
+        ? Map<String, dynamic>.from(floatingActions[pageKey] as Map)
+        : <String, dynamic>{};
+
     final titleController = TextEditingController(text: title);
-    final descriptionController = TextEditingController(text: descriptionValue);
-    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Edit page details'),
-      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: titleController, autofocus: true, maxLength: 40,
-          decoration: const InputDecoration(labelText: 'Page title')),
-        const SizedBox(height: 12),
-        TextField(controller: descriptionController, maxLines: 3, maxLength: 180,
-          decoration: const InputDecoration(labelText: 'Description')),
-      ])),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () {
-          if (titleController.text.trim().isNotEmpty) Navigator.pop(ctx, true);
-        }, child: const Text('Save')),
-      ],
-    ));
+    final descriptionController = TextEditingController(
+      text: (existing['description'] ?? '').toString(),
+    );
+    final backgroundController = TextEditingController(
+      text: (existing['background_color'] ?? '').toString(),
+    );
+    var showAppBar = pageAppBar['enabled'] != false;
+    var showFloatingAction = pageFloating['enabled'] is bool
+        ? pageFloating['enabled'] == true
+        : rootFloating['enabled'] == true;
+    var showNavigation = pageNavigation['visible'] != false;
+
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Page settings'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleController,
+                  autofocus: true,
+                  maxLength: 40,
+                  decoration: const InputDecoration(labelText: 'Page title'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: descriptionController,
+                  maxLines: 3,
+                  maxLength: 180,
+                  decoration: const InputDecoration(labelText: 'Description'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: backgroundController,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Page background color (HEX)',
+                    hintText: '#FFFFFF — blank uses app theme',
+                    prefixIcon: Icon(Icons.palette_outlined),
+                  ),
+                ),
+                const Divider(height: 24),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show App Bar on this page'),
+                  value: showAppBar,
+                  onChanged: (value) => setDialogState(() => showAppBar = value),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show Floating Action Button'),
+                  subtitle: const Text('Uses this page’s Floating Action settings.'),
+                  value: showFloatingAction,
+                  onChanged: (value) => setDialogState(() => showFloatingAction = value),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show Custom Navigation'),
+                  subtitle: const Text('Uses the app’s saved Navigation Bar design.'),
+                  value: showNavigation,
+                  onChanged: (value) => setDialogState(() => showNavigation = value),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final hex = backgroundController.text.trim();
+                if (hex.isNotEmpty &&
+                    !RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(hex)) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('Enter a valid 6-digit HEX color, e.g. #5B3A9E.')),
+                  );
+                  return;
+                }
+                if (titleController.text.trim().isNotEmpty) {
+                  Navigator.pop(ctx, true);
+                }
+              },
+              child: const Text('Save settings'),
+            ),
+          ],
+        ),
+      ),
+    );
+
     final nextTitle = titleController.text.trim();
     final nextDescription = descriptionController.text.trim();
+    final nextBackground = backgroundController.text.trim();
     titleController.dispose();
     descriptionController.dispose();
+    backgroundController.dispose();
     if (accepted != true || nextTitle.isEmpty || !mounted) return;
-    final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map);
+
+    final configPages = Map<String, dynamic>.from(
+      wordpressConfig['pages'] as Map? ?? {},
+    );
     final metadata = Map<String, dynamic>.from(configPages[pageKey] as Map);
     metadata['title'] = nextTitle;
     metadata['description'] = nextDescription;
+    if (nextBackground.isEmpty) {
+      metadata.remove('background_color');
+    } else {
+      metadata['background_color'] = nextBackground.startsWith('#')
+          ? nextBackground.toUpperCase()
+          : '#${nextBackground.toUpperCase()}';
+    }
+    metadata['app_bar'] = <String, dynamic>{
+      ...pageAppBar,
+      'enabled': showAppBar,
+    };
+    metadata['floating_actions'] = <String, dynamic>{
+      ...pageFloating,
+      'enabled': showFloatingAction,
+    };
+    metadata['navigation_bar'] = <String, dynamic>{
+      ...pageNavigation,
+      'visible': showNavigation,
+    };
     configPages[pageKey] = metadata;
+
     setState(() {
       wordpressConfig['pages'] = configPages;
       final index = _customPages.indexOf(title);
