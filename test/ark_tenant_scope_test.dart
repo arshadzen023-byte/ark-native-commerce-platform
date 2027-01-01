@@ -14,6 +14,19 @@ void main() {
       expect(uri.queryParameters['refresh'], '1');
     });
 
+    test('two WordPress Designer owners stay isolated in request identity', () {
+      final storeA = ArkTenantScope.withDesigner(
+        Uri.parse('https://store-a.example/wp-json/ark-designer/v1/config'),
+        designerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      );
+      final storeB = ArkTenantScope.withDesigner(
+        Uri.parse('https://store-b.example/wp-json/ark-designer/v1/config'),
+        designerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      );
+      expect(storeA.queryParameters['designer_id'], isNot(storeB.queryParameters['designer_id']));
+      expect(storeA.host, isNot(storeB.host));
+    });
+
     test('legacy Designer requests fall back to the build tenant', () {
       final uri = ArkTenantScope.withDesigner(
         Uri.parse('https://shop.example/wp-json/ark-designer/v1/config'),
