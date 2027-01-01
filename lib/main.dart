@@ -2332,6 +2332,7 @@ class _StoreHomeState extends State<StoreHome> {
                               : (config['title_font_weight'] ?? 'bold') == 'medium' ? FontWeight.w500 : FontWeight.bold,
                           titleColor: _safeColor((config['title_color'] ?? '#FFFFFF').toString()),
                           onSlideTap: _openDesignerChildLink,
+                      ),
                     );
                   }),
               ]),
