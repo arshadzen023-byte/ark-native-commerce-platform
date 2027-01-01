@@ -2661,11 +2661,16 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
 
     // Media-only property preview: show actual Banner, Product and
     // Category images without decorative card shells, labels, prices or actions.
-    Widget imageTile(Map<String, dynamic> child, {double? tileWidth}) {
+    Widget imageTile(
+      Map<String, dynamic> child, {
+      double? tileWidth,
+      double? tileHeight,
+    }) {
       final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
+      final mediaHeight = (tileHeight ?? height).clamp(40, 500).toDouble();
       return SizedBox(
         width: tileWidth,
-        height: height.clamp(40, 500).toDouble(),
+        height: mediaHeight,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
           child: url.isEmpty
@@ -3184,33 +3189,58 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       } else {
         final shown = slides.take(previewLimit).toList();
         final bannerAspect = layoutSpec.crossAspectRatio.clamp(.4, 3).toDouble();
-        // Keep the Designer banner tile extent consistent with the live Home
-        // renderer; the old 1.2 multiplier made the preview too tall.
-        final bannerChildHeight = designerBannerGridChildExtent(height, bannerAspect);
-        content = GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: shown.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns.clamp(1, 6).toInt(),
-            crossAxisSpacing: gap.toDouble(),
-            mainAxisSpacing: mainGap.toDouble(),
-            mainAxisExtent: bannerChildHeight,
-          ),
-          itemBuilder: (_, index) => LayoutBuilder(
-            builder: (context, constraints) {
-              final childWidth = layoutSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-              return Align(
-                alignment: Alignment.centerLeft,
-                child: SizedBox(
-                  width: childWidth,
-                  height: bannerChildHeight,
-                  child: imageTile(shown[index]),
-                ),
-              );
-            },
-          ),
-        );
+        final gridColumns = columns.clamp(1, 6).toInt();
+        content = LayoutBuilder(builder: (context, gridConstraints) {
+          final availableWidth = gridConstraints.maxWidth.isFinite
+              ? gridConstraints.maxWidth
+              : MediaQuery.of(context).size.width;
+          final cellWidth = ((availableWidth - gap * (gridColumns - 1)) / gridColumns)
+              .clamp(40.0, availableWidth).toDouble();
+          // The card slot is stable and comes from its cell width. Height only
+          // controls the image/video inside that slot, so changing it cannot
+          // collapse the outer card or clip the lower edge.
+          final slotHeight = designerBannerGridChildExtent(cellWidth, bannerAspect);
+          final mediaHeight = designerBannerMediaExtent(height, slotHeight);
+          final rows = (shown.length / gridColumns).ceil();
+          final totalHeight = slotHeight * rows + mainGap * (rows > 0 ? rows - 1 : 0);
+          return SizedBox(
+            height: totalHeight,
+            child: GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: shown.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: gridColumns,
+                crossAxisSpacing: gap.toDouble(),
+                mainAxisSpacing: mainGap.toDouble(),
+                mainAxisExtent: slotHeight,
+              ),
+              itemBuilder: (_, index) => LayoutBuilder(
+                builder: (context, constraints) {
+                  final childWidth = layoutSpec.childTileWidthFor(
+                    constraints.maxWidth,
+                    fallbackMaxCrossAxisExtent: maxChildWidth,
+                  );
+                  return Material(
+                    elevation: childElevation.clamp(0, 40).toDouble(),
+                    color: _color((properties['card_background'] ?? '#FFFFFF').toString()),
+                    borderRadius: BorderRadius.circular(radius.clamp(0, 32).toDouble()),
+                    clipBehavior: Clip.antiAlias,
+                    child: SizedBox.expand(
+                      child: Center(
+                        child: imageTile(
+                          shown[index],
+                          tileWidth: childWidth,
+                          tileHeight: mediaHeight,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+        });
       }
     } else if (isProduct && selectedPage == 'Product') {
       // Product-page grid/list/slider entries use the current product context,
@@ -3362,16 +3392,12 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final sectionAvailableWidth = (availableWidth - margin.horizontal).clamp(0, availableWidth).toDouble();
         // Width controls the complete component shell on every page. Child
         // Max Cross Axis Extent remains an independent per-item constraint.
-        final sectionWidth = (sectionAvailableWidth * layoutSpec.widthFactor)
-            .clamp(0, sectionAvailableWidth).toDouble();
+        final sectionWidth = sectionAvailableWidth;
         final sectionAlignment = designerSectionAlignment(properties['alignment']);
         return Align(
           alignment: sectionAlignment,
           child: Container(
             width: sectionWidth,
-            constraints: (properties.containsKey('height') || properties.containsKey('height_px'))
-                ? BoxConstraints(minHeight: layoutSpec.height)
-                : null,
             margin: margin,
             padding: padding,
             decoration: BoxDecoration(
@@ -6089,8 +6115,8 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                 ]),
                 ListView(padding: const EdgeInsets.all(14), children: [
                   _section('Dimension', [
-                    _slider('Height', 'height', min: 40, max: 500),
-                    _slider('Width', 'width', min: .05, max: 1),
+                    _slider('Media Height', 'height', min: 40, max: 500),
+                    _slider('Media Width', 'width', min: .05, max: 1),
                     if (item.properties['designer_component_type'] == 'ads_slider') ...[
                       const Divider(),
                       const Text('Ads Card Dimensions', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -6109,7 +6135,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
                     _switch('Horizontal', 'horizontal'),
                     _slider('Cross Axis Count', 'cross_axis_count', min: 1, max: 6),
                     _slider('Cross Aspect Ratio', 'cross_aspect_ratio', min: .4, max: 2.5),
-                    _slider('Elevation', 'elevation', max: 20),
+                    _slider('Elevation', 'elevation', max: 40),
                     _slider('Fixed Grid View Count', 'fixed_grid_view_count', min: 1, max: 40),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
