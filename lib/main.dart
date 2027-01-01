@@ -1018,35 +1018,46 @@ class _StoreHomeState extends State<StoreHome> {
     final background = page['background'] is Map
         ? Map<String, dynamic>.from(page['background'] as Map)
         : <String, dynamic>{};
-    final bgColor = (background['color'] ?? page['background_color'] ?? '').toString();
+    final theme = page['theme'] is Map
+        ? Map<String, dynamic>.from(page['theme'] as Map)
+        : <String, dynamic>{};
+    final bgColor = (background['color'] ?? page['background_color'] ?? theme['background'] ?? '').toString();
     final bgImage = (background['image_url'] ?? page['background_image_url'] ?? '').toString();
+    final bgVideo = (background['video_url'] ?? page['background_video_url'] ?? '').toString();
     final description = (page['description'] ?? '').toString();
     await Navigator.of(context).push(MaterialPageRoute(
-      settings: RouteSettings(name: '/designer/$pageKey'),
+      settings: RouteSettings(name: '/designer/' + pageKey),
       builder: (_) => Scaffold(
         backgroundColor: bgColor.startsWith('#') ? _safeColor(bgColor) : null,
         appBar: _buildConfiguredAppBar(pageKey),
-        body: DecoratedBox(
-          decoration: BoxDecoration(
-            image: bgImage.isNotEmpty
-                ? DecorationImage(image: NetworkImage(bgImage), fit: BoxFit.cover)
-                : null,
-          ),
-          child: ListView(
-            key: PageStorageKey<String>('designer-page-$pageKey'),
-            padding: const EdgeInsets.only(bottom: 24),
-            children: [
-              if (description.trim().isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Text(description),
-                ),
-              ...sections.map((section) => _designerSection(section, pageKey: pageKey)),
-            ],
-          ),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (bgVideo.isNotEmpty)
+              Positioned.fill(child: IgnorePointer(child: DesignerBannerMedia(
+                url: bgVideo, mediaType: 'video', fit: 'cover', autoplay: true, loop: true,
+              ))),
+            if (bgImage.isNotEmpty)
+              Positioned.fill(child: IgnorePointer(child: Image.network(
+                bgImage, fit: BoxFit.cover, gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ))),
+            ListView(
+              key: PageStorageKey<String>('designer-page-' + pageKey),
+              padding: const EdgeInsets.only(bottom: 96),
+              children: [
+                if (description.trim().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Text(description),
+                  ),
+                ...sections.map((section) => _designerSection(section, pageKey: pageKey)),
+              ],
+            ),
+          ],
         ),
         floatingActionButton: _buildDesignerFloatingAction(pageKey),
-        bottomNavigationBar: _buildDesignerBottomNavigation(),
+        bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
       ),
     ));
   }
@@ -2569,9 +2580,17 @@ class _StoreHomeState extends State<StoreHome> {
 
   Map<String, dynamic>? _floatingActionForPage(String pageKey) {
     final raw = designerConfig['floating_actions'];
-    if (raw is! Map || raw[pageKey] is! Map) return null;
-    final action = Map<String, dynamic>.from(raw[pageKey] as Map);
-    return action['enabled'] == true ? action : null;
+    final globalAction = raw is Map && raw[pageKey] is Map
+        ? Map<String, dynamic>.from(raw[pageKey] as Map)
+        : <String, dynamic>{};
+    final registry = designerConfig['pages'];
+    final page = registry is Map ? registry[pageKey] : null;
+    final pageValue = page is Map ? page['floating_actions'] : null;
+    final action = <String, dynamic>{
+      ...globalAction,
+      if (pageValue is Map) ...Map<String, dynamic>.from(pageValue),
+    };
+    return action.isNotEmpty && action['enabled'] == true ? action : null;
   }
 
   Widget? _buildDesignerFloatingAction(String pageKey) {
@@ -2913,9 +2932,16 @@ class _StoreHomeState extends State<StoreHome> {
   }
 
   PreferredSizeWidget? _buildConfiguredAppBar(String pageKey, {double collapseProgress = 0}) {
-    final rawAppBar = designerConfig['app_bar'] is Map
+    final globalAppBar = designerConfig['app_bar'] is Map
         ? Map<String, dynamic>.from(designerConfig['app_bar'] as Map)
         : <String, dynamic>{};
+    final registry = designerConfig['pages'];
+    final page = registry is Map ? registry[pageKey] : null;
+    final pageValue = page is Map ? page['app_bar'] : null;
+    final rawAppBar = <String, dynamic>{
+      ...globalAppBar,
+      if (pageValue is Map) ...Map<String, dynamic>.from(pageValue),
+    };
     rawAppBar['address_label'] = deliveryAddressLabel;
     final config = DesignerAppBarConfig(json: rawAppBar);
     if (!config.enabled || !config.visibleOn(pageKey)) return null;
@@ -3002,8 +3028,14 @@ class _StoreHomeState extends State<StoreHome> {
     );
   }
 
-  Widget _buildDesignerBottomNavigation() {
-    final config = DesignerNavigationConfig.fromJson(designerConfig['navigation_bar']);
+  Widget _buildDesignerBottomNavigation({String? pageKey}) {
+    final registry = designerConfig['pages'];
+    final page = pageKey != null && registry is Map ? registry[pageKey] : null;
+    final pageValue = page is Map ? page['navigation_bar'] : null;
+    final raw = pageValue is Map && pageValue.isNotEmpty
+        ? pageValue
+        : designerConfig['navigation_bar'];
+    final config = DesignerNavigationConfig.fromJson(raw);
     final items = config.items.take(5).toList();
     if (items.isEmpty) return const SizedBox.shrink();
     final safeIndex = selectedNavigationIndex.clamp(0, items.length - 1);
