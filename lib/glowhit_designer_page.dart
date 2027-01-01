@@ -965,9 +965,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       }
       wordpressConfig['default_heading'] = heading;
     }
-    for (final pageValue in configPages.values) {
-      if (pageValue is! Map) continue;
-      final page = Map<String, dynamic>.from(pageValue);
+    for (final pageEntry in configPages.entries.toList()) {
+      if (pageEntry.value is! Map) continue;
+      final page = Map<String, dynamic>.from(pageEntry.value as Map);
       final headingValue = page['heading_settings'];
       if (headingValue is Map) {
         final heading = Map<String, dynamic>.from(headingValue);
@@ -977,7 +977,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         }
         page['heading_settings'] = heading;
       }
-      configPages[configPages.keys.firstWhere((key) => identical(configPages[key], pageValue), orElse: () => '')] = page;
+      configPages[pageEntry.key] = page;
     }
     setState(() {
       wordpressConfig['pages'] = configPages;
