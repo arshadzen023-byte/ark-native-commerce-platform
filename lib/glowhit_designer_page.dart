@@ -5890,6 +5890,7 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
       MaterialPageRoute(builder: (_) => _DesignerChildEditPage(
         child: Map<String, dynamic>.from(rows[index] as Map),
         onChooseMedia: widget.onChooseMedia,
+        pageConfig: Map<String, dynamic>.from(widget.designerConfig),
       )),
     );
     if (result == null) return;
