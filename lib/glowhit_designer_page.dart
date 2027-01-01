@@ -6360,18 +6360,68 @@ class _DesignerComponentEditorState extends State<_DesignerComponentEditor> {
     _change('children', rows);
   }
 
+  Future<void> _pickCustomColor(String key) async {
+    final controller = TextEditingController(
+      text: (item.properties[key] ?? '#FFFFFF').toString(),
+    );
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Custom HEX color'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            labelText: 'HEX color',
+            hintText: '#RRGGBB or #AARRGGBB',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Apply')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (selected == null || !mounted) return;
+    final value = selected.toUpperCase();
+    final validLength = value.length == 7 || value.length == 9;
+    const allowed = '0123456789ABCDEF';
+    final validDigits = validLength && value.startsWith('#') &&
+        value.substring(1).split('').every(allowed.contains);
+    if (!validDigits) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Use #RRGGBB or #AARRGGBB.')),
+      );
+      return;
+    }
+    _change(key, value);
+  }
+
   Widget _colorChoice(String title, String key, List<String> choices) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title),
-      Wrap(spacing: 10, children: choices.map((hex) => InkWell(
+      const SizedBox(height: 8),
+      Wrap(spacing: 10, runSpacing: 10, children: choices.map((hex) => InkWell(
         onTap: () => _change(key, hex),
         child: Container(width: 32, height: 32, decoration: BoxDecoration(
-          color: Color(int.parse(hex.substring(1), radix: 16) | 0xFF000000),
+          color: Color(int.parse(hex.substring(1), radix: 16) | (hex.length == 9 ? 0 : 0xFF000000)),
           shape: BoxShape.circle,
           border: Border.all(color: item.properties[key] == hex ? _designerPurple : Colors.grey.shade400, width: item.properties[key] == hex ? 3 : 1),
         )),
       )).toList()),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => _pickCustomColor(key),
+          icon: const Icon(Icons.colorize_rounded, size: 18),
+          label: const Text('Choose custom color'),
+        ),
+      ),
     ]),
   );
 }
