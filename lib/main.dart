@@ -1046,7 +1046,7 @@ class _StoreHomeState extends State<StoreHome> {
           ),
         ),
         floatingActionButton: _buildDesignerFloatingAction(pageKey),
-        bottomNavigationBar: _buildDesignerBottomNavigation(),
+        bottomNavigationBar: _buildDesignerBottomNavigation(pageKey: pageKey),
       ),
     ));
   }
@@ -2602,8 +2602,30 @@ class _StoreHomeState extends State<StoreHome> {
 
   Map<String, dynamic>? _floatingActionForPage(String pageKey) {
     final raw = designerConfig['floating_actions'];
-    if (raw is! Map || raw[pageKey] is! Map) return null;
-    final action = Map<String, dynamic>.from(raw[pageKey] as Map);
+    final globalAction = raw is Map && raw[pageKey] is Map
+        ? Map<String, dynamic>.from(raw[pageKey] as Map)
+        : <String, dynamic>{};
+    final pages = designerConfig['pages'];
+    final pageValue = pages is Map ? pages[pageKey] : null;
+    final pageAction = pageValue is Map && pageValue['floating_actions'] is Map
+        ? Map<String, dynamic>.from(pageValue['floating_actions'] as Map)
+        : <String, dynamic>{};
+    if (globalAction.isEmpty && pageAction.isEmpty) return null;
+    final action = <String, dynamic>{
+      'enabled': false,
+      'icon_family': 'Material',
+      'icon': 'add',
+      'icon_color': '#FFFFFF',
+      'background_color': '#5B3A9E',
+      'size': 56,
+      'margin_bottom': 16,
+      'margin_right': 16,
+      'link_type': 'in_app',
+      'link_value': 'page:home',
+      'tooltip': 'Open action',
+      ...globalAction,
+      ...pageAction,
+    };
     return action['enabled'] == true ? action : null;
   }
 
@@ -2946,9 +2968,15 @@ class _StoreHomeState extends State<StoreHome> {
   }
 
   PreferredSizeWidget? _buildConfiguredAppBar(String pageKey, {double collapseProgress = 0}) {
-    final rawAppBar = designerConfig['app_bar'] is Map
+    final globalAppBar = designerConfig['app_bar'] is Map
         ? Map<String, dynamic>.from(designerConfig['app_bar'] as Map)
         : <String, dynamic>{};
+    final pages = designerConfig['pages'];
+    final pageValue = pages is Map ? pages[pageKey] : null;
+    final pageAppBar = pageValue is Map && pageValue['app_bar'] is Map
+        ? Map<String, dynamic>.from(pageValue['app_bar'] as Map)
+        : <String, dynamic>{};
+    final rawAppBar = <String, dynamic>{...globalAppBar, ...pageAppBar};
     rawAppBar['address_label'] = deliveryAddressLabel;
     final config = DesignerAppBarConfig(json: rawAppBar);
     if (!config.enabled || !config.visibleOn(pageKey)) return null;
@@ -3035,7 +3063,15 @@ class _StoreHomeState extends State<StoreHome> {
     );
   }
 
-  Widget _buildDesignerBottomNavigation() {
+  Widget _buildDesignerBottomNavigation({String? pageKey}) {
+    if (pageKey != null) {
+      final pages = designerConfig['pages'];
+      final pageValue = pages is Map ? pages[pageKey] : null;
+      final pageNavigation = pageValue is Map && pageValue['navigation_bar'] is Map
+          ? Map<String, dynamic>.from(pageValue['navigation_bar'] as Map)
+          : <String, dynamic>{};
+      if (pageNavigation['visible'] == false) return const SizedBox.shrink();
+    }
     final config = DesignerNavigationConfig.fromJson(designerConfig['navigation_bar']);
     final items = config.items.take(5).toList();
     if (items.isEmpty) return const SizedBox.shrink();
