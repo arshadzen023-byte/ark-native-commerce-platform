@@ -2804,6 +2804,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     final isProduct = component.type == 'Product';
     final isCategory = component.type == 'Category';
     final layout = component.layout.toLowerCase();
+    final isBannerGrid = isBanner && layout.contains('grid');
     final productPreviewLayout = resolveNativeProductPreviewLayout(properties, layout);
     final isSlider = layout.contains('slider');
     final isScroll = layout.contains('scroll') || isSlider;
@@ -3568,16 +3569,18 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width - 24;
         final sectionAvailableWidth = (availableWidth - margin.horizontal).clamp(0, availableWidth).toDouble();
-        // Width controls the complete component shell on every page. Child
-        // Max Cross Axis Extent remains an independent per-item constraint.
-        final sectionWidth = (sectionAvailableWidth * layoutSpec.widthFactor)
+        // Banner Grid Width belongs to the child media viewport. Keep the
+        // outer card grid full-width so Width never changes card geometry.
+        final sectionWidthFactor = isBannerGrid ? 1.0 : layoutSpec.widthFactor;
+        final sectionWidth = (sectionAvailableWidth * sectionWidthFactor)
             .clamp(0, sectionAvailableWidth).toDouble();
         final sectionAlignment = designerSectionAlignment(properties['alignment']);
         return Align(
           alignment: sectionAlignment,
           child: Container(
             width: sectionWidth,
-            constraints: (properties.containsKey('height') || properties.containsKey('height_px'))
+            constraints: !isBannerGrid &&
+                    (properties.containsKey('height') || properties.containsKey('height_px'))
                 ? BoxConstraints(minHeight: layoutSpec.height)
                 : null,
             margin: margin,
