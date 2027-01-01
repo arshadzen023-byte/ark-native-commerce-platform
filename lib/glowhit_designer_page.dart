@@ -3315,6 +3315,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         onDelete: () => _removeComponent(item),
         visualBuilder: () => _componentVisual(item, mediaOnly: true),
         onChooseMedia: _chooseMedia,
+        pageConfig: Map<String, dynamic>.from(wordpressConfig),
       )));
     } finally {
       _componentEditorOpen = false;
@@ -4946,6 +4947,7 @@ class _DesignerComponentEditor extends StatefulWidget {
     required this.onDelete,
     required this.visualBuilder,
     required this.onChooseMedia,
+    required this.pageConfig,
   });
 
   final DesignerComponent component;
@@ -4954,6 +4956,7 @@ class _DesignerComponentEditor extends StatefulWidget {
   final Future<void> Function() onDelete;
   final Widget Function() visualBuilder;
   final Future<Map<String, dynamic>?> Function() onChooseMedia;
+  final Map<String, dynamic> pageConfig;
 
   @override
   State<_DesignerComponentEditor> createState() => _DesignerComponentEditorState();
