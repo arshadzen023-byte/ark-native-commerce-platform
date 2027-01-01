@@ -3213,7 +3213,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                 widthFactor: layoutSpec.widthFactor,
                 maxCrossAxisExtent: maxChildWidth,
               );
-              final radius = radiusValue.clamp(0, 32).toDouble();
+              final radius = layoutSpec.borderRadius.clamp(0, 32).toDouble();
               return Material(
                 color: _color((properties['card_background'] ?? properties['tile_background'] ?? '#FFFFFF').toString()),
                 elevation: childElevation.clamp(0, 24).toDouble(),
