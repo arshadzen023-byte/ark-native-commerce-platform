@@ -81,15 +81,11 @@ void main() {
     // Width changes only the inner media width, independent of media Height.
     final full = designerBannerGridChildWidth(
       availableWidth: 164,
-      mediaHeight: 90,
-      aspectRatio: 1,
       widthFactor: 1,
       maxCrossAxisExtent: 320,
     );
     final narrow = designerBannerGridChildWidth(
       availableWidth: 164,
-      mediaHeight: 160,
-      aspectRatio: 2,
       widthFactor: .72,
       maxCrossAxisExtent: 320,
     );
@@ -107,8 +103,6 @@ void main() {
   test('Banner Grid media width obeys max cross axis extent without changing card size', () {
     expect(designerBannerGridChildWidth(
       availableWidth: 320,
-      mediaHeight: 180,
-      aspectRatio: 1,
       widthFactor: 1,
       maxCrossAxisExtent: 140,
     ), 140);
