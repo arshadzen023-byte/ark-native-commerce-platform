@@ -2723,6 +2723,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     Widget imageTile(
       Map<String, dynamic> child, {
       double? tileWidth,
+      double? tileHeight,
       String fit = 'contain',
     }) {
       final url = <dynamic>[
@@ -2735,7 +2736,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           RegExp(r'\.(mp4|m4v|mov|webm)(?:[?#].*)?$', caseSensitive: false).hasMatch(url);
       return SizedBox(
         width: tileWidth,
-        height: height.clamp(40, 500).toDouble(),
+        height: (tileHeight ?? height).clamp(40, 700).toDouble(),
         child: DesignerBannerMedia(
           url: url,
           mediaType: isVideo ? 'video' : 'image',
@@ -3247,9 +3248,8 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       } else {
         final shown = slides.take(previewLimit).toList();
         final bannerAspect = layoutSpec.crossAspectRatio.clamp(.4, 3).toDouble();
-        // Keep the Designer banner tile extent consistent with the live Home
-        // renderer; the old 1.2 multiplier made the preview too tall.
-        final bannerChildHeight = designerBannerGridChildExtent(height, bannerAspect);
+        // The Grid cell is the stable card shell; its size depends on the
+        // selected Child Aspect Ratio, not on the inner media Height/Width.
         content = GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -3258,13 +3258,17 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             crossAxisCount: columns.clamp(1, 6).toInt(),
             crossAxisSpacing: gap.toDouble(),
             mainAxisSpacing: mainGap.toDouble(),
-            mainAxisExtent: bannerChildHeight,
+            childAspectRatio: bannerAspect,
           ),
           itemBuilder: (_, index) => LayoutBuilder(
             builder: (context, constraints) {
+              final mediaHeight = designerBannerGridChildExtent(
+                height,
+                constraints.maxHeight,
+              );
               final mediaWidth = designerBannerGridChildWidth(
                 availableWidth: constraints.maxWidth,
-                mediaHeight: bannerChildHeight,
+                mediaHeight: mediaHeight,
                 aspectRatio: bannerAspect,
                 widthFactor: layoutSpec.widthFactor,
                 maxCrossAxisExtent: maxChildWidth,
@@ -3281,10 +3285,11 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                   child: Center(
                     child: SizedBox(
                       width: mediaWidth,
-                      height: bannerChildHeight,
+                      height: mediaHeight,
                       child: imageTile(
                         shown[index],
                         tileWidth: mediaWidth,
+                        tileHeight: mediaHeight,
                         fit: (properties['image_fit'] ?? 'contain').toString(),
                       ),
                     ),
