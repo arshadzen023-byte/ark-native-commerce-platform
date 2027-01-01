@@ -3821,7 +3821,9 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
             Expanded(child: DropdownButtonFormField<String>(
               initialValue: selectedPage,
               decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11)),
-              items: <DropdownMenuItem<String>>[\n                for (final page in _pages) DropdownMenuItem(value: page, child: Text(page)),\n                const DropdownMenuItem(value: '__add_custom_page__', child: Text('+ Add New Page')) ,\n              ],\n              onChanged: (value) {\n                if (value == '__add_custom_page__') { _addCustomPage(); } else { _selectPage(value); }\n              },
+              items: <DropdownMenuItem<String>>[\n                for (final page in _builtInPages) DropdownMenuItem(value: page, child: Text(page)),
+                const DropdownMenuItem(value: '__add_custom_page__', child: Text('+ Add New Page')),
+                for (final page in _customPages) DropdownMenuItem(value: page, child: Text(page)),\n                const DropdownMenuItem(value: '__add_custom_page__', child: Text('+ Add New Page')) ,\n              ],\n              onChanged: (value) {\n                if (value == '__add_custom_page__') { _addCustomPage(); } else { _selectPage(value); }\n              },
             )),
             const SizedBox(width: 8),
             IconButton.filledTonal(
