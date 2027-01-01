@@ -484,12 +484,14 @@ void main() {
     expect(publishedSpec.padding, previewSpec.padding);
   });
 
-  test('Banner Grid preview and published renderer share exact tile height', () {
+  test('Banner Grid preview and published renderer share the same stable card slot', () {
     expect(designerBannerGridChildExtent(190, 1), 190);
     expect(designerBannerGridChildExtent(190, 2), 95);
-    expect(designerBannerGridChildExtent(190, 0.5), 380);
-    // The helper clamps the same way for both render paths.
-    expect(designerBannerGridChildExtent(900, 1), 500);
+    expect(designerBannerGridChildExtent(190, 0.5), 475);
+    expect(designerBannerGridChildExtent(1200, 1), 600);
+    // Height changes only the media bounded by the fixed card slot.
+    expect(designerBannerMediaExtent(80, 190), 80);
+    expect(designerBannerMediaExtent(340, 190), 190);
   });
 
   test('Canonical layout aliases never disagree after Designer serialization', () {
