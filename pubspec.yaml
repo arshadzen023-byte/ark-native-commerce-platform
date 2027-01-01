@@ -27,6 +27,7 @@ dependencies:
   remixicon: ^4.9.3
   fluentui_system_icons: ^1.1.273
   webview_flutter: ^4.10.0
+  video_player: ^2.14.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
