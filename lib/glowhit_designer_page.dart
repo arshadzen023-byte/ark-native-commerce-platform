@@ -907,6 +907,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       'heading_settings': heading,
       'theme': <String, dynamic>{},
       'app_bar': <String, dynamic>{},
+      'navigation_bar': <String, dynamic>{},
       'floating_actions': <String, dynamic>{},
       'actions': <dynamic>[],
       'background_image_url': '',
