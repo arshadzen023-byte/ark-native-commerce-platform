@@ -35,7 +35,7 @@ void main() {
     expect(spec.padding.left, 37);
     expect(spec.height, 211);
     expect(spec.widthFactor, 0.82);
-    expect(spec.childTileWidthFor(300), 246);
+    expect(spec.childTileWidthFor(300), closeTo(246, 0.001));
     expect(spec.maxCrossAxisExtent, 287);
     expect(spec.mainAxisSpacing, 9);
     expect(spec.crossAxisSpacing, 15);
