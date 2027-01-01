@@ -867,11 +867,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         ? Map<String, dynamic>.from(wordpressConfig['default_heading'] as Map)
         : <String, dynamic>{};
     final heading = jsonDecode(jsonEncode(defaultHeading)) as Map<String, dynamic>;
-    final visiblePages = heading['visible_pages'] is List
-        ? List<String>.from((heading['visible_pages'] as List).map((value) => value.toString()))
-        : <String>[];
-    if (!visiblePages.contains(pageKey)) visiblePages.add(pageKey);
-    heading['visible_pages'] = visiblePages;
+    // Custom pages are stored in the page registry and are not built-in App
+    // Bar visibility keys. Adding custom_<slug> here makes WordPress's
+    // built-in visible_pages sanitizer remove it and reject an otherwise valid
+    // publish read-back. Keep this list limited to built-in navigation keys.
     heading['position_index'] = -1;
     configPages[pageKey] = <String, dynamic>{
       'title': pageTitle,
@@ -954,6 +953,32 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     if (confirmed != true || !mounted) return;
     final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map);
     configPages.remove(pageKey);
+    // Remove stale custom-page visibility and destinations from every
+    // persisted surface before saving; otherwise a deleted page can survive
+    // in App Bar settings and cause WordPress publish/read-back mismatches.
+    final defaultHeading = wordpressConfig['default_heading'];
+    if (defaultHeading is Map) {
+      final heading = Map<String, dynamic>.from(defaultHeading);
+      if (heading['visible_pages'] is List) {
+        heading['visible_pages'] = (heading['visible_pages'] as List)
+            .where((value) => value.toString() != pageKey).toList();
+      }
+      wordpressConfig['default_heading'] = heading;
+    }
+    for (final pageEntry in configPages.entries.toList()) {
+      if (pageEntry.value is! Map) continue;
+      final page = Map<String, dynamic>.from(pageEntry.value as Map);
+      final headingValue = page['heading_settings'];
+      if (headingValue is Map) {
+        final heading = Map<String, dynamic>.from(headingValue);
+        if (heading['visible_pages'] is List) {
+          heading['visible_pages'] = (heading['visible_pages'] as List)
+              .where((value) => value.toString() != pageKey).toList();
+        }
+        page['heading_settings'] = heading;
+      }
+      configPages[pageEntry.key] = page;
+    }
     setState(() {
       wordpressConfig['pages'] = configPages;
       _customPages.remove(title);
@@ -972,29 +997,46 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
   Future<void> _renameCustomPage(String title) async {
     final pageKey = _customPageKeyForTitle(title);
     if (pageKey == null) return;
-    final controller = TextEditingController(text: title);
-    final next = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Edit page title'),
-      content: TextField(controller: controller, autofocus: true, maxLength: 40),
+    final existing = wordpressConfig['pages'] is Map
+        ? (wordpressConfig['pages'] as Map)[pageKey]
+        : null;
+    final descriptionValue = existing is Map
+        ? (existing['description'] ?? '').toString()
+        : '';
+    final titleController = TextEditingController(text: title);
+    final descriptionController = TextEditingController(text: descriptionValue);
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Edit page details'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: titleController, autofocus: true, maxLength: 40,
+          decoration: const InputDecoration(labelText: 'Page title')),
+        const SizedBox(height: 12),
+        TextField(controller: descriptionController, maxLines: 3, maxLength: 180,
+          decoration: const InputDecoration(labelText: 'Description')),
+      ])),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
         FilledButton(onPressed: () {
-          if (controller.text.trim().isNotEmpty) Navigator.pop(ctx, controller.text.trim());
+          if (titleController.text.trim().isNotEmpty) Navigator.pop(ctx, true);
         }, child: const Text('Save')),
       ],
     ));
-    controller.dispose();
-    if (next == null || next.trim().isEmpty || !mounted) return;
+    final nextTitle = titleController.text.trim();
+    final nextDescription = descriptionController.text.trim();
+    titleController.dispose();
+    descriptionController.dispose();
+    if (accepted != true || nextTitle.isEmpty || !mounted) return;
     final configPages = Map<String, dynamic>.from(wordpressConfig['pages'] as Map);
     final metadata = Map<String, dynamic>.from(configPages[pageKey] as Map);
-    metadata['title'] = next.trim();
+    metadata['title'] = nextTitle;
+    metadata['description'] = nextDescription;
     configPages[pageKey] = metadata;
     setState(() {
       wordpressConfig['pages'] = configPages;
       final index = _customPages.indexOf(title);
-      if (index >= 0) _customPages[index] = next.trim();
-      if (pages.containsKey(title)) pages[next.trim()] = pages.remove(title)!;
-      if (selectedPage == title) selectedPage = next.trim();
+      if (index >= 0) _customPages[index] = nextTitle;
+      if (pages.containsKey(title)) pages[nextTitle] = pages.remove(title)!;
+      if (selectedPage == title) selectedPage = nextTitle;
     });
     await _persist();
   }
@@ -3144,8 +3186,7 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         final bannerAspect = layoutSpec.crossAspectRatio.clamp(.4, 3).toDouble();
         // Keep the Designer banner tile extent consistent with the live Home
         // renderer; the old 1.2 multiplier made the preview too tall.
-        final bannerChildHeight = (height.clamp(40, 500) / bannerAspect)
-            .clamp(40, 600).toDouble();
+        final bannerChildHeight = designerBannerGridChildExtent(height, bannerAspect);
         content = GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),

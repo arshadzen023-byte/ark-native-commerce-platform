@@ -212,6 +212,13 @@ class DesignerLayoutSpec {
   }
 }
 
+/// Shared Banner Grid tile height used by the editor preview and published
+/// native renderer. Keeping one formula prevents post-publish row expansion.
+double designerBannerGridChildExtent(double height, double aspectRatio) {
+  final safeAspect = aspectRatio.clamp(.4, 3.0).toDouble();
+  return (height.clamp(40, 500) / safeAspect).clamp(40, 600).toDouble();
+}
+
 /// Resolve the section-shell alignment identically in Designer Preview and
 /// the published Product Details renderer. A full-width section is centered
 /// when its Max Cross Axis Extent caps it below the viewport width.
