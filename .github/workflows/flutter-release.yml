@@ -345,7 +345,7 @@ jobs:
           Path('android/app/google-services.json').write_text(Path('/tmp/google-services.json').read_text(encoding='utf-8'),encoding='utf-8')
           PY
 
-      - name: Set Android compile SDK for native file picker
+      - name: Set Android SDK levels for native media playback and file picker
         shell: bash
         run: |
           set -euo pipefail
@@ -363,8 +363,14 @@ jobs:
               source, count = re.subn(r'(?m)^\s*compileSdkVersion\s+[^\n]+', '    compileSdkVersion 36', source, count=1)
           if count != 1:
               raise SystemExit("Could not safely set Android compileSdk to 36.")
+          if gradle.suffix == ".kts":
+              source, min_count = re.subn(r'(?m)^\s*minSdk\s*=\s*[^\n]+', '        minSdk = 24', source, count=1)
+          else:
+              source, min_count = re.subn(r'(?m)^\s*minSdkVersion\s+[^\n]+', '        minSdkVersion 24', source, count=1)
+          if min_count != 1:
+              raise SystemExit("Could not safely set Android minSdk to 24 for video_player.")
           gradle.write_text(source, encoding="utf-8")
-          print("compileSdk set to 36; targetSdk and minSdk are unchanged.")
+          print("compileSdk set to 36 and minSdk set to 24 for video_player.")
           PY
 
       - name: Resolve dependencies
