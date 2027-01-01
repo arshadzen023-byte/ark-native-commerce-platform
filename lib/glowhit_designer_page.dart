@@ -72,12 +72,19 @@ List<Map<String, dynamic>> designerPageDestinations(Map<String, dynamic> config)
   ];
   final rawPages = config['pages'];
   if (rawPages is Map) {
-    for (final entry in rawPages.entries) {
+    final custom = rawPages.entries
+        .where((entry) => entry.key.toString().startsWith('custom_') &&
+            entry.value is Map && entry.value['enabled'] != false)
+        .toList()
+      ..sort((a, b) {
+        final left = a.value is Map ? (a.value['position_index'] as num?)?.toInt() ?? 999999 : 999999;
+        final right = b.value is Map ? (b.value['position_index'] as num?)?.toInt() ?? 999999 : 999999;
+        return left.compareTo(right);
+      });
+    for (final entry in custom) {
       final key = entry.key.toString();
-      final value = entry.value;
-      if (key.startsWith('custom_') && value is Map && value['enabled'] != false) {
-        result.add({'key':key,'title':(value['title'] ?? key).toString(),'built_in':false});
-      }
+      final value = entry.value as Map;
+      result.add({'key':key,'title':(value['title'] ?? key).toString(),'built_in':false});
     }
   }
   return result;
