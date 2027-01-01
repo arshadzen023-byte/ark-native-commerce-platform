@@ -2207,7 +2207,7 @@ class _StoreHomeState extends State<StoreHome> {
                     // remains a bounded scroll viewport even when vertical.
                     final verticalList = layout == 'banner_list';
                     Widget buildBannerChild(Map<String, dynamic> slide) {
-                      final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
+                      final url = (slide['media_url'] ?? slide['source_url'] ?? slide['image_url'] ?? '').toString();
                       return SizedBox(
                         width: childWidth,
                         height: height.clamp(40, 500).toDouble(),
@@ -2223,13 +2223,12 @@ class _StoreHomeState extends State<StoreHome> {
                                         color: Color(0xFFEDEAF2),
                                         child: Icon(Icons.image_outlined),
                                       )
-                                    : Image.network(
-                                        url,
-                                        fit: BoxFit.cover,
-                                        cacheWidth: imageCacheWidth,
-                                        gaplessPlayback: true,
-                                        errorBuilder: (_, __, ___) =>
-                                            const Icon(Icons.broken_image_outlined),
+                                    : DesignerBannerMedia(
+                                        url: url,
+                                        mediaType: (slide['media_type'] ?? slide['type'] ?? 'image').toString(),
+                                        fit: (slide['fit'] ?? config['image_fit'] ?? 'contain').toString(),
+                                        autoplay: slide['autoplay'] == true || config['autoplay_video'] == true,
+                                        loop: slide['loop'] != false,
                                       ),
                                 if ((slide['title'] ?? '').toString().isNotEmpty)
                                   Align(
