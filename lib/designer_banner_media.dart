@@ -46,7 +46,11 @@ class _DesignerBannerMediaState extends State<DesignerBannerMedia> {
   @override
   void initState() {
     super.initState();
-    _initializeVideo();
+    // Do not initialize every video in a long Home grid. The controller is
+    // created only after the user taps Play, unless autoplay was explicitly set.
+    if (_isVideo && widget.autoplay) {
+      _initializeVideo(playAfterInit: true);
+    }
   }
 
   @override
@@ -56,11 +60,15 @@ class _DesignerBannerMediaState extends State<DesignerBannerMedia> {
         oldWidget.mediaType != widget.mediaType ||
         oldWidget.autoplay != widget.autoplay ||
         oldWidget.loop != widget.loop) {
-      _initializeVideo();
+      if (_isVideo && widget.autoplay) {
+        _initializeVideo(playAfterInit: true);
+      } else {
+        if (mounted) setState(() => _loading = false);
+      }
     }
   }
 
-  Future<void> _initializeVideo() async {
+  Future<void> _initializeVideo({bool playAfterInit = false}) async {
     final generation = ++_generation;
     final old = _controller;
     _controller = null;
@@ -97,7 +105,7 @@ class _DesignerBannerMediaState extends State<DesignerBannerMedia> {
         await controller.dispose();
         return;
       }
-      if (widget.autoplay) {
+      if (playAfterInit || widget.autoplay) {
         await controller.play();
       }
       setState(() => _loading = false);
@@ -114,7 +122,10 @@ class _DesignerBannerMediaState extends State<DesignerBannerMedia> {
 
   Future<void> _togglePlayback() async {
     final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
+    if (controller == null || !controller.value.isInitialized) {
+      await _initializeVideo(playAfterInit: true);
+      return;
+    }
     try {
       if (controller.value.isPlaying) {
         await controller.pause();
@@ -156,7 +167,17 @@ class _DesignerBannerMediaState extends State<DesignerBannerMedia> {
       );
     }
     if (controller == null || !controller.value.isInitialized) {
-      return const Center(child: Icon(Icons.play_circle_outline, color: Colors.white70, size: 40));
+      return Center(
+        child: IconButton.filled(
+          tooltip: 'Load and play video',
+          style: IconButton.styleFrom(
+            backgroundColor: Colors.black.withValues(alpha: .55),
+            foregroundColor: Colors.white,
+          ),
+          onPressed: _togglePlayback,
+          icon: const Icon(Icons.play_arrow_rounded, size: 30),
+        ),
+      );
     }
     final size = controller.value.size;
     final video = size.width > 0 && size.height > 0
