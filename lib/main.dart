@@ -2088,18 +2088,28 @@ class _StoreHomeState extends State<StoreHome> {
         final bannerStyle = layout == 'banner_list' || layout == 'banner_scroll';
         final bannerGridColumns = renderSpec.crossAxisCount;
         final bannerGridAspect = renderSpec.crossAspectRatio.clamp(.4, 3.0);
-        // Keep the published Home grid identical to Designer preview. The
-        // previous 1.2 multiplier inflated each row by 20%, creating large
-        // blank bands between Shop The Look tiles after publish.
-        final bannerGridRowExtent = designerBannerGridChildExtent(height, bannerGridAspect);
+        final gridContentWidth = (MediaQuery.of(context).size.width -
+                sectionMargin.horizontal - paddingLeft - paddingRight)
+            .clamp(40.0, MediaQuery.of(context).size.width).toDouble();
+        final bannerGridCellWidth = ((gridContentWidth -
+                    crossAxisGap * (bannerGridColumns - 1)) /
+                bannerGridColumns)
+            .clamp(40.0, gridContentWidth).toDouble();
+        // Grid cells use a stable aspect-ratio slot. Height only changes the
+        // media inside each card and cannot resize or clip the card itself.
+        final bannerGridRowExtent = designerBannerGridChildExtent(
+            bannerGridCellWidth, bannerGridAspect);
+        final bannerGridMediaHeight = designerBannerMediaExtent(
+            height, bannerGridRowExtent);
         final bannerGridRows = (bannerGridSlides.length / bannerGridColumns).ceil().clamp(1, 40);
         final bannerGridHeight = bannerGridRowExtent * bannerGridRows + mainAxisGap * (bannerGridRows - 1);
         return Align(
           alignment: designerSectionAlignment(config['alignment']),
           child: Container(
-            // Width is applied to the complete Banner section; children are sized independently.
-            width: ((MediaQuery.of(context).size.width - sectionMargin.horizontal)
-                .clamp(0, MediaQuery.of(context).size.width).toDouble() * renderSpec.widthFactor),
+            // The section/card shell always uses the available width. Width
+            // is applied to the child media, not to the outer component.
+            width: (MediaQuery.of(context).size.width - sectionMargin.horizontal)
+                .clamp(0, MediaQuery.of(context).size.width).toDouble(),
             margin: sectionMargin,
             decoration: BoxDecoration(
           color: backgroundImageUrl.isNotEmpty || background == 'transparent' ? null : _safeColor(background),
@@ -2132,16 +2142,43 @@ class _StoreHomeState extends State<StoreHome> {
                         final slide = bannerGridSlides[index];
                         final url = (slide['image_url'] ?? slide['source_url'] ?? '').toString();
                         return LayoutBuilder(builder: (context, constraints) {
-                          final childWidth = renderSpec.childTileWidthFor(constraints.maxWidth, fallbackMaxCrossAxisExtent: maxChildWidth);
-                          return Align(alignment: Alignment.centerLeft, child: SizedBox(width: childWidth, child: ClipRRect(
-                            borderRadius: BorderRadius.circular(renderSpec.borderRadius.clamp(0, 32).toDouble()),
-                            child: InkWell(
-                              onTap: () => _openDesignerChildLink(slide),
-                              child: url.isEmpty
-                                  ? const ColoredBox(color: Color(0xFFEDEAF2), child: Icon(Icons.image_outlined))
-                                  : Image.network(url, fit: BoxFit.cover, cacheWidth: imageCacheWidth, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
+                          final childWidth = renderSpec.childTileWidthFor(
+                            constraints.maxWidth,
+                            fallbackMaxCrossAxisExtent: maxChildWidth,
+                          );
+                          return Material(
+                            elevation: childElevation.clamp(0, 40).toDouble(),
+                            color: _safeColor((config['card_background'] ?? '#FFFFFF').toString()),
+                            borderRadius: BorderRadius.circular(
+                              renderSpec.borderRadius.clamp(0, 32).toDouble(),
                             ),
-                          )));
+                            clipBehavior: Clip.antiAlias,
+                            child: SizedBox.expand(
+                              child: Center(
+                                child: SizedBox(
+                                  width: childWidth,
+                                  height: bannerGridMediaHeight,
+                                  child: InkWell(
+                                    onTap: () => _openDesignerChildLink(slide),
+                                    child: url.isEmpty
+                                        ? const ColoredBox(
+                                            color: Color(0xFFEDEAF2),
+                                            child: Icon(Icons.image_outlined),
+                                          )
+                                        : Image.network(
+                                            url,
+                                            width: double.infinity,
+                                            height: double.infinity,
+                                            fit: BoxFit.cover,
+                                            cacheWidth: imageCacheWidth,
+                                            gaplessPlayback: true,
+                                            errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
                         });
                       },
                     ),
