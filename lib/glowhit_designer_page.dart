@@ -2764,21 +2764,34 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
                             final entry = filtered[index];
                             final source = (entry['source_url'] ?? '').toString();
                             final preview = (entry['thumbnail_url'] ?? '').toString();
+                            final isVideo = (entry['mime_type'] ?? '').toString()
+                                .toLowerCase().startsWith('video/');
                             return InkWell(
                               onTap: () => Navigator.pop(ctx, entry),
                               child: Card(
                                 clipBehavior: Clip.antiAlias,
                                 child: Column(children: [
                                   Expanded(
-                                    child: Image.network(
-                                      preview.isEmpty ? source : preview,
-                                      width: double.infinity,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const ColoredBox(
-                                        color: _designerField,
-                                        child: Center(child: Icon(Icons.broken_image_outlined)),
-                                      ),
-                                    ),
+                                    child: preview.isEmpty && isVideo
+                                        ? const ColoredBox(
+                                            color: _designerField,
+                                            child: Center(
+                                              child: Icon(Icons.play_circle_outline, size: 36),
+                                            ),
+                                          )
+                                        : Image.network(
+                                            preview.isEmpty ? source : preview,
+                                            width: double.infinity,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) => ColoredBox(
+                                              color: _designerField,
+                                              child: Center(
+                                                child: Icon(isVideo
+                                                    ? Icons.videocam_outlined
+                                                    : Icons.broken_image_outlined),
+                                              ),
+                                            ),
+                                          ),
                                   ),
                                   Padding(
                                     padding: const EdgeInsets.all(5),
