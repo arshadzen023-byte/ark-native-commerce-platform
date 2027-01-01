@@ -190,6 +190,8 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
                   : DesignerBannerMedia(
                       url: image,
                       isVideo: isVideo,
+                      autoplay: widget.autoplay,
+                      loop: widget.autoplay,
                       width: double.infinity,
                       height: mediaHeight,
                       cacheWidth: (MediaQuery.of(context).size.width *
