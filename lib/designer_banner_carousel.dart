@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import 'designer_banner_media.dart';
+
 /// Native carousel used by the published ARK Designer banner section.
 class ArkDesignerBannerCarousel extends StatefulWidget {
   const ArkDesignerBannerCarousel({
@@ -81,8 +83,8 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
       // Preload the first visible slides only. The rest are loaded lazily as
       // the user reaches them, keeping initial Home startup light.
       for (final slide in widget.slides.take(3)) {
-        final url = (slide['image_url'] ?? slide['source_url'] ?? slide['url'] ?? '').toString().trim();
-        if (url.isNotEmpty) {
+        final url = designerChildMediaUrl(slide);
+        if (url.isNotEmpty && !designerChildIsVideo(slide)) {
           precacheImage(ResizeImage(NetworkImage(url), width: width), context);
         }
       }
@@ -171,7 +173,8 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
       },
       itemBuilder: (context, index) {
         final slide = widget.slides[index];
-        final image = (slide['image_url'] ?? slide['source_url'] ?? slide['url'] ?? '').toString();
+        final image = designerChildMediaUrl(slide);
+        final isVideo = designerChildIsVideo(slide);
         final title = (slide['title'] ?? '').toString();
         final radius = BorderRadius.circular(widget.radius);
         final mediaHeight = (widget.mediaHeight ?? widget.height)
@@ -184,16 +187,14 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
             child: Stack(fit: StackFit.expand, children: [
               image.isEmpty
                   ? const ColoredBox(color: Color(0xFFECE8F3))
-                  : Image.network(
-                      image,
-                      fit: BoxFit.cover,
+                  : DesignerBannerMedia(
+                      url: image,
+                      isVideo: isVideo,
+                      width: double.infinity,
+                      height: mediaHeight,
                       cacheWidth: (MediaQuery.of(context).size.width *
                           MediaQuery.of(context).devicePixelRatio).round().clamp(320, 2048),
-                      gaplessPlayback: true,
-                      errorBuilder: (_, __, ___) => const ColoredBox(
-                        color: Color(0xFFECE8F3),
-                        child: Center(child: Icon(Icons.broken_image_outlined)),
-                      )),
+                    ),
               if (title.isNotEmpty)
                 Align(
                   alignment: Alignment.bottomLeft,
