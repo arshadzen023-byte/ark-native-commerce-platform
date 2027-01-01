@@ -12,6 +12,7 @@ import 'package:lottie/lottie.dart';
 
 import 'customer_account_page.dart';
 import 'designer_banner_carousel.dart';
+import 'designer_banner_media.dart';
 import 'ads_slider_component.dart';
 import 'designer_layout_contract.dart';
 import 'designer_component_catalog.dart';
@@ -2666,31 +2667,28 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
       double? tileWidth,
       String fit = 'contain',
     }) {
-      final url = (child['image_url'] ?? child['source_url'] ?? child['url'] ?? '').toString();
-      final selectedFit = switch (fit.toLowerCase()) {
-        'cover' => BoxFit.cover,
-        'fill' => BoxFit.fill,
-        'contain' => BoxFit.contain,
-        _ => BoxFit.contain,
-      };
+      final url = <dynamic>[
+        child['media_url'], child['video_url'], child['image_url'],
+        child['source_url'], child['url'], child['src'],
+      ].map((value) => (value ?? '').toString().trim())
+          .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+      final rawKind = (child['type'] ?? child['media_type'] ?? child['mime_type'] ?? '').toString().toLowerCase();
+      final isVideo = rawKind == 'video' || rawKind.startsWith('video/') ||
+          RegExp(r'\.(mp4|m4v|mov|webm)(?:[?#].*)?$', caseSensitive: false).hasMatch(url);
       return SizedBox(
         width: tileWidth,
         height: height.clamp(40, 500).toDouble(),
-        child: url.isEmpty
-            ? const Center(child: Icon(Icons.image_outlined))
-            : Image.network(
-                url,
-                width: double.infinity,
-                height: double.infinity,
-                fit: selectedFit,
-                cacheWidth: imageCacheWidth,
-                gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined)),
-              ),
+        child: DesignerBannerMedia(
+          url: url,
+          mediaType: isVideo ? 'video' : 'image',
+          fit: fit,
+          autoplay: child['autoplay'] == true || properties['autoplay_video'] == true,
+          loop: child['loop'] != false,
+        ),
       );
     }
 
-    Widget productTile(Map<String, dynamic> product, {double? tileWidth}) {
+        Widget productTile(Map<String, dynamic> product, {double? tileWidth}) {
       final images = product['images'] is List ? product['images'] as List : const [];
       final first = images.isNotEmpty && images.first is Map
           ? Map<String, dynamic>.from(images.first as Map)
