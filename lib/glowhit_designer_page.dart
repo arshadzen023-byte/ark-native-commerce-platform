@@ -12,6 +12,7 @@ import 'package:lottie/lottie.dart';
 
 import 'customer_account_page.dart';
 import 'designer_banner_carousel.dart';
+import 'designer_banner_media.dart';
 import 'ads_slider_component.dart';
 import 'designer_layout_contract.dart';
 import 'designer_component_catalog.dart';
