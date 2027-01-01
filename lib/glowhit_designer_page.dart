@@ -54,6 +54,48 @@ const Map<String, dynamic> _defaultOrderConfirmationConfig = <String, dynamic>{
   'muted_color': '#727985',
 };
 
+/// Recursively removes a deleted custom-page key from all persisted Designer
+/// surfaces. Link targets are redirected to Home so menu/FAB/child controls do
+/// not retain dead native destinations after the page is deleted.
+dynamic cleanDeletedDesignerPageReferences(dynamic value, String pageKey) {
+  if (value is List) {
+    return value
+        .map((entry) => cleanDeletedDesignerPageReferences(entry, pageKey))
+        .toList();
+  }
+  if (value is! Map) return value;
+  final result = <String, dynamic>{};
+  for (final entry in value.entries) {
+    final key = entry.key.toString();
+    final nested = entry.value;
+    if (key == 'visible_pages') {
+      if (nested is Map) {
+        final visibility = Map<String, dynamic>.from(nested);
+        visibility.remove(pageKey);
+        result[key] = visibility;
+        continue;
+      }
+      if (nested is List) {
+        result[key] = nested.where((item) => item.toString() != pageKey).toList();
+        continue;
+      }
+    }
+    if (key == 'link_value' || key == 'target_page' || key == 'destination') {
+      final target = (nested ?? '').toString();
+      if (target == pageKey) {
+        result[key] = 'home';
+        continue;
+      }
+      if (target == 'page:$pageKey') {
+        result[key] = 'page:home';
+        continue;
+      }
+    }
+    result[key] = cleanDeletedDesignerPageReferences(nested, pageKey);
+  }
+  return result;
+}
+
 /// Shared tenant-owned destinations for page links and navigation actions.
 const List<String> _builtInDesignerPages = <String>[
   'Home', 'Search', 'Categories', 'Wishlist', 'Product', 'Account',
@@ -940,43 +982,6 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
     await _persist();
   }
 
-  dynamic _removeDeletedPageReferences(dynamic value, String pageKey) {
-    if (value is List) {
-      return value.map((entry) => _removeDeletedPageReferences(entry, pageKey)).toList();
-    }
-    if (value is! Map) return value;
-    final result = <String, dynamic>{};
-    for (final entry in value.entries) {
-      final key = entry.key.toString();
-      final nested = entry.value;
-      if (key == 'visible_pages') {
-        if (nested is Map) {
-          final visibility = Map<String, dynamic>.from(nested);
-          visibility.remove(pageKey);
-          result[key] = visibility;
-          continue;
-        }
-        if (nested is List) {
-          result[key] = nested.where((item) => item.toString() != pageKey).toList();
-          continue;
-        }
-      }
-      if (key == 'link_value' || key == 'target_page' || key == 'destination') {
-        final target = nested?.toString() ?? '';
-        if (target == pageKey) {
-          result[key] = 'home';
-          continue;
-        }
-        if (target == 'page:$pageKey') {
-          result[key] = 'page:home';
-          continue;
-        }
-      }
-      result[key] = _removeDeletedPageReferences(nested, pageKey);
-    }
-    return result;
-  }
-
   Future<void> _deleteCustomPage(String title) async {
     final pageKey = _customPageKeyForTitle(title);
     if (pageKey == null) return;
@@ -993,16 +998,16 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
         ? Map<String, dynamic>.from(wordpressConfig['pages'] as Map)
         : <String, dynamic>{};
     currentPages.remove(pageKey);
-    final configPages = _removeDeletedPageReferences(currentPages, pageKey) as Map<String, dynamic>;
+    final configPages = cleanDeletedDesignerPageReferences(currentPages, pageKey) as Map<String, dynamic>;
 
     // Clean every persisted destination surface in one pass. A deleted page
     // must not remain in App Bar visibility, menu actions, Navigation Bar,
     // FABs, child-card links, or another page's heading settings.
-    final nextAppBar = _removeDeletedPageReferences(appBarConfig.toJson(), pageKey)
+    final nextAppBar = cleanDeletedDesignerPageReferences(appBarConfig.toJson(), pageKey)
         as Map<String, dynamic>;
-    final nextNavigation = _removeDeletedPageReferences(navigationConfig.toJson(), pageKey)
+    final nextNavigation = cleanDeletedDesignerPageReferences(navigationConfig.toJson(), pageKey)
         as Map<String, dynamic>;
-    final nextFloating = _removeDeletedPageReferences(floatingActions, pageKey)
+    final nextFloating = cleanDeletedDesignerPageReferences(floatingActions, pageKey)
         as Map<String, dynamic>;
 
     setState(() {
