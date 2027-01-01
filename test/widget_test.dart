@@ -487,7 +487,7 @@ void main() {
   test('Banner Grid preview and published renderer share the same stable card slot', () {
     expect(designerBannerGridChildExtent(190, 1), 190);
     expect(designerBannerGridChildExtent(190, 2), 95);
-    expect(designerBannerGridChildExtent(190, 0.5), 475);
+    expect(designerBannerGridChildExtent(190, 0.5), 380);
     expect(designerBannerGridChildExtent(1200, 1), 600);
     // Height changes only the media bounded by the fixed card slot.
     expect(designerBannerMediaExtent(80, 190), 80);
