@@ -64,6 +64,13 @@ class DesignerComponentCatalog {
     ],
   };
 
+  /// Canonical set of persisted property keys used by the editor and publish
+  /// read-back validator. Add every new property to [propertyGroups] so it is
+  /// covered by the same parity gate and regression tests.
+  static Set<String> get allPropertyKeys => propertyGroups.values
+      .expand((keys) => keys)
+      .toSet();
+
   static const roleByLayout = <String, String>{
     'Banner Grid': 'banner_grid',
     'Banner List': 'banner_list',

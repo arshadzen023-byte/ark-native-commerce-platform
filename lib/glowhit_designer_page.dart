@@ -1854,37 +1854,42 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           // Verify the layout/style values that must survive WordPress
           // sanitization. This prevents a green Publish result when the server
           // silently resets a component's dimensions or visual properties.
-          const propertyKeys = <String>[
-            'width', 'width_pct', 'height', 'height_px', 'min_height_px',
-            'max_width_px', 'max_cross_axis_extent', 'main_axis_spacing',
-            'cross_axis_spacing', 'item_gap', 'horizontal_spacing', 'corner_radius', 'border_radius',
-            'columns', 'cross_axis_count', 'cross_aspect_ratio',
-            'card_aspect_ratio', 'card_depth', 'elevation', 'card_image_fit',
-            'margin_top', 'margin_bottom', 'margin_left', 'margin_right',
-            'padding_top', 'padding_bottom', 'padding_left', 'padding_right',
-            'title_bottom_spacing', 'show_title', 'title_text_align', 'title_max_lines',
-            'countdown_enabled', 'countdown_time', 'countdown_auto_hide',
-            'section_background', 'text_color', 'title_color', 'title_background_color',
-            'card_background', 'background_image_url', 'background_image_fit',
-            'background_image_alignment', 'background_image_position',
-            'background_position', 'background_size', 'background_repeat',
-            'font_family', 'title_font_size', 'title_font_weight', 'italic',
-            'letter_spacing', 'word_spacing', 'text_style',
-            'countdown_size', 'countdown_alignment', 'title_countdown_layout', 'countdown_background_color',
-            'countdown_text_color', 'countdown_label_color',
-            'product_detail_component', 'show_gallery', 'gallery_autoplay',
-            'gallery_interval_seconds', 'auto_slide', 'auto_slide_interval_ms',
-            'gallery_height', 'gallery_fit', 'show_dots', 'show_image_count', 'allow_zoom',
-            'show_title', 'show_price', 'show_regular_price',
-            'show_sale_price', 'show_discount', 'price_font_size',
-            'show_description', 'show_description_images', 'text_font_size',
-            'description_font_size', 'description_max_chars', 'read_more_label', 'read_less_label',
-            'section_title', 'show_sku', 'show_weight', 'show_vendor', 'show_category',
-            'show_gst', 'show_stock', 'show_attributes',
-            'show_wishlist', 'show_share', 'show_add_to_cart', 'show_buy_now',
-            'show_product_image', 'product_image_height', 'show_product_title',
-            'show_product_price', 'show_product_discount',
-          ];
+          // Every catalogued property is part of the publish read-back
+          // contract. Keep explicit compatibility keys for older components too.
+          final propertyKeys = <String>{
+            ...DesignerComponentCatalog.allPropertyKeys,
+            ...const <String>[
+              'width', 'width_pct', 'height', 'height_px', 'min_height_px',
+              'max_width_px', 'max_cross_axis_extent', 'main_axis_spacing',
+              'cross_axis_spacing', 'item_gap', 'horizontal_spacing', 'corner_radius', 'border_radius',
+              'columns', 'cross_axis_count', 'cross_aspect_ratio',
+              'card_aspect_ratio', 'card_depth', 'elevation', 'card_image_fit',
+              'margin_top', 'margin_bottom', 'margin_left', 'margin_right',
+              'padding_top', 'padding_bottom', 'padding_left', 'padding_right',
+              'title_bottom_spacing', 'show_title', 'title_text_align', 'title_max_lines',
+              'countdown_enabled', 'countdown_time', 'countdown_auto_hide',
+              'section_background', 'text_color', 'title_color', 'title_background_color',
+              'card_background', 'background_image_url', 'background_image_fit',
+              'background_image_alignment', 'background_image_position',
+              'background_position', 'background_size', 'background_repeat',
+              'font_family', 'title_font_size', 'title_font_weight', 'italic',
+              'letter_spacing', 'word_spacing', 'text_style',
+              'countdown_size', 'countdown_alignment', 'title_countdown_layout', 'countdown_background_color',
+              'countdown_text_color', 'countdown_label_color',
+              'product_detail_component', 'show_gallery', 'gallery_autoplay',
+              'gallery_interval_seconds', 'auto_slide', 'auto_slide_interval_ms',
+              'gallery_height', 'gallery_fit', 'show_dots', 'show_image_count', 'allow_zoom',
+              'show_title', 'show_price', 'show_regular_price',
+              'show_sale_price', 'show_discount', 'price_font_size',
+              'show_description', 'show_description_images', 'text_font_size',
+              'description_font_size', 'description_max_chars', 'read_more_label', 'read_less_label',
+              'section_title', 'show_sku', 'show_weight', 'show_vendor', 'show_category',
+              'show_gst', 'show_stock', 'show_attributes',
+              'show_wishlist', 'show_share', 'show_add_to_cart', 'show_buy_now',
+              'show_product_image', 'product_image_height', 'show_product_title',
+              'show_product_price', 'show_product_discount',
+            ],
+          };
           // Compatibility aliases (for example item_gap) may be normalized by
           // WordPress from their canonical field. Verify canonical design
           // properties and their aliases against the same effective value.
@@ -3510,7 +3515,10 @@ class _GlowHitDesignerPageState extends State<GlowHitDesignerPage> {
           }
         },
         onDelete: () => _removeComponent(item),
-        visualBuilder: () => _componentVisual(item, mediaOnly: true),
+        // Use the exact full storefront renderer in the editor canvas. The media-only
+        // path deliberately hides title, card chrome and section spacing, which
+        // made the Properties preview disagree with the published component.
+        visualBuilder: () => _componentVisual(item),
         onChooseMedia: _chooseMedia,
         pageConfig: Map<String, dynamic>.from(wordpressConfig),
       )));
