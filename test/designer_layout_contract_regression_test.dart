@@ -58,32 +58,53 @@ void main() {
     expect(aliases['border_radius'], aliases['corner_radius']);
     expect(aliases['cross_axis_count'], aliases['columns']);
   });
-  test('Banner Grid media Height and Width are independent from the section card', () {
-    expect(designerBannerGridChildExtent(180, 1), 180);
-    expect(designerBannerGridChildExtent(260, 2), 260);
-    expect(designerBannerGridChildExtent(900, 1.2), 500);
+  test('Banner Grid card size depends on Child Aspect Ratio, not media Height/Width', () {
+    final cardHeight = designerBannerGridCardExtent(
+      availableWidth: 338,
+      crossAxisCount: 2,
+      crossAxisSpacing: 10,
+      aspectRatio: 1,
+    );
+    expect(cardHeight, 164);
+    expect(designerBannerGridCardExtent(
+      availableWidth: 338,
+      crossAxisCount: 2,
+      crossAxisSpacing: 10,
+      aspectRatio: 2,
+    ), 82);
 
+    // Height changes only the inner media height and is capped by the card.
+    expect(designerBannerGridChildExtent(90, cardHeight), 90);
+    expect(designerBannerGridChildExtent(150, cardHeight), 150);
+    expect(designerBannerGridChildExtent(400, cardHeight), cardHeight);
+
+    // Width changes only the inner media width, independent of media Height.
     final full = designerBannerGridChildWidth(
       availableWidth: 164,
-      mediaHeight: 180,
+      mediaHeight: 90,
       aspectRatio: 1,
       widthFactor: 1,
       maxCrossAxisExtent: 320,
     );
     final narrow = designerBannerGridChildWidth(
       availableWidth: 164,
-      mediaHeight: 180,
-      aspectRatio: 1,
+      mediaHeight: 160,
+      aspectRatio: 2,
       widthFactor: .72,
       maxCrossAxisExtent: 320,
     );
     expect(full, 164);
     expect(narrow, closeTo(118.08, 0.001));
-    // Height stays exactly the same when Width changes.
-    expect(designerBannerGridChildExtent(180, 1), 180);
+    // The fixed card height calculation does not change when either media field changes.
+    expect(designerBannerGridCardExtent(
+      availableWidth: 338,
+      crossAxisCount: 2,
+      crossAxisSpacing: 10,
+      aspectRatio: 1,
+    ), cardHeight);
   });
 
-  test('Banner Grid media width obeys max cross axis extent', () {
+  test('Banner Grid media width obeys max cross axis extent without changing card size', () {
     expect(designerBannerGridChildWidth(
       availableWidth: 320,
       mediaHeight: 180,
@@ -91,6 +112,12 @@ void main() {
       widthFactor: 1,
       maxCrossAxisExtent: 140,
     ), 140);
+    expect(designerBannerGridCardExtent(
+      availableWidth: 320,
+      crossAxisCount: 2,
+      crossAxisSpacing: 8,
+      aspectRatio: 1,
+    ), 156);
   });
 
   test('normalized root layout values override stale nested legacy properties', () {
