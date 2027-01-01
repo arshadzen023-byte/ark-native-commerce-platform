@@ -16,6 +16,9 @@ class ArkDesignerBannerCarousel extends StatefulWidget {
     this.fade = false,
     this.viewFraction = 1,
     this.elevation = 0,
+    this.mediaHeight,
+    this.mediaWidthFactor = 1,
+    this.cardBackground = Colors.transparent,
     this.titleAlignment = TextAlign.left,
     this.titleFontSize = 16,
     this.titleFontWeight = FontWeight.w700,
@@ -35,6 +38,9 @@ class ArkDesignerBannerCarousel extends StatefulWidget {
   final bool fade;
   final double viewFraction;
   final double elevation;
+  final double? mediaHeight;
+  final double mediaWidthFactor;
+  final Color cardBackground;
   final TextAlign titleAlignment;
   final double titleFontSize;
   final FontWeight titleFontWeight;
@@ -168,38 +174,58 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
         final image = (slide['image_url'] ?? slide['source_url'] ?? slide['url'] ?? '').toString();
         final title = (slide['title'] ?? '').toString();
         final radius = BorderRadius.circular(widget.radius);
-        final body = ClipRRect(
-          borderRadius: radius,
-          child: Stack(fit: StackFit.expand, children: [
-            image.isEmpty
-                ? const ColoredBox(color: Color(0xFFECE8F3))
-                : Image.network(
-                    image,
-                    fit: BoxFit.cover,
-                    cacheWidth: (MediaQuery.of(context).size.width *
-                        MediaQuery.of(context).devicePixelRatio).round().clamp(320, 2048),
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const ColoredBox(
-                      color: Color(0xFFECE8F3),
-                      child: Center(child: Icon(Icons.broken_image_outlined)),
-                    )),
-            if (title.isNotEmpty)
-              Align(
-                alignment: Alignment.bottomLeft,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  color: Colors.black.withValues(alpha: .38),
-                  child: Text(title, textAlign: widget.titleAlignment, style: TextStyle(color: widget.titleColor, fontSize: widget.titleFontSize, fontWeight: widget.titleFontWeight)),
+        final mediaHeight = (widget.mediaHeight ?? widget.height)
+            .clamp(40.0, widget.height).toDouble();
+        final media = SizedBox(
+          width: double.infinity,
+          height: mediaHeight,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Stack(fit: StackFit.expand, children: [
+              image.isEmpty
+                  ? const ColoredBox(color: Color(0xFFECE8F3))
+                  : Image.network(
+                      image,
+                      fit: BoxFit.cover,
+                      cacheWidth: (MediaQuery.of(context).size.width *
+                          MediaQuery.of(context).devicePixelRatio).round().clamp(320, 2048),
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const ColoredBox(
+                        color: Color(0xFFECE8F3),
+                        child: Center(child: Icon(Icons.broken_image_outlined)),
+                      )),
+              if (title.isNotEmpty)
+                Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    color: Colors.black.withValues(alpha: .38),
+                    child: Text(title, textAlign: widget.titleAlignment, style: TextStyle(color: widget.titleColor, fontSize: widget.titleFontSize, fontWeight: widget.titleFontWeight)),
+                  ),
                 ),
+            ]),
+          ),
+        );
+        final card = Material(
+          elevation: widget.elevation.clamp(0.0, 40.0).toDouble(),
+          color: widget.cardBackground,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox.expand(
+            child: Center(
+              child: FractionallySizedBox(
+                widthFactor: widget.mediaWidthFactor.clamp(.05, 1.0).toDouble(),
+                child: media,
               ),
-          ]),
+            ),
+          ),
         );
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: widget.viewFraction < 1 ? 5 : 8),
           child: widget.fade
-              ? AnimatedOpacity(opacity: index == _index ? 1 : .55, duration: const Duration(milliseconds: 240), child: body)
-              : body,
+              ? AnimatedOpacity(opacity: index == _index ? 1 : .55, duration: const Duration(milliseconds: 240), child: card)
+              : card,
         );
       },
     );
