@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'designer_banner_media.dart';
 
 /// Native carousel used by the published ARK Designer banner section.
 class ArkDesignerBannerCarousel extends StatefulWidget {
@@ -75,7 +76,12 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
       // Preload the first visible slides only. The rest are loaded lazily as
       // the user reaches them, keeping initial Home startup light.
       for (final slide in widget.slides.take(3)) {
-        final url = (slide['image_url'] ?? slide['source_url'] ?? slide['url'] ?? '').toString().trim();
+        final mediaType = (slide['media_type'] ?? slide['type'] ?? '').toString().toLowerCase();
+        if (mediaType == 'video') continue;
+        final url = <dynamic>[
+          slide['media_url'], slide['image_url'], slide['source_url'], slide['url'],
+        ].map((value) => (value ?? '').toString().trim())
+            .firstWhere((value) => value.isNotEmpty, orElse: () => '');
         if (url.isNotEmpty) {
           precacheImage(ResizeImage(NetworkImage(url), width: width), context);
         }
@@ -92,12 +98,14 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
         oldWidget.pauseOnInteraction != widget.pauseOnInteraction) {
       _startTimer();
     }
-    final oldImageSet = oldWidget.slides
-        .map((slide) => (slide['image_url'] ?? slide['source_url'] ?? slide['url'] ?? '').toString())
-        .join('|');
-    final newImageSet = widget.slides
-        .map((slide) => (slide['image_url'] ?? slide['source_url'] ?? slide['url'] ?? '').toString())
-        .join('|');
+    String slideMediaUrl(Map<String, dynamic> slide) => <dynamic>[
+      slide['media_url'], slide['image_url'], slide['source_url'], slide['url'],
+    ].map((value) => (value ?? '').toString()).firstWhere(
+      (value) => value.isNotEmpty,
+      orElse: () => '',
+    );
+    final oldImageSet = oldWidget.slides.map(slideMediaUrl).join('|');
+    final newImageSet = widget.slides.map(slideMediaUrl).join('|');
     if (oldImageSet != newImageSet) _precacheVisibleSlides();
     if (oldWidget.viewFraction != widget.viewFraction) {
       final next = PageController(
@@ -156,8 +164,12 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
       onPageChanged: (value) {
         setState(() => _index = value);
         final slide = widget.slides[value];
-        final url = (slide['image_url'] ?? slide['source_url'] ?? slide['url'] ?? '').toString().trim();
-        if (url.isNotEmpty) {
+        final mediaType = (slide['media_type'] ?? slide['type'] ?? '').toString().toLowerCase();
+        final url = <dynamic>[
+          slide['media_url'], slide['image_url'], slide['source_url'], slide['url'],
+        ].map((value) => (value ?? '').toString().trim())
+            .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+        if (mediaType != 'video' && url.isNotEmpty) {
           final width = (MediaQuery.of(context).size.width * MediaQuery.of(context).devicePixelRatio)
               .round().clamp(320, 2048);
           precacheImage(ResizeImage(NetworkImage(url), width: width), context);
@@ -165,24 +177,24 @@ class _ArkDesignerBannerCarouselState extends State<ArkDesignerBannerCarousel> {
       },
       itemBuilder: (context, index) {
         final slide = widget.slides[index];
-        final image = (slide['image_url'] ?? slide['source_url'] ?? slide['url'] ?? '').toString();
+        final mediaUrl = <dynamic>[
+          slide['media_url'], slide['image_url'], slide['source_url'], slide['url'],
+        ].map((value) => (value ?? '').toString().trim())
+            .firstWhere((value) => value.isNotEmpty, orElse: () => '');
         final title = (slide['title'] ?? '').toString();
         final radius = BorderRadius.circular(widget.radius);
         final body = ClipRRect(
           borderRadius: radius,
           child: Stack(fit: StackFit.expand, children: [
-            image.isEmpty
+            mediaUrl.isEmpty
                 ? const ColoredBox(color: Color(0xFFECE8F3))
-                : Image.network(
-                    image,
-                    fit: BoxFit.cover,
-                    cacheWidth: (MediaQuery.of(context).size.width *
-                        MediaQuery.of(context).devicePixelRatio).round().clamp(320, 2048),
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const ColoredBox(
-                      color: Color(0xFFECE8F3),
-                      child: Center(child: Icon(Icons.broken_image_outlined)),
-                    )),
+                : DesignerBannerMedia(
+                    url: mediaUrl,
+                    mediaType: (slide['media_type'] ?? slide['type'] ?? 'image').toString(),
+                    fit: (slide['fit'] ?? 'cover').toString(),
+                    autoplay: slide['autoplay'] == true,
+                    loop: slide['loop'] != false,
+                  ),
             if (title.isNotEmpty)
               Align(
                 alignment: Alignment.bottomLeft,
