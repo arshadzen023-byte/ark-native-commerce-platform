@@ -2287,7 +2287,7 @@ class _StoreHomeState extends State<StoreHome> {
                     return SizedBox(
                       height: slotHeight,
                       child: ListView.separated(
-                        scrollDirection: layoutSpec.horizontal ? Axis.horizontal : Axis.vertical,
+                        scrollDirection: renderSpec.horizontal ? Axis.horizontal : Axis.vertical,
                         padding: EdgeInsets.zero,
                         itemCount: slides.length,
                         separatorBuilder: (_, __) => renderSpec.horizontal
