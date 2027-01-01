@@ -1051,41 +1051,6 @@ class _StoreHomeState extends State<StoreHome> {
     ));
   }
 
-  Future<void> _openCustomDesignerPage(String pageKey) async {
-    var rawPages = designerConfig['pages'];
-    var rawPage = rawPages is Map ? rawPages[pageKey] : null;
-    if (rawPage is! Map) {
-      await _loadDesignerConfig();
-      rawPages = designerConfig['pages'];
-      rawPage = rawPages is Map ? rawPages[pageKey] : null;
-    }
-    if (rawPage is! Map || !mounted) return;
-    final page = Map<String, dynamic>.from(rawPage);
-    final sections = page['sections'] is List
-        ? (page['sections'] as List)
-            .whereType<Map>()
-            .where((section) => section['visible'] != false && section['enabled'] != false)
-            .map((section) => Map<String, dynamic>.from(section))
-            .toList(growable: false)
-        : <Map<String, dynamic>>[];
-    await Navigator.of(context).push(MaterialPageRoute(
-      settings: RouteSettings(name: '/designer/$pageKey'),
-      builder: (_) => _ArkCustomDesignerPage(
-        title: (page['title'] ?? 'Page').toString(),
-        description: (page['description'] ?? '').toString(),
-        sections: sections,
-        pageKey: pageKey,
-        backgroundColor: (page['background_color'] ?? '').toString(),
-        backgroundImageUrl: (page['background_image_url'] ?? '').toString(),
-        backgroundVideoUrl: (page['background_video_url'] ?? '').toString(),
-        appBar: _buildConfiguredAppBar(pageKey),
-        floatingActionButton: _buildDesignerFloatingAction(pageKey),
-        bottomNavigationBar: _buildDesignerBottomNavigation(),
-        sectionBuilder: (section) => _designerSection(section, pageKey: pageKey),
-      ),
-    ));
-  }
-
   Future<void> _openAppBarCustomAction(Map<String, dynamic> action) async {
     final type = (action['link_type'] ?? 'page').toString();
     final target = (action['link_value'] ?? '').toString().trim();
