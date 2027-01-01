@@ -218,7 +218,7 @@ class DesignerLayoutSpec {
 double designerBannerGridChildExtent(double height, double aspectRatio) {
   // Validate the aspect ratio here as well; width is resolved separately by
   // [designerBannerGridChildWidth] so height remains a true independent control.
-  aspectRatio.clamp(.4, 3.0);
+  assert(aspectRatio.isFinite && aspectRatio > 0);
   return height.clamp(40, 500).toDouble();
 }
 
